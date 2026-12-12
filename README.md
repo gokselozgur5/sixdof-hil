@@ -57,3 +57,26 @@ b_{k+1} = b_k + (sigma_rrw * sqrt(dt)) * z_2
 ```
 
 Accelerometer synthesis follows the analogous velocity random walk (`sigma_vrw`) and bias random walk (`sigma_brw`) recursion on specific force `f_b = R^T (a_n - g_n)`, while GNSS spoofing applies scheduled position/velocity ramp offsets `p_tilde_n(t) = p_n(t) + r_spoof * max(0, t - t_onset)` or complete carrier outage masks.
+
+## Determinism & Physical Invariants
+
+| Invariant | Verification Requirement | Target Bound |
+| --- | --- | --- |
+| Seeded Reproducibility | Identical scenario config, PRNG seed, and actuator input stream produce identical state and sensor byte streams across runs | Bit-exact match |
+| Torque-Free Conservation | Rotational kinetic energy `1/2 omega^T J omega` and inertial angular momentum `R(q) J omega` under zero external wrench | Relative drift `< 1e-9` |
+| Attitude Manifold Integrity | Unit-quaternion Euclidean norm `norm(q)` across high-rate multi-axis maneuvers without gimbal singularity | `abs(norm(q) - 1) < 1e-12` |
+| Allan-Variance Fidelity | Empirical overlapping Allan deviation matches analytical `-1/2` (ARW/VRW) and `+1/2` (RRW/BRW) slopes | Within `5%` statistical band |
+| Memory & Transport Safety | Workspace-wide `#![forbid(unsafe_code)]`, zero heap allocation per simulation tick, and CRC-32C packet rejection on bit flips | `100%` malformed-frame rejection |
+
+## Milestone Roadmap
+
+| Milestone | Deliverable Scope |
+| --- | --- |
+| `v0.1.0 Rigid-Body 6-DOF & RK4 Kinematics` | Quaternion Newton-Euler dynamics, inertia tensor mechanics, WGS-84/NED frames, and fixed-step RK4 |
+| `v0.2.0 Propulsion, Aerodynamics & Atmosphere` | ISA atmosphere, Dryden wind turbulence and shear, motor/servo lag dynamics, and wrench allocation |
+| `v0.3.0 Sensor Suite & Adversarial Fault Injector` | Seeded Allan-variance IMU noise, baro/mag models, GNSS outage/spoofing ramps, and rotor failure modes |
+| `v0.4.0 Closed-Loop Lockstep HIL Harness` | Deterministic COBS/CRC binary HIL transport, scenario TOML/JSON runner, and autopilot verification suite |
+
+## License
+
+Licensed under the MIT License; see [`LICENSE`](LICENSE) for full terms.

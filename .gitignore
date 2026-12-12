@@ -1,0 +1,10 @@
+# Rust build outputs
+/target
+
+# Simulation telemetry and binary HIL captures
+*.bin
+*.csv
+
+# OS and editor metadata
+.DS_Store
+*.swp

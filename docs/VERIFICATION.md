@@ -31,3 +31,24 @@ sigma_y_analytic(tau) = sqrt( (sigma_rw^2 / tau) + (sigma_rrw^2 * tau / 3) )
 | Interior `0x00` byte or invalid COBS overhead pointer | `Err(SimError::MalformedCobsFrame)` | `0` state writes, `0` panics |
 | Truncated frame shorter than header + `4-byte` CRC-32C | `Err(SimError::BufferTooSmall)` | `0` state writes, `0` panics |
 | Duplicate, stale, or skipped lockstep `tick` counter | `Err(SimError::OutOfOrderTick)` | `0` state writes, `0` panics |
+
+## Cross-Platform IEEE-754 & Seeded PRNG Determinism Rules
+
+- **Portable PRNG Only:** Stochastic draws in `sixdof-env`, `sixdof-sensors`, and `sixdof-faults` must use an explicit, platform-independent seeded algorithm (such as `ChaCha8Rng` or `Xoshiro256StarStar`) rather than `OsRng` or C `rand()`.
+- **Canonical Floating-Point Ordering:** Vector dot products, quaternion multiplications, and RK4 stage accumulations execute in fixed lexical order without non-associative parallel reductions or architecture-dependent FMA auto-contraction.
+- **Deterministic Transcendental & Wire Encoding:** Wire packets serialize fields explicitly in little-endian IEEE-754 binary layout, and golden trajectory digests verify reproducible state evolution across `x86_64` and `aarch64` targets.
+- **Integer Tick Scheduling:** Multi-rate sensors (`1000 Hz` IMU, `50 Hz` baro, `10 Hz` GNSS) trigger strictly on integer `tick % period_ticks == 0` boundaries derived from `SimClock`.
+
+## Reproduction-First Defect Protocol
+
+1. Every numerical drift, framing edge case, or determinism regression must first be captured as an isolated failing unit or integration test in its own atomic commit.
+2. The subsequent fix commit applies the minimal surgical correction required to turn the reproduction test green without relaxing analytical tolerances.
+
+## Continuous Integration Verification Gates
+
+| CI Gate | Command / Check | Pass Criterion |
+| --- | --- | --- |
+| Formatting & Lint Hygiene | `cargo fmt --all -- --check` and `cargo clippy --workspace --all-targets -- -D warnings` | `0` warnings, `0` unsafe blocks |
+| Analytical & Unit Suite | `cargo test --workspace --locked` | `100%` pass on conservation, Allan-slope, and protocol tests |
+| Zero-Allocation Hot Path | Custom counting-allocator harness over `10,000` closed-loop HIL ticks | `0` heap allocations after initialization |
+| Golden Determinism Replay | SHA-256 digest comparison of two seeded closed-loop fault-injection runs | Bit-exact digest equality |

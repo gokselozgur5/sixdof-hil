@@ -25,3 +25,18 @@ This document defines the functional, determinism, conservation, and execution r
 - Photorealistic camera rendering or ray-traced optical sensor synthesis for visual SLAM pipelines.
 - Wall-clock thread sleeping inside physics, environment, fault, or sensor crates; lockstep time advances strictly by discrete tick indices.
 - Unsound memory access (`unsafe`) or per-tick heap allocations along the simulation hot path.
+
+## Determinism, Conservation & Performance Requirements
+
+| ID | Category | Invariant / Budget | Target Bound |
+| --- | --- | --- | --- |
+| `REQ-013` | Bit-Exact Determinism | Identical scenario config, explicit 64-bit PRNG seed, and actuator input stream yield identical state and wire bytes across runs. | `0` bit divergence |
+| `REQ-014` | Kinetic Energy Conservation | Rotational kinetic energy `T = 0.5 * omega^T J omega` under zero external wrench over `10^6` RK4 steps at `dt = 1 ms`. | Relative drift `< 1e-9` |
+| `REQ-015` | Momentum Conservation | Inertial angular momentum `H_n = R(q) J omega` Euclidean norm and direction under torque-free tumbling over `10^6` steps. | Relative drift `< 1e-9` |
+| `REQ-016` | Attitude Normalization | Unit-quaternion Euclidean norm `norm(q)` across sustained high-rate multi-axis maneuvers. | `abs(norm(q) - 1.0) < 1e-12` |
+| `REQ-017` | Allan-Variance Fidelity | Empirical overlapping Allan deviation log-log slopes match analytical `-1/2` (`ARW`/`VRW`) and `+1/2` (`RRW`/`BRW`) asymptotes. | Within `5%` band |
+| `REQ-018` | Zero-Alloc Stepping | Per-tick physics integration, turbulence update, fault injection, sensor synthesis, and COBS encoding perform zero heap allocations. | `0` bytes/tick |
+| `REQ-019` | Stepping Throughput | Single-core closed-loop `1 kHz` stepping latency (plant + ISA/Dryden + sensors + HIL framing) runs faster than real time. | `< 10 us/tick` (`>= 100x` RT) |
+| `REQ-020` | Wire Integrity | Malformed COBS delimiters, truncated payloads, out-of-sequence ticks, and CRC-32C bit flips fail cleanly without state mutation. | `100%` rejection |
+| `REQ-021` | Memory & Panic Safety | All workspace library crates enforce `#![forbid(unsafe_code)]` and return typed `SimError` values without panicking on external input. | `0` unsafe blocks |
+| `REQ-022` | Monotonic Clock Authority | Simulation time advances via integer nanosecond counters (`u64`) rather than accumulated `f64` additions to eliminate long-run phase drift. | `0 ns` clock drift |

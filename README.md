@@ -10,6 +10,15 @@ This repository currently defines the mathematical specification, crate boundari
 
 The planned architecture separates pure fixed-step rigid-body mechanics from environmental disturbances, stochastic sensor synthesis, scheduled fault injection, and deterministic lockstep HIL framing.
 
+## Specification Documents
+
+| Document | Scope |
+| --- | --- |
+| [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md) | Functional requirements (`REQ-001`..`REQ-012`), non-goals, and determinism/conservation bounds (`REQ-013`..`REQ-022`) |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | 9-crate dependency DAG, module isolation rules, and zero-allocation Rust trait/state contracts |
+| [`docs/VERIFICATION.md`](docs/VERIFICATION.md) | Analytical conservation tolerances, Allan-variance slope gates, COBS/CRC-32C checks, and CI gates |
+| [`docs/ROADMAP.md`](docs/ROADMAP.md) | Sequential eight-milestone delivery scope (`v0.1.0`..`v1.0.0`) and Definition of Done criteria |
+
 ## Planned Workspace Crates
 
 | Planned Crate | Responsibility | Primary Contracts |
@@ -20,6 +29,9 @@ The planned architecture separates pure fixed-step rigid-body mechanics from env
 | `sixdof-faults` | Timeline-driven GNSS outage/jamming, pseudorange/position ramp spoofing, IMU bias/scale faults, and rotor degradation | `FaultSchedule`, `FaultEvent`, `SpoofingProfile` |
 | `sixdof-hil-proto` | Zero-allocation COBS framing, CRC-32C integrity verification, and lockstep tick-acknowledge binary packets | `HilFrame`, `SensorPacket`, `ActuatorCommandPacket` |
 | `sixdof-cli` | Deterministic scenario runner (`TOML`/`JSON`), batch Monte Carlo fault sweeps, and structured telemetry export | `ScenarioConfig`, `SimulationReport` |
+| `sixdof-vehicles` | Nonlinear fixed-wing derivatives, stall blending, tilt-rotor VTOL transition, and landing-gear contact | `VehicleAirframe`, `FixedWingModel`, `LandingGearContact` |
+| `sixdof-gnss-proto` | Streaming binary UBX frames, NMEA-0183 sentences, and dual-antenna RTK carrier-phase baseline framing | `UbxNavPvt`, `NmeaEncoder`, `RtkBaselineFrame` |
+| `sixdof-viz` | Read-only WASM/WebGPU 3D real-time HIL flight trajectory, attitude triad, and RF jamming arena viewer | `ArenaTelemetryStream`, `FlightSceneState` |
 
 ## Closed-Loop HIL Architecture
 
@@ -76,6 +88,10 @@ Accelerometer synthesis follows the analogous velocity random walk (`sigma_vrw`)
 | `v0.2.0 Propulsion, Aerodynamics & Atmosphere` | ISA atmosphere, Dryden wind turbulence and shear, motor/servo lag dynamics, and wrench allocation |
 | `v0.3.0 Sensor Suite & Adversarial Fault Injector` | Seeded Allan-variance IMU noise, baro/mag models, GNSS outage/spoofing ramps, and rotor failure modes |
 | `v0.4.0 Closed-Loop Lockstep HIL Harness` | Deterministic COBS/CRC binary HIL transport, scenario TOML/JSON runner, and autopilot verification suite |
+| `v0.5.0 Fixed-Wing, Tilt-Rotor VTOL & Ground Contact Mechanics` | Nonlinear aerodynamic stability/control derivatives, stall blending, tilt-rotor transition dynamics, and landing-gear spring-damper contact |
+| `v0.6.0 WGS-84/WMM Geodesy, Binary UBX/NMEA & RTK Emulation` | Somigliana gravity, World Magnetic Model declination, streaming binary UBX/NMEA GNSS frames, and dual-antenna RTK carrier-phase baseline |
+| `v0.7.0 Electronic Warfare Scenarios & WebGPU 3D Flight Arena` | Multi-emitter RF jamming C/N0 degradation, coherent meaconing/spoofing trajectories, and WASM/WebGPU 3D real-time HIL flight viewer |
+| `v1.0.0 Autopilot Co-Simulation Suite, Conservation Proofs & Release` | Lockstep integration adapters for embedded flight stacks, analytical conservation/Allan-slope test certificates, and 1.0 release |
 
 ## License
 

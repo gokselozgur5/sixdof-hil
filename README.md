@@ -20,3 +20,40 @@ The planned architecture separates pure fixed-step rigid-body mechanics from env
 | `sixdof-faults` | Timeline-driven GNSS outage/jamming, pseudorange/position ramp spoofing, IMU bias/scale faults, and rotor degradation | `FaultSchedule`, `FaultEvent`, `SpoofingProfile` |
 | `sixdof-hil-proto` | Zero-allocation COBS framing, CRC-32C integrity verification, and lockstep tick-acknowledge binary packets | `HilFrame`, `SensorPacket`, `ActuatorCommandPacket` |
 | `sixdof-cli` | Deterministic scenario runner (`TOML`/`JSON`), batch Monte Carlo fault sweeps, and structured telemetry export | `ScenarioConfig`, `SimulationReport` |
+
+## Closed-Loop HIL Architecture
+
+Each lockstep simulation tick exchanges deterministic sensor frames and actuator commands without wall-clock jitter.
+
+```mermaid
+flowchart LR
+    AUTOPILOT["Autopilot Under Test (EKF & Controller)"] --> RX["HIL Decoder (COBS + CRC-32C)"]
+    RX --> ENV["Actuator Lag, ISA Atmosphere & Dryden Wind"]
+    ENV --> PLANT["6-DOF Rigid-Body RK4 Integrator"]
+    PLANT --> SENS["Strapdown IMU, Baro, Mag & GNSS"]
+    FAULTS["Scheduled Fault Injector (Jamming & Ramp Spoofing)"] --> SENS
+    SENS --> TX["Lockstep Sensor Frame Encoder"]
+    TX --> AUTOPILOT
+```
+
+## Mathematical Formulation
+
+Let `p_n` denote NED position, `v_b` body-frame linear velocity, `q` the unit body-to-NED attitude quaternion, `omega_b` body-frame angular rate, `m` rigid-body mass, `J` body-frame inertia tensor, and `R(q)` the body-to-NED rotation matrix.
+
+```text
+p_dot_n = R(q) v_b
+m (v_dot + omega x v) = F_aero + F_thrust + R^T (m g)
+J omega_dot + omega x (J omega) = tau
+q_dot = 1/2 q (*) [0, omega]
+```
+
+Here `(*)` denotes the Hamilton quaternion product, and fixed-step fourth-order Runge-Kutta (RK4) advances `[p_n, v_b, q, omega_b]` at step `dt` with post-step unit-quaternion renormalization.
+
+Discrete-time strapdown gyroscope synthesis parameterizes angle random walk (`sigma_arw`, `rad / sqrt(s)`) and rate random walk (`sigma_rrw`, `rad / s^(3/2)`) driven by independent seeded standard normal draws `z_1, z_2 ~ N(0, I_3)`:
+
+```text
+omega_tilde_k = omega_k + b_k + (sigma_arw / sqrt(dt)) * z_1
+b_{k+1} = b_k + (sigma_rrw * sqrt(dt)) * z_2
+```
+
+Accelerometer synthesis follows the analogous velocity random walk (`sigma_vrw`) and bias random walk (`sigma_brw`) recursion on specific force `f_b = R^T (a_n - g_n)`, while GNSS spoofing applies scheduled position/velocity ramp offsets `p_tilde_n(t) = p_n(t) + r_spoof * max(0, t - t_onset)` or complete carrier outage masks.

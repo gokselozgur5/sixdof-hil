@@ -41,3 +41,48 @@ flowchart TD
 - Each crate owns an exclusive module hierarchy; cross-crate data flow occurs strictly through value types and explicit trait contracts.
 - Randomness enters exclusively via caller-supplied seeded PRNG instances in `sixdof-env`, `sixdof-sensors`, and `sixdof-faults`; thread-local RNG state is forbidden.
 - No library crate performs wall-clock queries (`std::time::Instant`), filesystem I/O, or socket operations.
+
+## Core Rust Contracts
+
+All workspace crates interoperate through fixed-size, zero-allocation value types and traits:
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SimClock { pub tick: u64, pub time_ns: u64, pub dt_ns: u64 }
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Wrench { pub force_b: [f64; 3], pub torque_b: [f64; 3] }
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RigidBody6Dof {
+    pub pos_ned: [f64; 3],
+    pub vel_b: [f64; 3],
+    pub quat_nb: [f64; 4],
+    pub omega_b: [f64; 3],
+}
+
+pub trait VehicleAirframe {
+    type Command: Copy;
+    fn compute_wrench(&mut self, clock: SimClock, state: &RigidBody6Dof, cmd: Self::Command) -> Result<Wrench, SimError>;
+}
+
+pub trait SensorModel<Rng> {
+    type Sample: Copy;
+    fn sample(&mut self, clock: SimClock, state: &RigidBody6Dof, rng: &mut Rng) -> Result<Option<Self::Sample>, SimError>;
+}
+
+pub trait FaultInjector<Target> {
+    fn apply(&mut self, clock: SimClock, target: &mut Target) -> Result<(), SimError>;
+}
+
+pub trait HilWireFrame: Sized {
+    fn encode_cobs_crc32c(&self, out: &mut [u8]) -> Result<usize, SimError>;
+    fn decode_cobs_crc32c(frame: &[u8]) -> Result<Self, SimError>;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SimError {
+    InvalidStepSize, NonPositiveMassOrInertia, NonFiniteState, QuaternionDegenerate,
+    BufferTooSmall, MalformedCobsFrame, Crc32cMismatch, OutOfOrderTick,
+}
+```

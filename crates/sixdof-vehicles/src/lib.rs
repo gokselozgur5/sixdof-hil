@@ -5,11 +5,13 @@
 mod airdata;
 mod coefficients;
 mod gear;
+mod table;
 mod tilt;
 mod velocity;
 
 pub use airdata::{air_data, AirData, AirDataError};
 pub use coefficients::WingCoefficients;
 pub use gear::{GearContact, GearError};
+pub use table::{TableError, WingTable};
 pub use tilt::{tilted_load, TiltError};
 pub use velocity::body_air_velocity;

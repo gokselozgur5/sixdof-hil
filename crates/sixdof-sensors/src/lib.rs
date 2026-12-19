@@ -3,4 +3,4 @@
 #![forbid(unsafe_code)]
 
 mod schedule;
-pub use schedule::{ClockOrderError, PeriodicSchedule};
+pub use schedule::{ClockOrderError, DeadlineOverflow, PeriodicSchedule};

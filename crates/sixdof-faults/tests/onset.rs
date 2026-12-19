@@ -4,6 +4,8 @@ use sixdof_sensors::PeriodicSchedule;
 use std::num::NonZeroU64;
 
 const START: SimClock = sample_clock(0);
+const OBSERVATION_HORIZON: u64 = 15;
+const REPLAY_HORIZON: u64 = 21;
 type Frame = [Option<TimedReading>; 2];
 
 const fn sample_clock(tick: u64) -> SimClock {
@@ -28,7 +30,7 @@ fn replay(scripts: [&[ObservationRule<SensorFault>]; 2]) -> Vec<Frame> {
         )
     });
     let mut sensors = scripts.map(SensorReplay::new);
-    (1..=15)
+    (1..=REPLAY_HORIZON)
         .map(|tick| {
             clock.advance().unwrap();
             std::array::from_fn(|channel| {
@@ -51,10 +53,13 @@ fn replay(scripts: [&[ObservationRule<SensorFault>]; 2]) -> Vec<Frame> {
         .collect()
 }
 
-const DEADLINES: [&[u64]; 2] = [&[2, 4, 6, 8, 10, 12, 14], &[3, 6, 9, 12, 15]];
+const DEADLINES: [&[u64]; 2] = [
+    &[2, 4, 6, 8, 10, 12, 14, 16, 18, 20],
+    &[3, 6, 9, 12, 15, 18, 21],
+];
 
 fn baseline_oracle() -> Vec<Frame> {
-    let mut frames = vec![[None; 2]; 15];
+    let mut frames = vec![[None; 2]; REPLAY_HORIZON as usize];
     for (channel, deadlines) in DEADLINES.into_iter().enumerate() {
         for &tick in deadlines {
             frames[tick as usize - 1][channel] = Some(TimedReading {
@@ -97,9 +102,14 @@ fn fault_script(start: u64, deadline: u64) -> [ObservationRule<SensorFault>; 2] 
 fn faults_start_on_the_first_eligible_observation() {
     let baseline = baseline_oracle();
     assert_frames(&replay([&[], &[]]), &baseline, "baseline");
+    let mut cases = 0;
     for (channel, deadlines) in DEADLINES.into_iter().enumerate() {
-        // Leave two subsequent deadlines to observe the bias and recovery.
-        for (index, window) in deadlines.windows(3).enumerate() {
+        // The next deadline observes bias and the following one checks recovery.
+        for (index, window) in deadlines
+            .windows(3)
+            .take_while(|window| window[0] <= OBSERVATION_HORIZON)
+            .enumerate()
+        {
             let (deadline, next) = (window[0], window[1]);
             for start in deadline - 1..=deadline + 1 {
                 let rules = fault_script(start, deadline);
@@ -116,9 +126,14 @@ fn faults_start_on_the_first_eligible_observation() {
                 let scenario =
                     format!("channel {channel}, deadline tick {deadline}, onset tick {start}");
                 assert_frames(&replay(scripts), &expected, &scenario);
+                cases += 1;
             }
         }
     }
+    assert_eq!(
+        cases, 36,
+        "three onset offsets for each of the 12 deadlines"
+    );
 }
 
 fn frame_bytes(frame: &Frame) -> Vec<u8> {

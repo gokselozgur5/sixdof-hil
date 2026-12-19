@@ -86,3 +86,19 @@ fn rk4_is_fourth_order_under_rotating_force() {
         4.0,
     );
 }
+
+#[test]
+#[should_panic(expected = "Zero error: unusable error")]
+fn order_estimator_rejects_zero_error() {
+    check_order(
+        "Zero error",
+        |_| [1.0 - 1.0_f64.cos(), 1.0 - 1.0_f64.sin(), 0.0],
+        4.0,
+    );
+}
+
+#[test]
+#[should_panic(expected = "Non-finite error: unusable error")]
+fn order_estimator_rejects_non_finite_error() {
+    check_order("Non-finite error", |_| [f64::NAN, 0.0, 0.0], 4.0);
+}

@@ -1,4 +1,4 @@
-use sixdof_dynamics::{body_to_ned, ned_to_body};
+use sixdof_dynamics::{body_to_ned, hamilton_product, ned_to_body};
 
 const IDENTITY: [f64; 4] = [1.0, 0.0, 0.0, 0.0];
 const FORWARD: [f64; 3] = [1.0, 0.0, 0.0];
@@ -26,4 +26,29 @@ fn positive_yaw_maps_forward_east_and_right_south() {
     assert_vector(body_to_ned(YAW_EAST, FORWARD).unwrap(), RIGHT);
     assert_vector(body_to_ned(YAW_EAST, RIGHT).unwrap(), [-1.0, 0.0, 0.0]);
     assert_vector(body_to_ned(YAW_EAST, DOWN).unwrap(), DOWN);
+}
+
+#[test]
+fn inverse_and_quaternion_sign_agree_for_a_mixed_attitude() {
+    let attitude = [0.5, -0.5, 0.5, 0.5];
+    let body = [1.0, -2.0, 3.0];
+    let ned = body_to_ned(attitude, body).unwrap();
+    assert_vector(
+        body_to_ned(attitude.map(|component| -component), body).unwrap(),
+        ned,
+    );
+    assert_vector(ned_to_body(attitude, ned).unwrap(), body);
+}
+
+#[test]
+fn hamilton_product_applies_the_right_hand_rotation_first() {
+    let roll = [HALF_SQRT, HALF_SQRT, 0.0, 0.0];
+    let yaw_after_roll = hamilton_product(YAW_EAST, roll).unwrap();
+    let roll_after_yaw = hamilton_product(roll, YAW_EAST).unwrap();
+    assert_vector(body_to_ned(yaw_after_roll, FORWARD).unwrap(), RIGHT);
+    assert_vector(body_to_ned(roll_after_yaw, FORWARD).unwrap(), DOWN);
+    assert_eq!(
+        hamilton_product([2.0, 0.0, 0.0, 0.0], [0.0, 3.0, 0.0, 0.0]),
+        Ok([0.0, 6.0, 0.0, 0.0])
+    );
 }

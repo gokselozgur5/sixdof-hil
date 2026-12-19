@@ -28,6 +28,7 @@ impl std::error::Error for BiasWalkError {}
 /// Seeded gyroscope and accelerometer bias in forward/right/down body axes.
 #[derive(Clone, Debug)]
 pub struct ImuBiasWalk {
+    seed: u64,
     gyro_density: [f64; 3],
     accel_density: [f64; 3],
     gyro_state: u64,
@@ -53,17 +54,23 @@ impl ImuBiasWalk {
         {
             return Err(BiasWalkError::InvalidDensity);
         }
+        let (gyro_state, accel_state) = initial_states(seed);
         Ok(Self {
+            seed,
             gyro_density,
             accel_density,
-            // Start at distinct quarter-period offsets of the white noise stream.
-            gyro_state: seed.wrapping_add(1 << 62),
-            accel_state: seed.wrapping_add(1 << 63),
-            bias: IdealImuSample {
-                angular_rate_b: [0.0; 3],
-                specific_force_b: [0.0; 3],
-            },
+            gyro_state,
+            accel_state,
+            bias: ZERO_BIAS,
         })
+    }
+
+    /// Clears the bias and rewinds both streams to replay the original seed.
+    ///
+    /// Reusing the same intervals reproduces the samples on the same platform.
+    pub fn reset(&mut self) {
+        (self.gyro_state, self.accel_state) = initial_states(self.seed);
+        self.bias = ZERO_BIAS;
     }
 
     /// Advances and returns the accumulated additive bias.
@@ -107,4 +114,14 @@ impl ImuBiasWalk {
         };
         Ok(self.bias)
     }
+}
+
+const ZERO_BIAS: IdealImuSample = IdealImuSample {
+    angular_rate_b: [0.0; 3],
+    specific_force_b: [0.0; 3],
+};
+
+fn initial_states(seed: u64) -> (u64, u64) {
+    // Start at distinct quarter-period offsets from the white noise stream.
+    (seed.wrapping_add(1 << 62), seed.wrapping_add(1 << 63))
 }

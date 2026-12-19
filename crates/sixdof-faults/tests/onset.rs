@@ -1,5 +1,5 @@
 use sixdof_dynamics::SimClock;
-use sixdof_faults::{ObservationRule, SensorFault, SensorReplay, TimedReading};
+use sixdof_faults::{ObservationRule, SensorFault, SensorReplay, TickInterval, TimedReading};
 use sixdof_sensors::PeriodicSchedule;
 use std::num::NonZeroU64;
 
@@ -78,8 +78,43 @@ fn assert_frames(actual: &[Frame], expected: &[Frame], scenario: &str) {
     }
 }
 
+fn fault_script(start: u64, deadline: u64) -> [ObservationRule<SensorFault>; 2] {
+    [
+        ObservationRule {
+            interval: TickInterval::new(start, deadline + 2).unwrap(),
+            replacement: SensorFault::Freeze,
+        },
+        ObservationRule {
+            interval: TickInterval::new(deadline + 2, deadline + 4).unwrap(),
+            replacement: SensorFault::Bias(0.5),
+        },
+    ]
+}
+
 #[test]
 fn faults_start_on_the_first_eligible_observation() {
     let baseline = baseline_oracle();
     assert_frames(&replay([&[], &[]]), &baseline, "baseline");
+    for (channel, deadlines) in DEADLINES.into_iter().enumerate() {
+        // Leave two subsequent deadlines to observe the bias and recovery.
+        for (index, window) in deadlines.windows(3).enumerate() {
+            let (deadline, next) = (window[0], window[1]);
+            for start in deadline - 1..=deadline + 1 {
+                let rules = fault_script(start, deadline);
+                let mut scripts: [&[ObservationRule<SensorFault>]; 2] = [&[], &[]];
+                scripts[channel] = &rules;
+
+                let mut expected = baseline.clone();
+                if start <= deadline {
+                    expected[deadline as usize - 1][channel] = index
+                        .checked_sub(1)
+                        .and_then(|prior| baseline[deadlines[prior] as usize - 1][channel]);
+                }
+                expected[next as usize - 1][channel].as_mut().unwrap().value += 0.5;
+                let scenario =
+                    format!("channel {channel}, deadline tick {deadline}, onset tick {start}");
+                assert_frames(&replay(scripts), &expected, &scenario);
+            }
+        }
+    }
 }

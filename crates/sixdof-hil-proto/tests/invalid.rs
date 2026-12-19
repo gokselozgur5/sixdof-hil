@@ -261,3 +261,12 @@ fn wire_rejects_stale_and_skipped_ticks() {
         assert_wire_rejected_then_retries(wire, error);
     }
 }
+
+#[test]
+fn wire_rejects_unknown_version_and_kind() {
+    // Both records have valid checksums for their modified headers.
+    let version_two = b"\x05\x02\x02\x34\x12\x01\x01\x01\x01\x01\x07\x5a\xa5\xcb\xd1\x70\xa7\x00";
+    let kind_127 = b"\x05\x01\x7f\x34\x12\x01\x01\x01\x01\x01\x07\x5a\xa5\x9e\x49\xad\x0c\x00";
+    assert_wire_rejected_then_retries(version_two, WireError::UnsupportedVersion(2));
+    assert_wire_rejected_then_retries(kind_127, WireError::UnknownKind(127));
+}

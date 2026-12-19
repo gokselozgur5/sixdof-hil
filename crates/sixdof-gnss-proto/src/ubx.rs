@@ -47,3 +47,49 @@ pub fn decode_nav_pvt(frame: &[u8]) -> Result<UbxNavPvt, UbxError> {
     let payload = frame[HEADER_LEN..CHECKSUM_OFFSET].try_into().unwrap();
     Ok(UbxNavPvt::from_payload(payload))
 }
+
+/// Incremental NAV-PVT decoder with room for one frame.
+pub struct UbxParser {
+    pending: [u8; FRAME_LEN],
+    len: usize,
+}
+
+impl Default for UbxParser {
+    fn default() -> Self {
+        Self {
+            pending: [0; FRAME_LEN],
+            len: 0,
+        }
+    }
+}
+
+impl UbxParser {
+    /// Consume a chunk and emit each record or malformed NAV-PVT candidate.
+    ///
+    /// Bytes outside a NAV-PVT candidate are skipped. After a malformed
+    /// candidate the decoder searches its suffix for the next header.
+    pub fn feed(&mut self, bytes: &[u8], mut emit: impl FnMut(Result<UbxNavPvt, UbxError>)) {
+        for &byte in bytes {
+            self.pending[self.len] = byte;
+            self.len += 1;
+
+            while self.len != 0 {
+                let result = decode_nav_pvt(&self.pending[..self.len]);
+                match result {
+                    Err(UbxError::Truncated) => break,
+                    Ok(_) => {
+                        self.len = 0;
+                        emit(result);
+                    }
+                    Err(error) => {
+                        self.pending.copy_within(1..self.len, 0);
+                        self.len -= 1;
+                        if error != UbxError::InvalidHeader {
+                            emit(result);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

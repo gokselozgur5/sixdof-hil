@@ -1,4 +1,4 @@
-use crate::WingTable;
+use crate::{TableError, WingCoefficients, WingTable};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StallError {
@@ -34,5 +34,27 @@ impl StallBlend {
             post,
             interval_rad,
         })
+    }
+
+    /// Evaluates signed attack and sideslip in radians. At both signs of
+    /// the start magnitude, the pre-stall table applies. At both signs of
+    /// the end magnitude, the post-stall table applies. Between them, a
+    /// dimensionless weight varies linearly from zero to one.
+    pub fn evaluate(&self, alpha_rad: f64, beta_rad: f64) -> Result<WingCoefficients, TableError> {
+        let [start, end] = self.interval_rad;
+        let beta_limit = self.pre.knots().0[1].min(self.post.knots().0[1]);
+        if !(0.0..=beta_limit).contains(&beta_rad.abs()) {
+            return Err(TableError::AngleOutOfRange);
+        }
+        let attack = alpha_rad.abs();
+        if attack <= start {
+            return self.pre.evaluate(alpha_rad, beta_rad);
+        }
+        if attack >= end {
+            return self.post.evaluate(alpha_rad, beta_rad);
+        }
+        let pre = self.pre.evaluate(alpha_rad, beta_rad)?;
+        let post = self.post.evaluate(alpha_rad, beta_rad)?;
+        Ok(pre.interpolate(post, (attack - start) / (end - start)))
     }
 }

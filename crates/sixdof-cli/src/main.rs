@@ -33,6 +33,17 @@ fn execute() -> Result<(), Box<dyn Error>> {
         let cases = (0..count).map(|index| CaseManifest::new(scenario.seed, index, duration_ns));
         return write_json(&run_batch(&scenario, cases));
     }
+    if path == "replay" {
+        const REPLAY_USAGE: &str = "usage: sixdof-cli replay <scenario> <manifest.json>";
+        let scenario_path = args.next().ok_or(REPLAY_USAGE)?;
+        let manifest_path = args.next().ok_or(REPLAY_USAGE)?;
+        if args.next().is_some() {
+            return Err(REPLAY_USAGE.into());
+        }
+        let scenario = load_scenario(Path::new(&scenario_path))?;
+        let manifest = serde_json::from_slice(&fs::read(manifest_path)?)?;
+        return write_json(&run_batch(&scenario, [manifest]));
+    }
     let duration = args.next().ok_or(USAGE)?;
     if args.next().is_some() {
         return Err(USAGE.into());

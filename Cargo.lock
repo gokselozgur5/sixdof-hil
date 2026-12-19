@@ -22,3 +22,10 @@ dependencies = [
  "allocation-counter",
  "sixdof-dynamics",
 ]
+
+[[package]]
+name = "sixdof-sensors"
+version = "0.1.0"
+dependencies = [
+ "sixdof-dynamics",
+]

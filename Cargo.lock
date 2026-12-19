@@ -5,3 +5,10 @@ version = 4
 [[package]]
 name = "sixdof-dynamics"
 version = "0.1.0"
+
+[[package]]
+name = "sixdof-env"
+version = "0.1.0"
+dependencies = [
+ "sixdof-dynamics",
+]

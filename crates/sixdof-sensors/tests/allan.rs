@@ -84,3 +84,36 @@ fn invalid_clusters_and_nonfinite_samples_are_reported() {
     );
     assert_eq!(overlapping_deviation(&[1.0; 4], 2), Ok(0.0));
 }
+
+const INTERVAL_NS: u64 = 1_000_000;
+
+fn assert_slope(context: &str, trace: &[f64], clusters: &[usize], expected: f64) {
+    let points: Vec<_> = clusters
+        .iter()
+        .map(|&cluster| {
+            let deviation = overlapping_deviation(trace, cluster)
+                .unwrap_or_else(|error| panic!("{context}, cluster {cluster}: {error:?}"));
+            assert!(
+                deviation > 0.0,
+                "{context}, cluster {cluster}: zero deviation"
+            );
+            (
+                (cluster as f64 * INTERVAL_NS as f64 * 1e-9).ln(),
+                deviation.ln(),
+            )
+        })
+        .collect();
+    let slope = log_log_slope(&points);
+    let report = format!("{context}, {} samples at {INTERVAL_NS} ns, cluster sizes {clusters:?}, slope {slope:.6}, expected {expected:+.2}", trace.len());
+    println!("{report}");
+    assert!(
+        (slope - expected).abs() <= 0.05 * expected.abs(),
+        "{report}"
+    );
+}
+
+#[test]
+#[should_panic(expected = "constant trace, cluster 1: zero deviation")]
+fn zero_deviation_is_rejected_before_taking_the_log() {
+    assert_slope("constant trace", &[2.0; 4], &[1, 2], -0.5);
+}

@@ -64,3 +64,10 @@ fn stationary_backward_and_lateral_flow_have_defined_angles() {
         assert!((sample.dynamic_pressure_pa - 0.5 * 1.225 * speed * speed).abs() < 1e-3);
     }
 }
+
+#[test]
+fn subnormal_components_preserve_sideslip() {
+    let tiny = f64::from_bits(1);
+    let sample = air_data(&state([tiny; 3]), [0.0; 3], sea_level()).unwrap();
+    close(sample.beta_rad, (1.0_f64 / 3.0_f64.sqrt()).asin());
+}

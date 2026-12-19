@@ -7,5 +7,5 @@ mod runner;
 mod simulation;
 
 pub use config::{ConfigError, Scenario, SensorConfig};
-pub use runner::{step_acknowledged, RunError, RunFailure};
+pub use runner::{run, step_acknowledged, RunError, RunFailure};
 pub use simulation::Simulation;

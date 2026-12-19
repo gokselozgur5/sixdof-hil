@@ -1,3 +1,5 @@
+use crate::{body_to_ned, ned_to_body, MassProperties, RigidBody6Dof, SimError, Wrench};
+
 /// Time derivatives of a rigid-body state for fixed-step integration.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct StateDerivative {
@@ -7,9 +9,15 @@ pub struct StateDerivative {
     pub omega_dot_b: [f64; 3],
 }
 
-use crate::{body_to_ned, ned_to_body, MassProperties, RigidBody6Dof, SimError, Wrench};
-
 impl RigidBody6Dof {
+    /// Evaluates the Newton–Euler equations with inputs held fixed.
+    ///
+    /// Supply gravity as a NED acceleration and the applied wrench in body
+    /// axes, excluding gravity. The quaternion rate uses the supplied stage
+    /// quaternion. Frame transforms normalize the quaternion internally.
+    ///
+    /// Returns [SimError::QuaternionDegenerate] for a zero quaternion and
+    /// [SimError::NonFiniteState] for non-finite inputs or arithmetic.
     pub fn derivative(
         &self,
         mass: &MassProperties,

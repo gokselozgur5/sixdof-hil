@@ -100,3 +100,30 @@ fn steady_state_environment_ticks_do_not_allocate() {
         "{SAMPLES} ticks after {WARMUP} warmup ticks: {counts:?}"
     );
 }
+
+#[test]
+fn calm_air_first_tick_matches_analytical_wrench() {
+    let mut trace = Trace {
+        gust: DrydenGust::new(DT_NS, 35.0, [100.0, 80.0, 50.0], [0.0; 3], 17).unwrap(),
+        actuator: ActuatorLag::new(0.0, [-1.0, 1.0], 3.0, 0.2).unwrap(),
+    };
+    let actual = trace.step(0);
+
+    // ISA density at 500 m is approximately 1.16727 kg/m³.
+    // The first command is 0.6 and its response stays below the slew limit.
+    let pressure = 0.5 * 1.16727 * 35.0_f64.powi(2);
+    let position = 0.6 * (1.0 - (-0.01_f64 / 0.2).exp());
+    let force = [-0.02 * pressure, 0.0, position * pressure];
+    let torque = [0.5 * force[2], 0.0, -0.5 * force[0]];
+    for (quantity, measured, expected) in [
+        ("force", actual.force_b, force),
+        ("torque", actual.torque_b, torque),
+    ] {
+        for (axis, (measured, expected)) in measured.into_iter().zip(expected).enumerate() {
+            assert!(
+                (measured - expected).abs() < 1e-3,
+                "{quantity} axis {axis} at tick 0: expected {expected}, got {measured}"
+            );
+        }
+    }
+}

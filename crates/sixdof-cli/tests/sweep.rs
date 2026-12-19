@@ -104,11 +104,9 @@ fn handles_empty_batches_and_integer_clock_boundaries() {
     );
 }
 
-#[test]
-fn batch_cli_rejects_unrepresentable_case_count() {
+fn with_cli_scenario<T>(run: impl FnOnce(&std::path::Path) -> T) -> T {
     use std::{
-        env, fs,
-        process::{self, Command},
+        env, fs, process,
         time::{SystemTime, UNIX_EPOCH},
     };
 
@@ -131,17 +129,42 @@ fn batch_cli_rejects_unrepresentable_case_count() {
     Scenario::from_json(fixture).unwrap();
     fs::write(&path, fixture).unwrap();
 
-    let output = Command::new(env!("CARGO_BIN_EXE_sixdof-cli"))
-        .arg("batch")
-        .arg(&path)
-        .args(["0", &u64::MAX.to_string()])
-        .output();
+    let result = run(&path);
     fs::remove_file(path).unwrap();
     fs::remove_dir(dir).unwrap();
+    result
+}
 
-    let output = output.unwrap();
+fn batch_cli(count: u64) -> std::process::Output {
+    with_cli_scenario(|path| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_sixdof-cli"))
+            .arg("batch")
+            .arg(path)
+            .args(["0", &count.to_string()])
+            .output()
+    })
+    .unwrap()
+}
+
+#[test]
+fn batch_cli_rejects_unrepresentable_case_count() {
+    let output = batch_cli(u64::MAX);
     let stderr = String::from_utf8(output.stderr).unwrap();
     assert_eq!(output.status.code(), Some(1), "{stderr}");
     assert!(stderr.contains("case count"), "{stderr}");
     assert!(output.stdout.is_empty());
+}
+
+#[test]
+fn batch_cli_preserves_json_across_chunk_boundaries() {
+    let scenario = scenario();
+    for count in [0, 257] {
+        let output = batch_cli(count);
+        assert!(output.status.success(), "{:?}", output.stderr);
+        assert!(output.stderr.is_empty());
+        let manifests = (0..count).map(|index| CaseManifest::new(scenario.seed, index, 0));
+        let mut expected = serde_json::to_vec(&run_batch(&scenario, manifests)).unwrap();
+        expected.push(b'\n');
+        assert_eq!(output.stdout, expected);
+    }
 }

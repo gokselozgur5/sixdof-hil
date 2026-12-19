@@ -117,3 +117,42 @@ fn assert_slope(context: &str, trace: &[f64], clusters: &[usize], expected: f64)
 fn zero_deviation_is_rejected_before_taking_the_log() {
     assert_slope("constant trace", &[2.0; 4], &[1, 2], -0.5);
 }
+
+fn measure_stream<E: std::fmt::Debug>(
+    name: &str,
+    seed: u64,
+    mut sample: impl FnMut(u64) -> Result<sixdof_sensors::IdealImuSample, E>,
+    clusters: &[usize],
+    expected: f64,
+) {
+    const SAMPLE_COUNT: usize = 1_000_000;
+    let axes = ["gyro forward", "accelerometer forward"];
+    let mut traces = axes.map(|_| Vec::with_capacity(SAMPLE_COUNT));
+    let mut previous_ns = 0;
+    for index in 1..=SAMPLE_COUNT {
+        let timestamp_ns = index as u64 * INTERVAL_NS;
+        let value = sample(timestamp_ns - previous_ns).unwrap_or_else(|error| {
+            panic!("{name}, seed {seed}, sample {index} at {timestamp_ns} ns: {error:?}")
+        });
+        traces[0].push(value.angular_rate_b[0]);
+        traces[1].push(value.specific_force_b[0]);
+        previous_ns = timestamp_ns;
+    }
+    for (axis, trace) in axes.into_iter().zip(traces) {
+        assert_slope(
+            &format!("{name}, seed {seed}, {axis}"),
+            &trace,
+            clusters,
+            expected,
+        );
+    }
+}
+
+#[test]
+fn white_noise_has_negative_half_slope() {
+    const SEED: u64 = 31;
+    // At 1 ms per sample, the fit spans 10 ms through 1 s.
+    let clusters = [10, 20, 50, 100, 200, 500, 1_000];
+    let mut noise = sixdof_sensors::ImuWhiteNoise::new(SEED, [0.01; 3], [0.1; 3]).unwrap();
+    measure_stream("white noise", SEED, |dt| noise.sample(dt), &clusters, -0.5);
+}

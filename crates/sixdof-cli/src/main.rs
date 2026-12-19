@@ -24,13 +24,7 @@ fn execute() -> Result<(), Box<dyn Error>> {
         return Err(USAGE.into());
     }
     let duration_ns = duration.to_str().ok_or(USAGE)?.parse::<u64>()?;
-    let path = Path::new(&path);
-    let input = fs::read_to_string(path)?;
-    let scenario = match path.extension().and_then(|ext| ext.to_str()) {
-        Some("toml") => Scenario::from_toml(&input)?,
-        Some("json") => Scenario::from_json(&input)?,
-        _ => return Err(USAGE.into()),
-    };
+    let scenario = load_scenario(Path::new(&path))?;
     let mut simulation = Simulation::free_fall(&scenario).map_err(|error| RunError {
         last_completed_tick: scenario.clock.tick,
         failure: RunFailure::Dynamics(error),
@@ -44,4 +38,13 @@ fn execute() -> Result<(), Box<dyn Error>> {
         clock.time_ns
     )?;
     Ok(())
+}
+
+fn load_scenario(path: &Path) -> Result<Scenario, Box<dyn Error>> {
+    let input = fs::read_to_string(path)?;
+    match path.extension().and_then(|ext| ext.to_str()) {
+        Some("toml") => Ok(Scenario::from_toml(&input)?),
+        Some("json") => Ok(Scenario::from_json(&input)?),
+        _ => Err("scenario file extension must be .toml or .json".into()),
+    }
 }

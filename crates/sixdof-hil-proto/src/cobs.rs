@@ -9,6 +9,8 @@ pub enum CobsError {
     LengthOverflow,
     /// The destination cannot hold the complete result.
     BufferTooSmall { required: usize },
+    /// The input is not one complete zero-delimited COBS record.
+    MalformedRecord,
 }
 
 /// Returns the exact encoded length, including the terminating zero delimiter.
@@ -63,4 +65,38 @@ pub fn encode(payload: &[u8], destination: &mut [u8]) -> Result<usize, CobsError
     }
     record[delimiter] = 0;
     Ok(required)
+}
+
+/// Validates one zero-delimited COBS record and returns its decoded length.
+///
+/// # Errors
+///
+/// Returns [`CobsError::MalformedRecord`] for a missing delimiter, an empty
+/// encoded body, an interior zero, or a truncated block.
+pub fn decoded_len(record: &[u8]) -> Result<usize, CobsError> {
+    visit_blocks(record, |_, _| {})
+}
+
+fn visit_blocks(record: &[u8], mut visit: impl FnMut(&[u8], bool)) -> Result<usize, CobsError> {
+    let mut body = record
+        .strip_suffix(&[0])
+        .ok_or(CobsError::MalformedRecord)?;
+    if body.is_empty() {
+        return Err(CobsError::MalformedRecord);
+    }
+    let mut length = 0;
+    while let Some((&code, rest)) = body.split_first() {
+        let count = usize::from(code.checked_sub(1).ok_or(CobsError::MalformedRecord)?);
+        let (block, remaining) = rest
+            .split_at_checked(count)
+            .ok_or(CobsError::MalformedRecord)?;
+        if block.contains(&0) {
+            return Err(CobsError::MalformedRecord);
+        }
+        let insert_zero = count < MAX_RUN && !remaining.is_empty();
+        visit(block, insert_zero);
+        length += count + usize::from(insert_zero);
+        body = remaining;
+    }
+    Ok(length)
 }

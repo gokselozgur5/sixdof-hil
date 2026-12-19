@@ -119,3 +119,50 @@ fn out_of_order_acknowledgments_leave_pending_command_unchanged() {
         assert_eq!(exchange.pending(), None, "retry after reply tick {tick}");
     }
 }
+
+use sixdof_dynamics::SimError;
+use sixdof_hil_proto::{
+    header::{FrameKind, Header},
+    wire::{HilWireFrame, WireError},
+};
+
+const ACK_TICK: u64 = 0x1234;
+// Version 1 acknowledgment with payload 5a a5 and CRC-32C 0xf4e2ad9b.
+const ACK_FRAME: &[u8; 18] =
+    b"\x05\x01\x02\x34\x12\x01\x01\x01\x01\x01\x07\x5a\xa5\x9b\xad\xe2\xf4\x00";
+
+fn assert_wire_rejected(wire: &[u8], error: WireError) {
+    let tick = ACK_TICK;
+    let command = HilWireFrame {
+        header: Header {
+            kind: FrameKind::Command,
+            tick,
+        },
+        payload: b"\x10\x20",
+    };
+    let mut exchange = Lockstep::new(tick);
+    exchange.queue(command).unwrap();
+    let mut accepted = 0;
+    let mut scratch = [0xa5; 32];
+    let result =
+        HilWireFrame::decode_cobs_crc32c(wire, exchange.tick(), &mut scratch).map(|frame| {
+            accepted += 1;
+            exchange.acknowledge(Ack {
+                tick: frame.header.tick,
+            })
+        });
+    assert_eq!(
+        result,
+        Err(error),
+        "frame {wire:02x?}, expected tick {tick}"
+    );
+    assert_eq!(accepted, 0, "frame {wire:02x?}");
+    assert_eq!(exchange.tick(), tick, "frame {wire:02x?}");
+    assert_eq!(exchange.pending(), Some(&command), "frame {wire:02x?}");
+}
+
+#[test]
+fn wire_requires_a_delimiter() {
+    let error = WireError::Simulation(SimError::MalformedCobsFrame);
+    assert_wire_rejected(&ACK_FRAME[..ACK_FRAME.len() - 1], error);
+}

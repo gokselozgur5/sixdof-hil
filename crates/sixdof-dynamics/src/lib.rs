@@ -3,6 +3,7 @@
 mod clock;
 mod derivative;
 mod inertia;
+mod rk4;
 mod rotation;
 mod types;
 

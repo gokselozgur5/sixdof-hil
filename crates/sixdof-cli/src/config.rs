@@ -157,3 +157,39 @@ impl SensorInput {
         Ok(sensors)
     }
 }
+
+impl Seed {
+    fn value(self) -> Result<u64, ConfigError> {
+        match self {
+            Self::Integer(value) => Ok(value),
+            Self::Decimal(value) if value.bytes().all(|byte| byte.is_ascii_digit()) => {
+                value.parse().map_err(|_| ConfigError::InvalidSeed)
+            }
+            Self::Decimal(_) => Err(ConfigError::InvalidSeed),
+        }
+    }
+}
+
+impl TryFrom<ScenarioInput> for Scenario {
+    type Error = ConfigError;
+
+    fn try_from(input: ScenarioInput) -> Result<Self, Self::Error> {
+        let clock = input.clock()?;
+        let seed = input.seed.value()?;
+        let sensors = SensorInput::schedules(input.sensors)?;
+        Ok(Self {
+            seed,
+            clock,
+            sensors,
+        })
+    }
+}
+
+impl Scenario {
+    /// Loads a TOML scenario. Use a decimal string for seeds above TOML's signed integer range.
+    pub fn from_toml(input: &str) -> Result<Self, ConfigError> {
+        toml::from_str::<ScenarioInput>(input)
+            .map_err(ConfigError::Toml)?
+            .try_into()
+    }
+}

@@ -75,3 +75,37 @@ fn dropped_first_or_later_reply_preserves_progress_and_allows_retry() {
         assert_eq!(interrupted.body, expected.body);
     }
 }
+
+#[test]
+fn validates_duration_and_clock_bounds_before_requesting_a_reply() {
+    let mut simulation = fixture();
+    run(&mut simulation, 0, |_| {
+        panic!("zero duration requested a reply")
+    })
+    .unwrap();
+    assert_eq!(simulation.clock.tick, 0);
+    assert_eq!(simulation.clock.time_ns, START_NS);
+
+    let base_clock = simulation.clock;
+    let body = simulation.body;
+    for (tick, time_ns, duration, expected) in [
+        (0, START_NS, STEP_NS + 1, RunFailure::UnalignedDuration),
+        (0, u64::MAX, STEP_NS, RunFailure::ClockOverflow),
+        (u64::MAX, START_NS, STEP_NS, RunFailure::ClockOverflow),
+    ] {
+        simulation.clock = sixdof_dynamics::SimClock {
+            tick,
+            time_ns,
+            ..base_clock
+        };
+        let clock = simulation.clock;
+        let error = run(&mut simulation, duration, |_| {
+            panic!("invalid bounds requested a reply")
+        })
+        .unwrap_err();
+        assert_eq!(error.last_completed_tick, tick);
+        assert_eq!(error.failure, expected);
+        assert_eq!(simulation.clock, clock);
+        assert_eq!(simulation.body, body);
+    }
+}

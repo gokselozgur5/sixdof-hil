@@ -6,6 +6,9 @@ pub enum TableError {
     InvalidBounds,
     NonFiniteCoefficient,
     AngleOutOfRange,
+    InvalidKnot([usize; 2]),
+    DuplicateKnot([usize; 2]),
+    MissingKnot([usize; 2]),
 }
 
 /// A bilinear coefficient grid with knots at negative limit, zero, and positive
@@ -27,6 +30,36 @@ impl WingTable {
             return Err(TableError::NonFiniteCoefficient);
         }
         Ok(Self { limits, grid })
+    }
+
+    /// Builds a grid from unordered entries with zero-based attack and sideslip
+    /// indices. Each of the nine knots must occur exactly once.
+    pub fn from_entries(
+        limits: [f64; 2],
+        entries: &[([usize; 2], WingCoefficients)],
+    ) -> Result<Self, TableError> {
+        let zero = WingCoefficients {
+            force_b: [0.0; 3],
+            moment_b: [0.0; 3],
+        };
+        let mut grid = [[zero; 3]; 3];
+        let mut present = [[false; 3]; 3];
+        for &(index @ [i, j], coefficients) in entries {
+            let Some(seen) = present.get_mut(i).and_then(|row| row.get_mut(j)) else {
+                return Err(TableError::InvalidKnot(index));
+            };
+            if *seen {
+                return Err(TableError::DuplicateKnot(index));
+            }
+            *seen = true;
+            grid[i][j] = coefficients;
+        }
+        for (i, row) in present.iter().enumerate() {
+            if let Some(j) = row.iter().position(|seen| !seen) {
+                return Err(TableError::MissingKnot([i, j]));
+            }
+        }
+        Self::new(limits, grid)
     }
 
     /// Returns the angular limits and the original coefficient knots.

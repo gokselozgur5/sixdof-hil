@@ -1,6 +1,6 @@
 use std::f64::consts::FRAC_1_SQRT_2;
 
-use sixdof_dynamics::{body_to_ned, MassProperties, RigidBody6Dof, SimClock, Wrench};
+use sixdof_dynamics::{body_to_ned, MassProperties, RigidBody6Dof, SimClock, SimError, Wrench};
 use sixdof_env::uniform_gravity_force;
 
 const G: f64 = 9.80665;
@@ -61,4 +61,27 @@ fn gravity_force_drives_free_fall_once() {
         assert_vector_close(body.pos_ned, [0.0, 0.0, 0.5 * G]);
         assert_eq!(body.omega_b, [0.0; 3]);
     }
+}
+
+#[test]
+fn gravity_force_normalizes_attitude() {
+    let force = uniform_gravity_force(&mass(1.0), [2.0, 2.0, 0.0, 0.0]).unwrap();
+    assert_vector_close(force, [0.0, G, 0.0]);
+}
+
+#[test]
+fn gravity_force_rejects_invalid_attitude_and_overflow() {
+    let unit_mass = mass(1.0);
+    assert_eq!(
+        uniform_gravity_force(&unit_mass, [0.0; 4]),
+        Err(SimError::QuaternionDegenerate)
+    );
+    assert_eq!(
+        uniform_gravity_force(&unit_mass, [f64::NAN, 0.0, 0.0, 0.0]),
+        Err(SimError::NonFiniteState)
+    );
+    assert_eq!(
+        uniform_gravity_force(&mass(f64::MAX), LEVEL),
+        Err(SimError::NonFiniteState)
+    );
 }

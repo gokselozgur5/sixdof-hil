@@ -15,3 +15,6 @@ pub use ideal::{ideal_imu, IdealImuSample, ImuCalibration};
 pub use mag::{magnetic_reading, MagnetometerError};
 pub use pvt::{ideal_pvt, PvtObservation, PvtQueue, PvtQueueError, PvtSample};
 pub use schedule::{ClockOrderError, DeadlineOverflow, PeriodicSchedule};
+
+mod white;
+pub use white::WhiteNoiseError;

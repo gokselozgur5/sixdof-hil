@@ -4,6 +4,7 @@
 
 mod air;
 mod ecef;
+mod geodesy;
 mod gravity;
 mod gust;
 mod isa;

@@ -11,23 +11,32 @@ fn overlapping_deviation(trace: &[f64], cluster: usize) -> Result<f64, AllanErro
         return Err(AllanError::InvalidCluster(cluster));
     }
 
-    let baseline = trace[0];
     let mut prefix = Vec::with_capacity(trace.len() + 1);
     prefix.push(0.0);
+    prefix.extend_from_slice(trace);
+    accumulate_prefix(&mut prefix)?;
+    Ok(overlapping_variance(&prefix, cluster)?.sqrt())
+}
+
+fn accumulate_prefix(prefix: &mut [f64]) -> Result<(), AllanError> {
+    let baseline = prefix[1];
     let (mut sum, mut correction) = (0.0, 0.0);
-    for (index, &sample) in trace.iter().enumerate() {
+    for (index, sample) in prefix[1..].iter_mut().enumerate() {
         if !sample.is_finite() {
             return Err(AllanError::NonFiniteSample(index));
         }
         // Centering removes the constant offset. Compensation limits summation error.
-        let adjusted = (sample - baseline) - correction;
+        let adjusted = (*sample - baseline) - correction;
         let next = sum + adjusted;
         correction = (next - sum) - adjusted;
         sum = next;
-        prefix.push(sum);
+        *sample = sum;
     }
+    Ok(())
+}
 
-    let pairs = trace.len() - 2 * cluster + 1;
+fn overlapping_variance(prefix: &[f64], cluster: usize) -> Result<f64, AllanError> {
+    let pairs = prefix.len() - 2 * cluster;
     let squares: f64 = (0..pairs)
         .map(|start| {
             let left = prefix[start + cluster] - prefix[start];
@@ -35,11 +44,11 @@ fn overlapping_deviation(trace: &[f64], cluster: usize) -> Result<f64, AllanErro
             ((right - left) / cluster as f64).powi(2)
         })
         .sum();
-    let deviation = (squares / (2.0 * pairs as f64)).sqrt();
-    if !deviation.is_finite() {
+    let variance = squares / (2.0 * pairs as f64);
+    if !variance.is_finite() {
         return Err(AllanError::NonFiniteDeviation(cluster));
     }
-    Ok(deviation)
+    Ok(variance)
 }
 
 #[test]

@@ -1,4 +1,5 @@
-use sixdof_dynamics::SimClock;
+use crate::FaultInjector;
+use sixdof_dynamics::{SimClock, SimError};
 
 use std::fmt;
 
@@ -72,5 +73,12 @@ impl<'a, T: Copy> FaultClock<'a, T> {
             .filter(|rule| rule.interval.contains(clock.tick))
             .max_by_key(|rule| rule.interval.start)
             .map_or(*truth, |rule| rule.replacement)
+    }
+}
+
+impl<T: Copy> FaultInjector<T> for FaultClock<'_, T> {
+    fn apply(&mut self, clock: SimClock, target: &mut T) -> Result<(), SimError> {
+        *target = self.observe(clock, target);
+        Ok(())
     }
 }

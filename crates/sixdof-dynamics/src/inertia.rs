@@ -3,6 +3,7 @@ use crate::SimError;
 pub struct MassProperties {
     mass: f64,
     inertia: [[f64; 3]; 3],
+    scales: [f64; 3],
     lower: [[f64; 3]; 3],
 }
 
@@ -59,10 +60,10 @@ impl MassProperties {
                 };
             }
         }
-        let lower = std::array::from_fn(|i| lower[i].map(|entry| entry * scales[i]));
         Ok(Self {
             mass,
             inertia,
+            scales,
             lower,
         })
     }
@@ -78,9 +79,12 @@ impl MassProperties {
         checked_vector(self.inertia.map(|[a, b, c]| a * x + b * y + c * z))
     }
 
-    /// Solves the body-frame system using the checked Cholesky factor.
+    /// Solves the body-frame system using the normalized Cholesky factor.
     pub fn inertia_solve(&self, rhs: [f64; 3]) -> Result<[f64; 3], SimError> {
         let [a, b, c] = checked_vector(rhs)?;
+        let [d0, d1, d2] = self.scales;
+        // For J = D C D, solve C (D x) = D⁻¹ rhs.
+        let [a, b, c] = checked_vector([a / d0, b / d1, c / d2])?;
         let [[l00, _, _], [l10, l11, _], [l20, l21, l22]] = self.lower;
         let y0 = a / l00;
         let y1 = (b - l10 * y0) / l11;
@@ -88,7 +92,7 @@ impl MassProperties {
         let x2 = y2 / l22;
         let x1 = (y1 - l21 * x2) / l11;
         let x0 = (y0 - l10 * x1 - l20 * x2) / l00;
-        checked_vector([x0, x1, x2])
+        checked_vector([x0 / d0, x1 / d1, x2 / d2])
     }
 }
 

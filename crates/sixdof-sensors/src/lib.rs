@@ -8,6 +8,7 @@ mod ideal;
 mod mag;
 mod pvt;
 mod schedule;
+mod walk;
 mod white;
 
 pub use baro::{pressure_altitude, simulated_pressure, BarometerError};
@@ -16,4 +17,5 @@ pub use ideal::{ideal_imu, IdealImuSample, ImuCalibration};
 pub use mag::{magnetic_reading, MagnetometerError};
 pub use pvt::{ideal_pvt, PvtObservation, PvtQueue, PvtQueueError, PvtSample};
 pub use schedule::{ClockOrderError, DeadlineOverflow, PeriodicSchedule};
+pub use walk::BiasWalkError;
 pub use white::{ImuWhiteNoise, WhiteNoiseError};

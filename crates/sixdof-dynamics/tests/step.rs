@@ -1,4 +1,4 @@
-use sixdof_dynamics::{MassProperties, RigidBody6Dof, SimClock, Wrench};
+use sixdof_dynamics::{MassProperties, RigidBody6Dof, SimClock, SimError, Wrench};
 
 const REST: RigidBody6Dof = RigidBody6Dof {
     pos_ned: [0.0; 3],
@@ -70,4 +70,51 @@ fn constant_yaw_matches_half_angle_quaternion() {
     }
     assert_eq!(state.omega_b, [0.0, 0.0, 2.0]);
     assert_close(state.quat_nb.into_iter().map(|q| q * q).sum(), 1.0, 1e-12);
+}
+
+#[test]
+fn rejects_nonfinite_intermediate_position_without_committing() {
+    let initial = RigidBody6Dof {
+        pos_ned: [f64::MAX, 0.0, 0.0],
+        vel_b: [f64::MAX, 0.0, 0.0],
+        ..REST
+    };
+    let initial_clock = SimClock {
+        dt_ns: 2_000_000_000,
+        ..CLOCK
+    };
+    let (mut state, mut clock) = (initial, initial_clock);
+    let mass = mass();
+    assert!(state.derivative(&mass, ZERO_WRENCH, [0.0; 3]).is_ok());
+    assert_eq!(
+        state.step(&mut clock, &mass, ZERO_WRENCH, [0.0; 3]),
+        Err(SimError::NonFiniteState)
+    );
+    assert_eq!((state, clock), (initial, initial_clock));
+}
+
+#[test]
+fn rejects_invalid_or_terminal_clock_without_committing() {
+    let initial = RigidBody6Dof {
+        vel_b: [1.0, 0.0, 0.0],
+        ..REST
+    };
+    let mass = mass();
+    for (tick, time_ns, dt_ns, error) in [
+        (0, 0, 0, SimError::InvalidStepSize),
+        (u64::MAX, 0, CLOCK.dt_ns, SimError::OutOfOrderTick),
+        (0, u64::MAX, CLOCK.dt_ns, SimError::OutOfOrderTick),
+    ] {
+        let initial_clock = SimClock {
+            tick,
+            time_ns,
+            dt_ns,
+        };
+        let (mut state, mut clock) = (initial, initial_clock);
+        assert_eq!(
+            state.step(&mut clock, &mass, ZERO_WRENCH, [0.0; 3]),
+            Err(error)
+        );
+        assert_eq!((state, clock), (initial, initial_clock));
+    }
 }

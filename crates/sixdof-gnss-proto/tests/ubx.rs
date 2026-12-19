@@ -1,5 +1,5 @@
 use sixdof_gnss_proto::navigation::UbxNavPvt;
-use sixdof_gnss_proto::ubx::{decode_nav_pvt, UbxParser};
+use sixdof_gnss_proto::ubx::{decode_nav_pvt, UbxError, UbxParser};
 
 // UBX-21046737 NAV-PVT, with independently calculated CK_A/CK_B of 87 FF.
 const FIX: [u8; 100] = [
@@ -70,5 +70,49 @@ fn adjacent_records_follow_garbage_and_preserve_invalid_zero_values() {
         parser.feed(&[byte], |event| events.push(event));
     }
     assert_eq!(events, [Ok(EXPECTED_NO_FIX), Ok(EXPECTED_FIX)]);
+    assert_eq!(parser.finish(), Ok(()));
+}
+
+#[test]
+fn damaged_frame_is_rejected_before_the_next_record() {
+    for damaged_byte in [30, 98, 99] {
+        let mut damaged = FIX;
+        damaged[damaged_byte] ^= 1;
+        let stream = [&damaged[..], &NO_FIX].concat();
+        let mut parser = UbxParser::default();
+        let mut events = Vec::new();
+        parser.feed(&stream, |event| events.push(event));
+        assert_eq!(
+            events,
+            [Err(UbxError::ChecksumMismatch), Ok(EXPECTED_NO_FIX)]
+        );
+        assert_eq!(parser.finish(), Ok(()));
+    }
+}
+
+#[test]
+fn truncated_frame_recovers_a_header_already_buffered() {
+    let stream = [&FIX[..99], &NO_FIX].concat();
+    let mut parser = UbxParser::default();
+    let mut events = Vec::new();
+    parser.feed(&stream, |event| events.push(event));
+    assert_eq!(
+        events,
+        [Err(UbxError::ChecksumMismatch), Ok(EXPECTED_NO_FIX)]
+    );
+    assert_eq!(parser.finish(), Ok(()));
+}
+
+#[test]
+fn oversized_payload_is_rejected_at_the_header() {
+    let mut parser = UbxParser::default();
+    let mut events = Vec::new();
+    parser.feed(&[0xb5, 0x62, 0x01, 0x07, 0xff, 0xff], |event| {
+        events.push(event)
+    });
+    assert_eq!(events, [Err(UbxError::InvalidPayloadLength(u16::MAX))]);
+    events.clear();
+    parser.feed(&FIX, |event| events.push(event));
+    assert_eq!(events, [Ok(EXPECTED_FIX)]);
     assert_eq!(parser.finish(), Ok(()));
 }

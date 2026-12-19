@@ -122,3 +122,17 @@ fn rejects_zero_steps_and_clock_overflow() {
         |err| matches!(err, ConfigError::TimeOverflow),
     );
 }
+
+#[test]
+fn rejects_positional_json_records() {
+    for json in [
+        r#"[1, {"value":0,"unit":"ns"}, {"value":1,"unit":"ms"}, [{"id":"imu","period":{"value":1,"unit":"ms"}}]]"#.to_owned(),
+        JSON.replace(r#"{"value": 5000, "unit": "us"}"#, r#"[5000, "us"]"#),
+        JSON.replace(
+            r#"{"id": "imu", "period": {"value": 10000000, "unit": "ns"}}"#,
+            r#"["imu", {"value": 10000000, "unit": "ns"}]"#,
+        ),
+    ] {
+        assert!(matches!(Scenario::from_json(&json), Err(ConfigError::Json(_))));
+    }
+}

@@ -1,5 +1,7 @@
 use sixdof_hil_proto::{
+    ack::Ack,
     cobs::{self, CobsError},
+    lockstep::{Lockstep, LockstepError},
     records::RecordError,
     stream::{StreamDecoder, StreamError},
 };
@@ -71,5 +73,49 @@ fn malformed_frames_leave_application_state_unchanged() {
                 assert_rejected_then_recovers(&wire, mismatch);
             }
         }
+    }
+}
+
+#[test]
+fn out_of_order_acknowledgments_leave_pending_command_unchanged() {
+    let cases = [
+        (40, Ok(None)),
+        (41, Ok(None)),
+        (
+            43,
+            Err(LockstepError::FutureAck {
+                expected: 42,
+                received: 43,
+            }),
+        ),
+        (
+            u64::MAX,
+            Err(LockstepError::FutureAck {
+                expected: 42,
+                received: u64::MAX,
+            }),
+        ),
+    ];
+    for (tick, expected) in cases {
+        let mut exchange = Lockstep::new(41);
+        exchange.queue(7).unwrap();
+        assert_eq!(exchange.acknowledge(Ack { tick: 41 }), Ok(Some(7)));
+        exchange.queue(19).unwrap();
+
+        assert_eq!(
+            exchange.acknowledge(Ack { tick }),
+            expected,
+            "reply tick {tick}"
+        );
+        assert_eq!(exchange.tick(), 42, "reply tick {tick}");
+        assert_eq!(exchange.pending(), Some(&19), "reply tick {tick}");
+
+        assert_eq!(
+            exchange.acknowledge(Ack { tick: 42 }),
+            Ok(Some(19)),
+            "retry after reply tick {tick}"
+        );
+        assert_eq!(exchange.tick(), 43, "retry after reply tick {tick}");
+        assert_eq!(exchange.pending(), None, "retry after reply tick {tick}");
     }
 }

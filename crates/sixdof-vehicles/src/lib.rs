@@ -3,11 +3,13 @@
 #![forbid(unsafe_code)]
 
 mod airdata;
+mod coefficients;
 mod gear;
 mod tilt;
 mod velocity;
 
 pub use airdata::{air_data, AirData, AirDataError};
+pub use coefficients::WingCoefficients;
 pub use gear::{GearContact, GearError};
 pub use tilt::{tilted_load, TiltError};
 pub use velocity::body_air_velocity;

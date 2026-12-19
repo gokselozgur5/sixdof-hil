@@ -1,4 +1,4 @@
-use sixdof_dynamics::{MassProperties, RigidBody6Dof, Wrench};
+use sixdof_dynamics::{MassProperties, RigidBody6Dof, SimError, Wrench};
 
 const REST: RigidBody6Dof = RigidBody6Dof {
     pos_ned: [0.0; 3],
@@ -78,4 +78,51 @@ fn assert_close(actual: [f64; 3], expected: [f64; 3]) {
     for (actual, expected) in actual.into_iter().zip(expected) {
         assert!((actual - expected).abs() < 1e-12, "{actual} != {expected}");
     }
+}
+
+#[test]
+fn rejects_non_finite_state_wrench_and_gravity() {
+    let mass = mass();
+    for field in 0..7 {
+        let mut state = REST;
+        let mut wrench = ZERO_WRENCH;
+        let mut gravity = [0.0; 3];
+        *[
+            &mut state.pos_ned[0],
+            &mut state.vel_b[0],
+            &mut state.quat_nb[0],
+            &mut state.omega_b[0],
+            &mut wrench.force_b[0],
+            &mut wrench.torque_b[0],
+            &mut gravity[0],
+        ][field] = f64::NAN;
+        assert_eq!(
+            state.derivative(&mass, wrench, gravity),
+            Err(SimError::NonFiniteState),
+            "input field {field}"
+        );
+    }
+}
+
+#[test]
+fn rejects_zero_quaternion_and_overflow() {
+    let mass = mass();
+    let degenerate = RigidBody6Dof {
+        quat_nb: [0.0; 4],
+        ..REST
+    };
+    assert_eq!(
+        degenerate.derivative(&mass, ZERO_WRENCH, [0.0; 3]),
+        Err(SimError::QuaternionDegenerate)
+    );
+
+    let state = RigidBody6Dof {
+        omega_b: [0.0, 0.0, 2.0],
+        vel_b: [f64::MAX, 0.0, 0.0],
+        ..REST
+    };
+    assert_eq!(
+        state.derivative(&mass, ZERO_WRENCH, [0.0; 3]),
+        Err(SimError::NonFiniteState)
+    );
 }

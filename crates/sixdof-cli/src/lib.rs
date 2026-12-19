@@ -5,3 +5,7 @@
 mod config;
 
 pub use config::{ConfigError, Scenario, SensorConfig};
+
+mod simulation;
+
+pub use simulation::Simulation;

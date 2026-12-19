@@ -34,6 +34,21 @@ fn rejects_invalid_mass_and_inertia() {
 }
 
 #[test]
+fn rejects_singular_inertia_with_rounded_positive_third_pivot() {
+    // The dyadic vector [-1, 1, -1/32] lies in the exact null space:
+    // the second row gives 1/1024 - (1/32)^2, and the other rows cancel.
+    let singular = [
+        [2.0, 2.0, 0.0],
+        [2.0, 2.0 + 1.0 / 1024.0, 1.0 / 32.0],
+        [0.0, 1.0 / 32.0, 1.0],
+    ];
+    assert_eq!(
+        MassProperties::new(1.0, singular),
+        Err(SimError::NonPositiveMassOrInertia)
+    );
+}
+
+#[test]
 fn rejects_nonfinite_parameters_and_vectors() {
     let mut infinite = TENSOR;
     infinite[0][1] = f64::INFINITY;

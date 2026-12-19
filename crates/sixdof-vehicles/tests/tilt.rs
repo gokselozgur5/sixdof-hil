@@ -1,6 +1,6 @@
 use sixdof_dynamics::Wrench;
 use sixdof_env::{sum_body_wrench, AppliedLoad};
-use sixdof_vehicles::tilted_load;
+use sixdof_vehicles::{tilted_load, TiltError};
 use std::f64::consts::FRAC_PI_2;
 
 const OFFSET_B: [f64; 3] = [2.0, 3.0, 5.0];
@@ -64,4 +64,45 @@ fn tilt_sweep_preserves_thrust_and_application_point_with_continuous_wrench() {
         }
         previous = Some(wrench);
     }
+}
+
+#[test]
+fn rejects_invalid_tilt_inputs() {
+    for nonfinite in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        for axis in 0..3 {
+            let mut offset = OFFSET_B;
+            offset[axis] = nonfinite;
+            assert_eq!(
+                tilted_load(offset, THRUST_N, 0.0),
+                Err(TiltError::NonFiniteInput)
+            );
+        }
+        assert_eq!(
+            tilted_load(OFFSET_B, nonfinite, 0.0),
+            Err(TiltError::NonFiniteInput)
+        );
+        assert_eq!(
+            tilted_load(OFFSET_B, THRUST_N, nonfinite),
+            Err(TiltError::NonFiniteInput)
+        );
+    }
+
+    assert_eq!(
+        tilted_load(OFFSET_B, -1.0, 0.0),
+        Err(TiltError::NegativeThrust)
+    );
+    for angle in [-f64::EPSILON, FRAC_PI_2 + f64::EPSILON] {
+        assert_eq!(
+            tilted_load(OFFSET_B, THRUST_N, angle),
+            Err(TiltError::AngleOutOfRange)
+        );
+    }
+}
+
+#[test]
+fn zero_thrust_preserves_the_application_point() {
+    let load = tilted_load(OFFSET_B, 0.0, FRAC_PI_2 / 2.0).unwrap();
+    assert_eq!(load.offset_b, OFFSET_B);
+    assert_eq!(load.force_b, [0.0; 3]);
+    assert_eq!(load.torque_b, [0.0; 3]);
 }

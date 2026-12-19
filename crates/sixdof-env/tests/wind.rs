@@ -1,4 +1,5 @@
-use sixdof_env::{relative_air_velocity, wind_shear_ned};
+use sixdof_dynamics::SimError;
+use sixdof_env::{relative_air_velocity, wind_shear_ned, WindShearError};
 
 const IDENTITY: [f64; 4] = [1.0, 0.0, 0.0, 0.0];
 const CEILING_WIND_NED: [f64; 3] = [16.0, 8.0, -4.0];
@@ -39,4 +40,44 @@ fn ground_floor_and_ceiling_bound_the_wind() {
     let still = relative_air_velocity([0.0; 3], [0.0; 3], IDENTITY).unwrap();
     assert_eq!(matched, [0.0; 3]);
     assert_eq!(matched, still);
+}
+
+#[test]
+fn shear_rejects_invalid_inputs() {
+    for (height, floor, ceiling, wind) in [
+        (f64::NAN, 2.0, 32.0, CEILING_WIND_NED),
+        (2.0, f64::NEG_INFINITY, 32.0, CEILING_WIND_NED),
+        (2.0, 2.0, f64::INFINITY, CEILING_WIND_NED),
+        (2.0, 2.0, 32.0, [0.0, f64::NAN, 0.0]),
+    ] {
+        assert_eq!(
+            wind_shear_ned(height, floor, ceiling, wind),
+            Err(WindShearError::NonFiniteInput)
+        );
+    }
+    for (floor, ceiling) in [(-1.0, 32.0), (0.0, 32.0), (2.0, 2.0), (3.0, 2.0)] {
+        assert_eq!(
+            wind_shear_ned(2.0, floor, ceiling, CEILING_WIND_NED),
+            Err(WindShearError::InvalidHeightBounds)
+        );
+    }
+}
+
+#[test]
+fn airflow_rejects_invalid_inputs_and_overflow() {
+    assert_eq!(
+        relative_air_velocity([0.0; 3], [0.0; 3], [0.0; 4]),
+        Err(SimError::QuaternionDegenerate)
+    );
+    for (body, wind, attitude) in [
+        ([f64::NAN; 3], [0.0; 3], IDENTITY),
+        ([0.0; 3], [f64::INFINITY; 3], IDENTITY),
+        ([0.0; 3], [0.0; 3], [f64::NAN; 4]),
+        ([f64::MAX, 0.0, 0.0], [-f64::MAX, 0.0, 0.0], IDENTITY),
+    ] {
+        assert_eq!(
+            relative_air_velocity(body, wind, attitude),
+            Err(SimError::NonFiniteState)
+        );
+    }
 }

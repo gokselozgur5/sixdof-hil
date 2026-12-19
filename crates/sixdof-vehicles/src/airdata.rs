@@ -1,5 +1,6 @@
 use crate::body_air_velocity;
 use sixdof_dynamics::{RigidBody6Dof, SimError};
+use sixdof_env::{air_density, AirPropertiesError, IsaAtmosphere};
 
 /// Aerodynamic quantities derived from vehicle velocity relative to the air.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -11,11 +12,13 @@ pub struct AirData {
     pub alpha_rad: f64,
     /// Sideslip in radians, positive toward body right.
     pub beta_rad: f64,
+    pub dynamic_pressure_pa: f64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AirDataError {
     Velocity(SimError),
+    Atmosphere(AirPropertiesError),
     Overflow,
 }
 
@@ -24,13 +27,21 @@ pub enum AirDataError {
 /// Both angles are zero at rest.
 ///
 /// # Errors
-/// Rejects invalid relative velocity and overflowing speed.
-pub fn air_data(state: &RigidBody6Dof, wind_ned: [f64; 3]) -> Result<AirData, AirDataError> {
+/// Rejects invalid atmosphere or relative velocity and overflowing outputs.
+pub fn air_data(
+    state: &RigidBody6Dof,
+    wind_ned: [f64; 3],
+    atmosphere: IsaAtmosphere,
+) -> Result<AirData, AirDataError> {
+    let density = air_density(atmosphere).map_err(AirDataError::Atmosphere)?;
     let velocity_b = body_air_velocity(state, wind_ned).map_err(AirDataError::Velocity)?;
     let [u, v, w] = velocity_b;
     let longitudinal_speed = u.hypot(w);
     let speed_mps = longitudinal_speed.hypot(v);
-    if !speed_mps.is_finite() {
+    // Scale by the square root of density to avoid squaring speed first.
+    let scaled_speed = density.sqrt() * speed_mps;
+    let dynamic_pressure_pa = (0.5 * scaled_speed) * scaled_speed;
+    if !speed_mps.is_finite() || !dynamic_pressure_pa.is_finite() {
         return Err(AirDataError::Overflow);
     }
     let alpha_rad = if longitudinal_speed == 0.0 {
@@ -44,5 +55,6 @@ pub fn air_data(state: &RigidBody6Dof, wind_ned: [f64; 3]) -> Result<AirData, Ai
         speed_mps,
         alpha_rad,
         beta_rad,
+        dynamic_pressure_pa,
     })
 }

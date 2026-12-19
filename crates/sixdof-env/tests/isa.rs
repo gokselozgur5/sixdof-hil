@@ -22,3 +22,15 @@ fn matches_published_boundary_values() {
         );
     }
 }
+
+#[test]
+fn remains_continuous_at_internal_boundaries() {
+    for altitude_m in [11_000.0, 20_000.0, 32_000.0, 47_000.0, 51_000.0, 71_000.0] {
+        let boundary = isa_atmosphere(altitude_m).unwrap().unwrap();
+        for offset_m in [-0.001, 0.001] {
+            let near = isa_atmosphere(altitude_m + offset_m).unwrap().unwrap();
+            assert!((near.temperature_k - boundary.temperature_k).abs() < 1e-5);
+            assert!((near.pressure_pa / boundary.pressure_pa - 1.0).abs() < 2e-7);
+        }
+    }
+}

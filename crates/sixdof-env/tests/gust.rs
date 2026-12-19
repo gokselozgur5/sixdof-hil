@@ -1,4 +1,4 @@
-use sixdof_env::DrydenGust;
+use sixdof_env::{DrydenGust, GustError};
 
 const DT: u64 = 1_000_000_000;
 const LENGTHS: [f64; 3] = [1.0, 2.0, 4.0];
@@ -46,5 +46,39 @@ fn seeded_trace_matches_scalar_recurrences() {
         }
         older_input = previous_input;
         previous_input = input;
+    }
+}
+
+#[test]
+fn changing_one_axis_preserves_other_axis_traces() {
+    for changed in 0..3 {
+        let mut lengths = LENGTHS;
+        lengths[changed] *= 2.0;
+        let mut baseline = DrydenGust::new(DT, 2.0, LENGTHS, SIGMA, 0).unwrap();
+        let mut variant = DrydenGust::new(DT, 2.0, lengths, SIGMA, 0).unwrap();
+        for tick in 0..8 {
+            let expected = baseline.step(DT).unwrap();
+            let actual = variant.step(DT).unwrap();
+            for i in 0..3 {
+                if i != changed {
+                    assert_eq!(actual[i], expected[i]);
+                } else if tick == 0 {
+                    assert_ne!(actual[i], expected[i]);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn reset_and_rejected_steps_preserve_replay() {
+    let mut filter = DrydenGust::new(DT, 2.0, LENGTHS, SIGMA, 0).unwrap();
+    let trace = [(); 8].map(|()| filter.step(DT).unwrap());
+    filter.reset(0);
+    for expected in trace {
+        for invalid in [0, DT + 1] {
+            assert_eq!(filter.step(invalid), Err(GustError::InvalidTimeStep));
+        }
+        assert_eq!(filter.step(DT).unwrap(), expected);
     }
 }

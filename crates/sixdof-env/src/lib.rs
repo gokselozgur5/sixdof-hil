@@ -5,6 +5,7 @@
 mod air;
 mod ecef;
 mod geodesy;
+mod geodetic;
 mod gravity;
 mod gust;
 mod isa;
@@ -15,6 +16,7 @@ mod wrench;
 
 pub use air::{air_density, speed_of_sound, AirPropertiesError};
 pub use ecef::{geodetic_to_ecef, EcefError};
+pub use geodetic::GeodeticError;
 pub use gravity::uniform_gravity_force;
 pub use gust::{DrydenGust, GustError};
 pub use isa::{isa_atmosphere, IsaAtmosphere};

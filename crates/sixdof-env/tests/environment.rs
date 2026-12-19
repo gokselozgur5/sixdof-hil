@@ -74,3 +74,29 @@ fn changing_gust_seed_changes_the_wrench() {
         "seeds 17 and 18 yielded identical wrenches for 1024 ticks"
     );
 }
+
+#[test]
+fn steady_state_environment_ticks_do_not_allocate() {
+    const WARMUP: usize = 128;
+    const SAMPLES: usize = 10_000;
+
+    let mut trace = Trace::new(black_box(17));
+    measure(|| {
+        for tick in 0..WARMUP {
+            black_box(trace.step(tick));
+        }
+    });
+
+    // Measure 10,000 consecutive ticks (100 simulated seconds) after warmup.
+    let counts = measure(|| {
+        for tick in WARMUP..WARMUP + SAMPLES {
+            black_box(trace.step(tick));
+        }
+    });
+
+    assert_eq!(
+        (counts.count_total, counts.bytes_total),
+        (0, 0),
+        "{SAMPLES} ticks after {WARMUP} warmup ticks: {counts:?}"
+    );
+}

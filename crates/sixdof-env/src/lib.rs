@@ -2,10 +2,12 @@
 
 #![forbid(unsafe_code)]
 
+mod air;
 mod gravity;
 mod isa;
 mod wind;
 
+pub use air::{air_density, AirPropertiesError};
 pub use gravity::uniform_gravity_force;
 pub use isa::{isa_atmosphere, IsaAtmosphere};
 pub use wind::{relative_air_velocity, wind_shear_ned, WindShearError};

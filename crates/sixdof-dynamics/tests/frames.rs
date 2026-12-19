@@ -1,4 +1,4 @@
-use sixdof_dynamics::{body_to_ned, hamilton_product, ned_to_body};
+use sixdof_dynamics::{body_to_ned, hamilton_product, ned_to_body, normalize_quaternion, SimError};
 
 const IDENTITY: [f64; 4] = [1.0, 0.0, 0.0, 0.0];
 const FORWARD: [f64; 3] = [1.0, 0.0, 0.0];
@@ -51,4 +51,14 @@ fn hamilton_product_applies_the_right_hand_rotation_first() {
         hamilton_product([2.0, 0.0, 0.0, 0.0], [0.0, 3.0, 0.0, 0.0]),
         Ok([0.0, 6.0, 0.0, 0.0])
     );
+}
+
+#[test]
+fn normalization_accepts_subnormal_and_maximum_scale() {
+    for scale in [f64::from_bits(1), f64::MAX] {
+        let normalized = normalize_quaternion([scale, 0.0, 0.0, scale]).unwrap();
+        for (actual, expected) in normalized.into_iter().zip(YAW_EAST) {
+            assert!((actual - expected).abs() <= 1e-12);
+        }
+    }
 }

@@ -81,3 +81,36 @@ impl std::fmt::Display for RunError {
 }
 
 impl std::error::Error for RunError {}
+
+impl serde::Serialize for RunError {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+
+        let mut fields = serializer.serialize_struct(
+            "RunError",
+            match self.failure {
+                RunFailure::UnexpectedAck { .. } | RunFailure::Dynamics(_) => 3,
+                _ => 2,
+            },
+        )?;
+        fields.serialize_field("last_completed_tick", &self.last_completed_tick)?;
+        let kind = match self.failure {
+            RunFailure::UnalignedDuration => "unaligned_duration",
+            RunFailure::ClockOverflow => "clock_overflow",
+            RunFailure::MissingAck => "missing_ack",
+            RunFailure::UnexpectedAck { .. } => "unexpected_ack",
+            RunFailure::Dynamics(_) => "dynamics",
+        };
+        fields.serialize_field("kind", kind)?;
+        match self.failure {
+            RunFailure::UnexpectedAck { received } => {
+                fields.serialize_field("received", &received)?;
+            }
+            RunFailure::Dynamics(error) => {
+                fields.serialize_field("detail", &format!("{error:?}"))?;
+            }
+            _ => {}
+        }
+        fields.end()
+    }
+}

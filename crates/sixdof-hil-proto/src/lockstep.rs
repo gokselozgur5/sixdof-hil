@@ -1,5 +1,9 @@
 //! A single pending command on an integer simulation clock.
 
+use core::cmp::Ordering;
+
+use crate::ack::Ack;
+
 /// Tracks the current simulation tick and its pending command.
 ///
 /// The command stays available for retransmission until acknowledged.
@@ -29,6 +33,37 @@ impl<C> Lockstep<C> {
         }
         self.pending = Some(command);
         Ok(())
+    }
+
+    /// Applies an acknowledgment to the current exchange.
+    ///
+    /// A matching reply releases the pending command and advances the tick by
+    /// one. Older replies return `Ok(None)` and leave the exchange unchanged.
+    ///
+    /// # Errors
+    ///
+    /// Rejects future replies, matching replies without a pending command,
+    /// and tick overflow. All errors leave the exchange unchanged.
+    pub fn acknowledge(&mut self, ack: Ack) -> Result<Option<C>, LockstepError> {
+        match ack.tick.cmp(&self.tick) {
+            Ordering::Less => return Ok(None),
+            Ordering::Greater => {
+                return Err(LockstepError::FutureAck {
+                    expected: self.tick,
+                    received: ack.tick,
+                });
+            }
+            Ordering::Equal => {}
+        }
+        if self.pending.is_none() {
+            return Err(LockstepError::NoPendingCommand);
+        }
+        let next_tick = self
+            .tick
+            .checked_add(1)
+            .ok_or(LockstepError::TickOverflow)?;
+        self.tick = next_tick;
+        Ok(self.pending.take())
     }
 
     /// Returns the tick for the current exchange.

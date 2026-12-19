@@ -1,5 +1,6 @@
 use std::{error::Error, fmt, num::NonZeroU64};
 
+use serde::Deserialize;
 use sixdof_dynamics::SimClock;
 
 /// Canonical input to an offline simulation.
@@ -57,4 +58,43 @@ impl Error for ConfigError {
             _ => None,
         }
     }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ScenarioInput {
+    seed: Seed,
+    start_time: TimeQuantity,
+    time_step: TimeQuantity,
+    sensors: Vec<SensorInput>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Seed {
+    Integer(u64),
+    Decimal(String),
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SensorInput {
+    id: String,
+    period: TimeQuantity,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TimeQuantity {
+    value: u64,
+    unit: TimeUnit,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum TimeUnit {
+    Ns,
+    Us,
+    Ms,
+    S,
 }

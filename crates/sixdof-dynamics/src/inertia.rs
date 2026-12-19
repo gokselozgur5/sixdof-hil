@@ -8,6 +8,9 @@ pub struct MassProperties {
 
 impl MassProperties {
     /// Checks mass and factors a symmetric body-frame inertia tensor.
+    ///
+    /// Rejects tensors whose normalized determinant is too close to zero
+    /// to resolve positive definiteness reliably in floating point.
     pub fn new(mass: f64, inertia: [[f64; 3]; 3]) -> Result<Self, SimError> {
         if !mass.is_finite() || inertia.iter().flatten().any(|entry| !entry.is_finite()) {
             return Err(SimError::NonFiniteState);
@@ -18,16 +21,36 @@ impl MassProperties {
         {
             return Err(SimError::NonPositiveMassOrInertia);
         }
+        let scales = [
+            inertia[0][0].sqrt(),
+            inertia[1][1].sqrt(),
+            inertia[2][2].sqrt(),
+        ];
+        let correlation = |i: usize, j: usize| {
+            // Divide by the larger root first to limit intermediate magnitude.
+            inertia[i][j] / scales[i].max(scales[j]) / scales[i].min(scales[j])
+        };
+        let (a, b, c) = (correlation(1, 0), correlation(2, 0), correlation(2, 1));
+        if [a, b, c].into_iter().any(|entry| entry.abs() >= 1.0) {
+            return Err(SimError::NonPositiveMassOrInertia);
+        }
+        // With unit diagonals and bounded entries, this allows for roundoff
+        // in both the normalization and the determinant expansion.
+        let determinant = 1.0 - a * a - b * b - c * c + 2.0 * a * b * c;
+        if determinant <= 16.0 * f64::EPSILON {
+            return Err(SimError::NonPositiveMassOrInertia);
+        }
+
+        let normalized = [[1.0, a, b], [a, 1.0, c], [b, c, 1.0]];
         let mut lower = [[0.0; 3]; 3];
         for i in 0..3 {
             for j in 0..=i {
-                let mut residual = inertia[i][j];
+                let mut residual = normalized[i][j];
                 for (left, right) in lower[i][..j].iter().zip(&lower[j][..j]) {
                     residual -= left * right;
                 }
                 lower[i][j] = if i == j {
-                    // Reject pivots indistinguishable from zero after cancellation.
-                    if !residual.is_finite() || residual / inertia[i][i] <= 8.0 * f64::EPSILON {
+                    if !residual.is_finite() || residual <= 0.0 {
                         return Err(SimError::NonPositiveMassOrInertia);
                     }
                     residual.sqrt()
@@ -36,6 +59,7 @@ impl MassProperties {
                 };
             }
         }
+        let lower = std::array::from_fn(|i| lower[i].map(|entry| entry * scales[i]));
         Ok(Self {
             mass,
             inertia,

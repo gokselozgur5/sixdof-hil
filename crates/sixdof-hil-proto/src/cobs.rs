@@ -100,3 +100,44 @@ fn visit_blocks(record: &[u8], mut visit: impl FnMut(&[u8], bool)) -> Result<usi
     }
     Ok(length)
 }
+
+/// Decodes one complete zero-delimited COBS record into the destination.
+///
+/// Returns the number of bytes written. The destination is unchanged on error,
+/// and bytes beyond the decoded payload are left untouched.
+///
+/// # Errors
+///
+/// Returns [`CobsError::MalformedRecord`] if validation fails or
+/// [`CobsError::BufferTooSmall`] if the destination is too short.
+pub fn decode(record: &[u8], destination: &mut [u8]) -> Result<usize, CobsError> {
+    let required = decoded_len(record)?;
+    let payload = destination
+        .get_mut(..required)
+        .ok_or(CobsError::BufferTooSmall { required })?;
+    let mut cursor = 0;
+    // The first pass validated the entire immutable record before any writes.
+    visit_blocks(record, |block, insert_zero| {
+        let end = cursor + block.len();
+        payload[cursor..end].copy_from_slice(block);
+        cursor = end;
+        if insert_zero {
+            payload[cursor] = 0;
+            cursor += 1;
+        }
+    })
+}
+
+impl core::fmt::Display for CobsError {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::LengthOverflow => formatter.write_str("COBS record length overflow"),
+            Self::BufferTooSmall { required } => {
+                write!(formatter, "COBS destination requires {required} bytes")
+            }
+            Self::MalformedRecord => formatter.write_str("malformed COBS record"),
+        }
+    }
+}
+
+impl std::error::Error for CobsError {}

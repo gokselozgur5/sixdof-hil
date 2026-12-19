@@ -48,3 +48,26 @@ fn constant_acceleration_advances_body_and_clock() {
     assert_eq!(clock.tick, 100);
     assert_eq!(clock.time_ns, 1_000_000_000);
 }
+
+#[test]
+fn constant_yaw_matches_half_angle_quaternion() {
+    let mut state = RigidBody6Dof {
+        omega_b: [0.0, 0.0, 2.0],
+        ..REST
+    };
+    let mut clock = CLOCK;
+    let mass = mass();
+    for _ in 0..100 {
+        state
+            .step(&mut clock, &mass, ZERO_WRENCH, [0.0; 3])
+            .unwrap();
+    }
+
+    let half_angle = 1.0_f64;
+    let expected = [half_angle.cos(), 0.0, 0.0, half_angle.sin()];
+    for (actual, expected) in state.quat_nb.into_iter().zip(expected) {
+        assert_close(actual, expected, 1e-9);
+    }
+    assert_eq!(state.omega_b, [0.0, 0.0, 2.0]);
+    assert_close(state.quat_nb.into_iter().map(|q| q * q).sum(), 1.0, 1e-12);
+}

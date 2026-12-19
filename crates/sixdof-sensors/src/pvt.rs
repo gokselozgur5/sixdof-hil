@@ -26,8 +26,11 @@ pub fn ideal_pvt(state: &RigidBody6Dof) -> Result<PvtSample, SimError> {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PvtObservation {
     pub sample: PvtSample,
+    /// Simulation time when the sample was measured.
     pub measurement_ns: u64,
+    /// Earliest simulation time when the sample may be delivered.
     pub deadline_ns: u64,
+    /// Simulation time when the consumer removed the sample.
     pub delivery_ns: u64,
 }
 
@@ -138,5 +141,11 @@ impl<const N: usize> PvtQueue<N> {
             deadline_ns: pending.deadline_ns,
             delivery_ns: clock.time_ns,
         })
+    }
+}
+
+impl<const N: usize> Default for PvtQueue<N> {
+    fn default() -> Self {
+        Self::new()
     }
 }

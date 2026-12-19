@@ -19,5 +19,6 @@ dependencies = [
 name = "sixdof-env"
 version = "0.1.0"
 dependencies = [
+ "allocation-counter",
  "sixdof-dynamics",
 ]

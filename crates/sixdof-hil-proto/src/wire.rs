@@ -1,7 +1,7 @@
 //! Strict COBS framing for versioned simulation records.
 
-use crate::header::{Header, HEADER_LEN};
-use crate::{cobs, crc::crc32c};
+use crate::header::{FrameKind, Header, HEADER_LEN, WIRE_VERSION};
+use crate::{cobs, crc::crc32c, records};
 use sixdof_dynamics::SimError;
 
 const CRC_LEN: usize = core::mem::size_of::<u32>();
@@ -78,5 +78,50 @@ impl HilWireFrame<'_> {
         payload.copy_from_slice(self.payload);
         trailer.copy_from_slice(&crc32c(body).to_le_bytes());
         cobs::encode(record, out).map_err(|_| SimError::BufferTooSmall)
+    }
+}
+
+impl<'a> HilWireFrame<'a> {
+    /// Validates one complete COBS frame for exactly the expected tick.
+    ///
+    /// Scratch holds the decoded record, including its checksum, and may
+    /// change on error. The returned payload borrows scratch.
+    ///
+    /// Returns a typed error for invalid framing, checksum, header, kind,
+    /// version, or tick, or for insufficient scratch space.
+    pub fn decode_cobs_crc32c(
+        frame: &[u8],
+        expected_tick: u64,
+        scratch: &'a mut [u8],
+    ) -> Result<Self, WireError> {
+        use WireError::Simulation;
+
+        let length = cobs::decode(frame, scratch).map_err(|error| match error {
+            cobs::CobsError::MalformedRecord => Simulation(SimError::MalformedCobsFrame),
+            _ => Simulation(SimError::BufferTooSmall),
+        })?;
+        if length < HEADER_LEN + CRC_LEN {
+            return Err(Simulation(SimError::BufferTooSmall));
+        }
+        let body = records::decode(&scratch[..length])
+            .map_err(|_| Simulation(SimError::Crc32cMismatch))?;
+        if body[0] != WIRE_VERSION {
+            return Err(WireError::UnsupportedVersion(body[0]));
+        }
+        let kind = match body[1] {
+            1 => FrameKind::Command,
+            2 => FrameKind::Acknowledgment,
+            other => return Err(WireError::UnknownKind(other)),
+        };
+        let mut tick_bytes = [0; 8];
+        tick_bytes.copy_from_slice(&body[2..HEADER_LEN]);
+        let tick = u64::from_le_bytes(tick_bytes);
+        if tick != expected_tick {
+            return Err(Simulation(SimError::OutOfOrderTick));
+        }
+        Ok(Self {
+            header: Header { kind, tick },
+            payload: &body[HEADER_LEN..],
+        })
     }
 }

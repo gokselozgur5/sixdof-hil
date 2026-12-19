@@ -3,9 +3,11 @@
 #![forbid(unsafe_code)]
 
 mod airdata;
+mod gear;
 mod tilt;
 mod velocity;
 
 pub use airdata::{air_data, AirData, AirDataError};
+pub use gear::{GearContact, GearError};
 pub use tilt::{tilted_load, TiltError};
 pub use velocity::body_air_velocity;

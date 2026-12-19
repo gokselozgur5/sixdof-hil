@@ -4,4 +4,4 @@
 
 mod config;
 
-pub use config::{Scenario, SensorConfig};
+pub use config::{ConfigError, Scenario, SensorConfig};

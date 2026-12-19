@@ -40,3 +40,30 @@ fn batches_use_stable_seeds_and_report_in_index_order() {
         sorted[1].outcome.unwrap().position_ned[0]
     );
 }
+
+#[test]
+fn failed_case_replays_from_its_reported_manifest() {
+    use sixdof_cli::{replay_case, RunError, RunFailure};
+
+    let mut scenario = scenario();
+    scenario.clock.tick = 7;
+    let good = CaseManifest::new(scenario.seed, 0, STEP_NS);
+    let bad = CaseManifest::new(scenario.seed, 1, STEP_NS + 1);
+    let reports = run_batch(&scenario, [bad, good]);
+
+    assert_eq!(reports[0].outcome.unwrap().tick, 8);
+    let expected = RunError {
+        last_completed_tick: 7,
+        failure: RunFailure::UnalignedDuration,
+    };
+    assert_eq!(reports[1].outcome, Err(expected));
+
+    let json = serde_json::to_value(&reports).unwrap();
+    assert_eq!(
+        json[1]["outcome"]["Err"],
+        serde_json::json!({"last_completed_tick": 7, "kind": "unaligned_duration"})
+    );
+    let manifest: CaseManifest = serde_json::from_value(json[1]["manifest"].clone()).unwrap();
+    assert_eq!(manifest, bad);
+    assert_eq!(replay_case(&scenario, manifest), Err(expected));
+}

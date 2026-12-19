@@ -2,4 +2,4 @@
 
 mod types;
 
-pub use types::{RigidBody6Dof, SimClock, Wrench};
+pub use types::{RigidBody6Dof, SimClock, SimError, Wrench};

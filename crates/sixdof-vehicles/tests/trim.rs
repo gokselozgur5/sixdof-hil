@@ -31,7 +31,10 @@ fn reference_equilibrium_survives_integration() {
     };
     for tick in 0..4 {
         assert_eq!((clock.tick, clock.time_ns), (tick, tick * dt_ns));
-        let contact = gear.load(&state).unwrap().unwrap();
+        let contact = gear
+            .load(&state)
+            .unwrap_or_else(|err| panic!("tick {tick}, state {state:?}: {err:?}"))
+            .unwrap_or_else(|| panic!("tick {tick}, state {state:?}: missing contact"));
         let wrench = sum_body_wrench(&[rotor, contact]).unwrap();
         let rate = state.derivative(&mass, wrench, gravity).unwrap();
         let accelerations = rate.vel_dot_b.into_iter().chain(rate.omega_dot_b);
@@ -46,5 +49,24 @@ fn reference_equilibrium_survives_integration() {
         );
         state.step(&mut clock, &mass, wrench, gravity).unwrap();
     }
+    assert_eq!((clock.tick, clock.time_ns), (4, 4 * dt_ns));
     assert_eq!(state, reference);
+
+    // One extra millimeter gives 0.32 N upward and -0.32 N m in pitch.
+    state.pos_ned[2] = 0.126;
+    let contact = gear.load(&state).unwrap().unwrap();
+    let wrench = sum_body_wrench(&[rotor, contact]).unwrap();
+    let rate = state.derivative(&mass, wrench, gravity).unwrap();
+    let residual = rate
+        .vel_dot_b
+        .into_iter()
+        .chain(rate.omega_dot_b)
+        .zip([0.0, 0.0, -0.04, 0.0, -0.08, 0.0])
+        .map(|(actual, expected)| (actual - expected).abs())
+        .fold(0.0, f64::max);
+    eprintln!("perturbation case 1/1, acceleration error {residual:e}, limit 1e-6");
+    assert!(
+        residual < 1e-6,
+        "perturbed state {state:?}, wrench {wrench:?}, rate {rate:?}"
+    );
 }

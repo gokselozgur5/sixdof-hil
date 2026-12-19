@@ -98,3 +98,35 @@ enum TimeUnit {
     Ms,
     S,
 }
+
+impl TimeQuantity {
+    fn nanoseconds(&self) -> Result<u64, ConfigError> {
+        let scale = match self.unit {
+            TimeUnit::Ns => 1,
+            TimeUnit::Us => 1_000,
+            TimeUnit::Ms => 1_000_000,
+            TimeUnit::S => 1_000_000_000,
+        };
+        self.value
+            .checked_mul(scale)
+            .ok_or(ConfigError::TimeOverflow)
+    }
+}
+
+impl ScenarioInput {
+    fn clock(&self) -> Result<SimClock, ConfigError> {
+        let clock = SimClock {
+            tick: 0,
+            time_ns: self.start_time.nanoseconds()?,
+            dt_ns: self.time_step.nanoseconds()?,
+        };
+        if clock.dt_ns == 0 {
+            return Err(ConfigError::ZeroTimeStep);
+        }
+        let mut next_clock = clock;
+        next_clock
+            .advance()
+            .map_err(|_| ConfigError::TimeOverflow)?;
+        Ok(clock)
+    }
+}

@@ -159,3 +159,25 @@ fn first_mismatch(reference: &[Sample], actual: &[Sample]) -> Option<Mismatch> {
 fn identical_scenarios_and_inputs_replay_byte_for_byte() {
     assert_eq!(first_mismatch(&trace(COMMANDS), &trace(COMMANDS)), None);
 }
+
+#[test]
+fn one_tick_force_change_reports_first_mismatching_field() {
+    let baseline = trace(COMMANDS);
+    for input_tick in 0..COMMANDS.len() {
+        let mut commands = COMMANDS;
+        commands[input_tick] += 6;
+        let changed = trace(commands);
+
+        assert_eq!(
+            first_mismatch(&baseline, &changed),
+            Some(Mismatch {
+                input_tick,
+                field: "pos_ned[0]",
+            })
+        );
+        assert_ne!(
+            baseline[input_tick].wire, changed[input_tick].wire,
+            "input tick {input_tick}, wire"
+        );
+    }
+}

@@ -66,19 +66,46 @@ fn replay(commands: [u8; 3], mut observe: impl FnMut(usize, &Simulation, &[u8]))
     }
 }
 
+fn state_fields(simulation: &Simulation) -> [(&'static str, [u8; 8]); 16] {
+    let clock = simulation.clock;
+    let body = simulation.body;
+    [
+        ("clock.tick", clock.tick.to_le_bytes()),
+        ("clock.time_ns", clock.time_ns.to_le_bytes()),
+        ("clock.dt_ns", clock.dt_ns.to_le_bytes()),
+        ("pos_ned[0]", body.pos_ned[0].to_le_bytes()),
+        ("pos_ned[1]", body.pos_ned[1].to_le_bytes()),
+        ("pos_ned[2]", body.pos_ned[2].to_le_bytes()),
+        ("vel_b[0]", body.vel_b[0].to_le_bytes()),
+        ("vel_b[1]", body.vel_b[1].to_le_bytes()),
+        ("vel_b[2]", body.vel_b[2].to_le_bytes()),
+        ("quat_nb[0]", body.quat_nb[0].to_le_bytes()),
+        ("quat_nb[1]", body.quat_nb[1].to_le_bytes()),
+        ("quat_nb[2]", body.quat_nb[2].to_le_bytes()),
+        ("quat_nb[3]", body.quat_nb[3].to_le_bytes()),
+        ("omega_b[0]", body.omega_b[0].to_le_bytes()),
+        ("omega_b[1]", body.omega_b[1].to_le_bytes()),
+        ("omega_b[2]", body.omega_b[2].to_le_bytes()),
+    ]
+}
+
 #[test]
 fn replay_matches_physical_and_wire_references() {
     // A one-second pulse at 6 N moves the unit mass 3 m and leaves it at 6 m/s.
-    let positions = [0.0, 3.0, 9.0];
-    let velocities = [0.0, 6.0, 6.0];
+    let positions = [0.0_f64, 3.0, 9.0];
+    let velocities = [0.0_f64, 6.0, 6.0];
     replay(COMMANDS, |input_tick, simulation, wire| {
-        let tick = simulation.clock.tick;
-        assert_eq!(tick, input_tick as u64 + 1, "input tick {input_tick}");
-        assert_eq!(simulation.clock.time_ns, (tick + 2) * 1_000_000_000);
-        assert_eq!(simulation.body.pos_ned, [positions[input_tick], 0.0, 0.0]);
-        assert_eq!(simulation.body.vel_b, [velocities[input_tick], 0.0, 0.0]);
-        assert_eq!(simulation.body.quat_nb, [1.0, 0.0, 0.0, 0.0]);
-        assert_eq!(simulation.body.omega_b, [0.0; 3]);
+        let tick = input_tick as u64 + 1;
+        let mut expected = [[0; 8]; 16];
+        expected[0] = tick.to_le_bytes();
+        expected[1] = ((tick + 2) * 1_000_000_000).to_le_bytes();
+        expected[2] = 1_000_000_000_u64.to_le_bytes();
+        expected[3] = positions[input_tick].to_le_bytes();
+        expected[6] = velocities[input_tick].to_le_bytes();
+        expected[9] = 1.0_f64.to_le_bytes();
+        for ((field, actual), expected) in state_fields(simulation).into_iter().zip(expected) {
+            assert_eq!(actual, expected, "input tick {input_tick}, {field}");
+        }
         assert_eq!(
             wire, WIRE_REFERENCE[input_tick],
             "input tick {input_tick}, wire"

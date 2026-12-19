@@ -83,3 +83,31 @@ fn identical_inputs_reproduce_the_complete_trace() {
         );
     }
 }
+
+#[test]
+fn perturbed_input_first_changes_its_own_tick() {
+    let mut inputs = wrench_history();
+    let changed_index = STEPS / 2;
+    let reference = replay(&inputs);
+    inputs[changed_index].force_b[0] += 1.0;
+    let actual = replay(&inputs);
+
+    let difference = first_difference(&reference, &actual);
+    assert_eq!(
+        difference,
+        Some(changed_index),
+        "expected a common prefix of {changed_index} samples before the changed input"
+    );
+    let expected_tick = changed_index as u64 + 1;
+    assert_eq!(reference[changed_index].1.tick, expected_tick);
+    assert_eq!(actual[changed_index].1.tick, expected_tick);
+}
+
+#[test]
+fn trace_comparison_detects_signed_zero_at_the_first_sample() {
+    let mut reference = replay(&wrench_history());
+    reference[0].0.pos_ned[0] = 0.0;
+    let mut actual = reference;
+    actual[0].0.pos_ned[0] = -0.0;
+    assert_eq!(first_difference(&reference, &actual), Some(0));
+}

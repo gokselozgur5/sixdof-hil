@@ -34,3 +34,40 @@ fn reconstructs_concatenated_records_at_every_split() {
         assert_eq!(expected.next(), None, "split {split}");
     }
 }
+
+#[test]
+fn recovers_from_malformed_frames_in_the_same_chunk() {
+    let tick = 257_u64.to_le_bytes();
+    let valid = frame(&tick);
+    let mut damaged = [0; 12];
+    records::encode(&tick, &mut damaged).unwrap();
+    damaged[11] ^= 1;
+    let bad_crc = cobs_frame(&damaged);
+    let short_record = cobs_frame(&[1, 2, 3]);
+    let cases = [
+        (
+            &[3, 1, 0][..],
+            StreamError::Cobs(cobs::CobsError::MalformedRecord),
+        ),
+        (
+            &bad_crc[..],
+            StreamError::Record(records::RecordError::Crc32cMismatch),
+        ),
+        (
+            &short_record[..],
+            StreamError::Record(records::RecordError::TruncatedRecord),
+        ),
+    ];
+    let mut encoded = [0; 14];
+    let mut decoded = [0; 12];
+    let mut decoder = StreamDecoder::new(&mut encoded, &mut decoded);
+
+    for (bad, error) in cases {
+        let wire = [bad, &valid].concat();
+        let mut expected = [Err(error), Ok(tick.as_slice())].into_iter();
+        decoder.push(&wire, |outcome| {
+            assert_eq!(outcome, expected.next().unwrap());
+        });
+        assert_eq!(expected.next(), None);
+    }
+}

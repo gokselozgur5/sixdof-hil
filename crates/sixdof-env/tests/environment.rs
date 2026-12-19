@@ -65,3 +65,12 @@ fn seeded_environment_replays_wrench_bits() {
         );
     }
 }
+
+#[test]
+fn changing_gust_seed_changes_the_wrench() {
+    let [mut first, mut second] = [17, 18].map(Trace::new);
+    assert!(
+        (0..1024).any(|tick| first.step(tick) != second.step(tick)),
+        "seeds 17 and 18 yielded identical wrenches for 1024 ticks"
+    );
+}

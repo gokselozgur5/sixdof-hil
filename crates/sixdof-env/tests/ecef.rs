@@ -1,4 +1,4 @@
-use sixdof_env::geodetic_to_ecef;
+use sixdof_env::{geodetic_to_ecef, EcefError};
 
 #[test]
 fn matches_wgs84_reference_positions() {
@@ -38,4 +38,31 @@ fn wraps_longitude_and_accepts_negative_height() {
     }
     let antimeridian = geodetic_to_ecef(0.0, -180.0, 0.0).unwrap();
     assert_eq!(geodetic_to_ecef(0.0, 180.0, 0.0).unwrap(), antimeridian);
+}
+
+#[test]
+fn rejects_invalid_geodetic_inputs() {
+    for lat in [-90.000_001, 90.000_001] {
+        assert_eq!(
+            geodetic_to_ecef(lat, 0.0, 0.0),
+            Err(EcefError::InvalidLatitude)
+        );
+    }
+
+    for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        for [lat, lon, height] in [[value, 0.0, 0.0], [0.0, value, 0.0], [0.0, 0.0, value]] {
+            assert_eq!(
+                geodetic_to_ecef(lat, lon, height),
+                Err(EcefError::NonFiniteInput)
+            );
+        }
+    }
+}
+
+#[test]
+fn extreme_finite_height_at_south_pole_stays_on_axis() {
+    assert_eq!(
+        geodetic_to_ecef(-90.0, f64::MAX, f64::MAX),
+        Ok([0.0, 0.0, -f64::MAX])
+    );
 }

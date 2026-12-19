@@ -5,3 +5,4 @@ edition = "2021"
 
 [dependencies]
 sixdof-dynamics = { path = "../sixdof-dynamics" }
+sixdof-sensors = { path = "../sixdof-sensors" }

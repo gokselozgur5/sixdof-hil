@@ -17,5 +17,5 @@ pub use ideal::{ideal_imu, IdealImuSample, ImuCalibration};
 pub use mag::{magnetic_reading, MagnetometerError};
 pub use pvt::{ideal_pvt, PvtObservation, PvtQueue, PvtQueueError, PvtSample};
 pub use schedule::{ClockOrderError, DeadlineOverflow, PeriodicSchedule};
-pub use walk::BiasWalkError;
+pub use walk::{BiasWalkError, ImuBiasWalk};
 pub use white::{ImuWhiteNoise, WhiteNoiseError};

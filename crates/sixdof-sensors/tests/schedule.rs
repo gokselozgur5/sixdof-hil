@@ -62,3 +62,28 @@ fn large_ticks_preserve_phase_across_repeats_and_clock_errors() {
     sim_clock.advance().unwrap();
     assert_eq!(schedule.poll(sim_clock), Ok(Some(7..=7)));
 }
+
+#[test]
+fn a_maximum_span_reports_every_due_index_as_one_range() {
+    let mut sim_clock = clock(0, 0, u64::MAX);
+    let mut schedule = PeriodicSchedule::new(NonZeroU64::MIN, 0, sim_clock);
+
+    sim_clock.advance().unwrap();
+    assert_eq!(schedule.poll(sim_clock), Ok(Some(1..=u64::MAX)));
+    assert_eq!(schedule.deadline_ns(u64::MAX), Ok(u64::MAX));
+    assert_eq!(schedule.poll(sim_clock), Ok(None));
+}
+
+#[test]
+fn unrepresentable_deadlines_return_a_typed_error() {
+    use sixdof_sensors::DeadlineOverflow;
+
+    let mut sim_clock = clock(0, u64::MAX - 4, 4);
+    let mut schedule = PeriodicSchedule::new(NonZeroU64::new(3).unwrap(), u64::MAX - 3, sim_clock);
+
+    sim_clock.advance().unwrap();
+    assert_eq!(schedule.poll(sim_clock), Ok(Some(0..=1)));
+    assert_eq!(schedule.deadline_ns(1), Ok(u64::MAX));
+    assert_eq!(schedule.deadline_ns(2), Err(DeadlineOverflow));
+    assert_eq!(schedule.deadline_ns(u64::MAX), Err(DeadlineOverflow));
+}

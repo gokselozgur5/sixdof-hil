@@ -1,4 +1,5 @@
-use sixdof_sensors::magnetic_reading;
+use sixdof_dynamics::SimError;
+use sixdof_sensors::{magnetic_reading, MagnetometerError};
 
 const FIELD: [f64; 3] = [2.0, 3.0, 5.0];
 const IDENTITY: [[f64; 3]; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
@@ -45,6 +46,52 @@ fn rotates_before_applying_body_axis_distortion() {
         assert_field(
             magnetic_reading(attitude, FIELD, soft_iron, hard_iron).unwrap(),
             distorted,
+        );
+    }
+}
+
+const LEVEL: [f64; 4] = [1.0, 0.0, 0.0, 0.0];
+
+#[test]
+fn rejects_invalid_attitudes_and_reference_fields() {
+    use MagnetometerError::Rotation;
+
+    for (attitude, field, error) in [
+        ([0.0; 4], FIELD, SimError::QuaternionDegenerate),
+        ([f64::NAN, 0.0, 0.0, 0.0], FIELD, SimError::NonFiniteState),
+        (LEVEL, [0.0, f64::INFINITY, 0.0], SimError::NonFiniteState),
+    ] {
+        assert_eq!(
+            magnetic_reading(attitude, field, IDENTITY, ZERO_OFFSET),
+            Err(Rotation(error))
+        );
+    }
+}
+
+#[test]
+fn rejects_nonfinite_calibration() {
+    let mut soft_iron = IDENTITY;
+    soft_iron[2][1] = f64::NAN;
+    for (matrix, offset) in [
+        (soft_iron, ZERO_OFFSET),
+        (IDENTITY, [0.0, 0.0, f64::INFINITY]),
+    ] {
+        assert_eq!(
+            magnetic_reading(LEVEL, FIELD, matrix, offset),
+            Err(MagnetometerError::NonFiniteCalibration)
+        );
+    }
+}
+
+#[test]
+fn rejects_scaling_and_offset_overflow() {
+    let mut soft_iron = IDENTITY;
+    soft_iron[0][0] = 2.0;
+    let field = [f64::MAX, 0.0, 0.0];
+    for (matrix, offset) in [(soft_iron, ZERO_OFFSET), (IDENTITY, field)] {
+        assert_eq!(
+            magnetic_reading(LEVEL, field, matrix, offset),
+            Err(MagnetometerError::NonFiniteReading)
         );
     }
 }

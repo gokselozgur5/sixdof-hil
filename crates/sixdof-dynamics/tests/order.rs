@@ -1,3 +1,5 @@
+use sixdof_dynamics::{MassProperties, RigidBody6Dof, SimClock, Wrench};
+
 const FINAL_TIME_NS: u64 = 1_000_000_000;
 const TIMESTEPS_NS: [u64; 3] = [250_000_000, 125_000_000, 62_500_000];
 const ERROR_FLOOR: f64 = 1e-12;
@@ -46,5 +48,41 @@ fn forward_euler_is_first_order() {
             [north, east, 0.0]
         },
         1.0,
+    );
+}
+
+#[test]
+fn rk4_is_fourth_order_under_rotating_force() {
+    let mass = MassProperties::new(1.0, [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])
+        .expect("valid unit mass and inertia");
+    let wrench = Wrench {
+        force_b: [1.0, 0.0, 0.0],
+        torque_b: [0.0; 3],
+    };
+    // Unit yaw rate rotates the forward force through one radian in one second.
+    check_order(
+        "RK4",
+        |dt_ns| {
+            let mut body = RigidBody6Dof {
+                pos_ned: [0.0; 3],
+                vel_b: [0.0; 3],
+                quat_nb: [1.0, 0.0, 0.0, 0.0],
+                omega_b: [0.0, 0.0, 1.0],
+            };
+            let mut clock = SimClock {
+                tick: 0,
+                time_ns: 0,
+                dt_ns,
+            };
+            for tick in 0..FINAL_TIME_NS / dt_ns {
+                body.step(&mut clock, &mass, wrench, [0.0; 3])
+                    .unwrap_or_else(|error| {
+                        panic!("RK4 step failed at dt={dt_ns} ns, starting tick={tick}: {error:?}")
+                    });
+            }
+            assert_eq!(clock.time_ns, FINAL_TIME_NS, "RK4 at dt={dt_ns} ns");
+            body.pos_ned
+        },
+        4.0,
     );
 }

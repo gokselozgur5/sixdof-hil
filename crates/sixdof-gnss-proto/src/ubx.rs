@@ -18,6 +18,25 @@ pub enum UbxError {
     ChecksumMismatch,
 }
 
+impl std::fmt::Display for UbxError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::InvalidHeader => formatter.write_str("invalid UBX-NAV-PVT header"),
+            Self::InvalidPayloadLength(length) => {
+                write!(
+                    formatter,
+                    "UBX-NAV-PVT payload length is {length}, expected {PAYLOAD_LEN}"
+                )
+            }
+            Self::Truncated => formatter.write_str("incomplete UBX-NAV-PVT frame"),
+            Self::TrailingBytes => formatter.write_str("bytes after UBX-NAV-PVT frame"),
+            Self::ChecksumMismatch => formatter.write_str("UBX-NAV-PVT checksum mismatch"),
+        }
+    }
+}
+
+impl std::error::Error for UbxError {}
+
 /// Decode exactly one complete NAV-PVT frame, verifying CK_A and CK_B.
 pub fn decode_nav_pvt(frame: &[u8]) -> Result<UbxNavPvt, UbxError> {
     if !TAG.starts_with(frame.get(..TAG.len()).unwrap_or(frame)) {

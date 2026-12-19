@@ -85,3 +85,36 @@ fn subsequent_samples_retain_the_previous_bias() {
         assert!((next_long[axis] - next_short[axis] - difference).abs() < 1e-12);
     }
 }
+
+#[test]
+fn invalid_coefficients_are_rejected_for_either_sensor() {
+    use sixdof_sensors::BiasWalkError;
+
+    for invalid in [-1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let bad = [0.0, invalid, 0.0];
+        assert_eq!(
+            ImuBiasWalk::new(0, bad, [0.0; 3]).unwrap_err(),
+            BiasWalkError::InvalidDensity
+        );
+        assert_eq!(
+            ImuBiasWalk::new(0, [0.0; 3], bad).unwrap_err(),
+            BiasWalkError::InvalidDensity
+        );
+    }
+}
+
+#[test]
+fn rejected_intervals_preserve_bias_and_both_streams() {
+    use sixdof_sensors::BiasWalkError;
+
+    let mut walk = ImuBiasWalk::new(0, [1.0, 0.0, 1.0], [f64::MAX, 0.0, 0.0]).unwrap();
+    walk.sample(1).unwrap();
+    let mut reference = walk.clone();
+    assert_eq!(walk.sample(0), Err(BiasWalkError::ZeroInterval));
+    assert_eq!(walk.sample(u64::MAX), Err(BiasWalkError::NonFiniteBias));
+    let sample = walk.sample(1).unwrap();
+    assert_eq!(sample, reference.sample(1).unwrap());
+    assert_eq!(sample.angular_rate_b[1], 0.0);
+    assert_eq!(sample.specific_force_b[1], 0.0);
+    assert_eq!(sample.specific_force_b[2], 0.0);
+}

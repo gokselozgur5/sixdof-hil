@@ -23,3 +23,29 @@ pub struct UbxNavPvt {
     /// North, east and down velocity in millimeters per second.
     pub velocity_ned_mm_s: [i32; 3],
 }
+
+impl UbxNavPvt {
+    /// Decode the fields of a 92-byte NAV-PVT payload.
+    pub fn from_payload(payload: &[u8; 92]) -> Self {
+        let signed = |offset| {
+            i32::from_le_bytes([
+                payload[offset],
+                payload[offset + 1],
+                payload[offset + 2],
+                payload[offset + 3],
+            ])
+        };
+
+        Self {
+            itow_ms: u32::from_le_bytes([payload[0], payload[1], payload[2], payload[3]]),
+            fix_type: payload[20],
+            gnss_fix_ok: payload[21] & 1 != 0,
+            invalid_llh: payload[78] & 1 != 0,
+            longitude_e7: signed(24),
+            latitude_e7: signed(28),
+            height_mm: signed(32),
+            height_msl_mm: signed(36),
+            velocity_ned_mm_s: [signed(48), signed(52), signed(56)],
+        }
+    }
+}

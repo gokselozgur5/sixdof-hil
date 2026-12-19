@@ -1,5 +1,7 @@
 use std::fmt;
 
+use crate::{white::standard_normal, IdealImuSample};
+
 /// An invalid configuration or sample request for IMU bias walk.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BiasWalkError {
@@ -30,7 +32,7 @@ pub struct ImuBiasWalk {
     accel_density: [f64; 3],
     gyro_state: u64,
     accel_state: u64,
-    bias: crate::IdealImuSample,
+    bias: IdealImuSample,
 }
 
 impl ImuBiasWalk {
@@ -57,10 +59,52 @@ impl ImuBiasWalk {
             // Start at distinct quarter-period offsets of the white noise stream.
             gyro_state: seed.wrapping_add(1 << 62),
             accel_state: seed.wrapping_add(1 << 63),
-            bias: crate::IdealImuSample {
+            bias: IdealImuSample {
                 angular_rate_b: [0.0; 3],
                 specific_force_b: [0.0; 3],
             },
         })
+    }
+
+    /// Advances and returns the accumulated additive bias.
+    ///
+    /// The caller supplies elapsed simulation time in integer nanoseconds.
+    ///
+    /// # Errors
+    ///
+    /// A zero interval or nonfinite bias leaves both streams and biases unchanged.
+    pub fn sample(&mut self, interval_ns: u64) -> Result<IdealImuSample, BiasWalkError> {
+        if interval_ns == 0 {
+            return Err(BiasWalkError::ZeroInterval);
+        }
+
+        let root_seconds = (interval_ns as f64 * 1e-9).sqrt();
+        let (mut gyro_state, mut accel_state) = (self.gyro_state, self.accel_state);
+        let advance = |state: &mut u64, density: [f64; 3], bias: [f64; 3]| {
+            std::array::from_fn(|axis| {
+                bias[axis] + (standard_normal(state) * root_seconds) * density[axis]
+            })
+        };
+        let angular_rate_b = advance(&mut gyro_state, self.gyro_density, self.bias.angular_rate_b);
+        let specific_force_b = advance(
+            &mut accel_state,
+            self.accel_density,
+            self.bias.specific_force_b,
+        );
+        if !angular_rate_b
+            .into_iter()
+            .chain(specific_force_b)
+            .all(f64::is_finite)
+        {
+            return Err(BiasWalkError::NonFiniteBias);
+        }
+
+        self.gyro_state = gyro_state;
+        self.accel_state = accel_state;
+        self.bias = IdealImuSample {
+            angular_rate_b,
+            specific_force_b,
+        };
+        Ok(self.bias)
     }
 }

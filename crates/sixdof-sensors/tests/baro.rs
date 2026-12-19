@@ -74,3 +74,29 @@ fn includes_both_endpoints_and_rejects_pressures_outside_them() {
         }
     }
 }
+
+#[test]
+fn rejects_invalid_atmosphere_inputs() {
+    for invalid in [0.0, -1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert_eq!(
+            pressure_altitude(invalid, STANDARD_PA),
+            Err(BarometerError::InvalidPressure)
+        );
+        assert_eq!(
+            pressure_altitude(STANDARD_PA, invalid),
+            Err(BarometerError::InvalidReferencePressure)
+        );
+    }
+    for invalid_m in [
+        -0.001,
+        TOP_M + 0.001,
+        f64::NAN,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+    ] {
+        assert_eq!(
+            simulated_pressure(invalid_m),
+            Err(BarometerError::InvalidAltitude)
+        );
+    }
+}

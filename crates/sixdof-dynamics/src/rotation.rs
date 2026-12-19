@@ -24,10 +24,15 @@ fn quaternion_scale(quat: [f64; 4]) -> Result<f64, SimError> {
 /// Multiply two Hamilton quaternions without changing their magnitudes first.
 ///
 /// For unit attitudes, the right-hand rotation acts first. Non-finite inputs
-/// or outputs and zero inputs or outputs are rejected.
+/// and results (including overflow) return `SimError::NonFiniteState`. Zero
+/// inputs, underflowing product scales, and results without a normal-magnitude
+/// component return `SimError::QuaternionDegenerate`.
 pub fn hamilton_product(lhs: [f64; 4], rhs: [f64; 4]) -> Result<[f64; 4], SimError> {
-    quaternion_scale(lhs)?;
-    quaternion_scale(rhs)?;
+    let lhs_scale = quaternion_scale(lhs)?;
+    let rhs_scale = quaternion_scale(rhs)?;
+    if lhs_scale * rhs_scale < f64::MIN_POSITIVE {
+        return Err(SimError::QuaternionDegenerate);
+    }
     let [aw, ax, ay, az] = lhs;
     let [bw, bx, by, bz] = rhs;
     let product = [
@@ -36,7 +41,9 @@ pub fn hamilton_product(lhs: [f64; 4], rhs: [f64; 4]) -> Result<[f64; 4], SimErr
         aw * by - ax * bz + ay * bw + az * bx,
         aw * bz + ax * by - ay * bx + az * bw,
     ];
-    quaternion_scale(product)?;
+    if quaternion_scale(product)? < f64::MIN_POSITIVE {
+        return Err(SimError::QuaternionDegenerate);
+    }
     Ok(product)
 }
 

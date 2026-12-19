@@ -45,3 +45,22 @@ fn symmetric_sideslip_matches_trigonometric_reference() {
     }
     assert_eq!((clock.tick, clock.time_ns), (2, 2_000_000));
 }
+
+#[test]
+fn stationary_backward_and_lateral_flow_have_defined_angles() {
+    use std::f64::consts::{FRAC_PI_2, PI};
+
+    for (velocity, speed, alpha, beta) in [
+        ([0.0; 3], 0.0, 0.0, 0.0),
+        ([-10.0, 0.0, -0.0], 10.0, PI, 0.0),
+        ([0.0, 10.0, 0.0], 10.0, 0.0, FRAC_PI_2),
+        ([0.0, -10.0, 0.0], 10.0, 0.0, -FRAC_PI_2),
+        ([-3.0, 0.0, -4.0], 5.0, -(3.0_f64 / -5.0).acos(), 0.0),
+    ] {
+        let sample = air_data(&state(velocity), [0.0; 3], sea_level()).unwrap();
+        close(sample.speed_mps, speed);
+        close(sample.alpha_rad, alpha);
+        close(sample.beta_rad, beta);
+        assert!((sample.dynamic_pressure_pa - 0.5 * 1.225 * speed * speed).abs() < 1e-3);
+    }
+}

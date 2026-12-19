@@ -95,3 +95,13 @@ fn rejects_scaling_and_offset_overflow() {
         );
     }
 }
+
+#[test]
+fn hard_iron_alone_offsets_the_rotated_field_in_body_axes() {
+    let east_heading = [1.0, 0.0, 0.0, 1.0];
+    let offset = [7.0, -11.0, 13.0];
+    assert_field(
+        magnetic_reading(east_heading, FIELD, IDENTITY, offset).unwrap(),
+        [10.0, -13.0, 18.0],
+    );
+}

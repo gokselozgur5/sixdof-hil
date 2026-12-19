@@ -80,3 +80,53 @@ fn forces_and_torques_are_continuous_across_all_four_boundaries() {
         }
     }
 }
+
+#[test]
+fn rejects_invalid_intervals_and_inadequate_table_domains() {
+    use sixdof_vehicles::{StallError, TableError};
+
+    for interval in [
+        [0.5, 0.5],
+        [0.75, 0.25],
+        [-0.1, 0.5],
+        [0.0, f64::INFINITY],
+        [f64::NAN, 0.5],
+    ] {
+        assert_eq!(
+            StallBlend::new(table(1.0), table(0.5), interval),
+            Err(StallError::InvalidInterval)
+        );
+    }
+    let mut knots = *table(1.0).knots().1;
+    knots[0][0].moment_b[2] = f64::NAN;
+    assert_eq!(
+        WingTable::new([1.0, 1.0], knots),
+        Err(TableError::NonFiniteCoefficient)
+    );
+    let narrow = WingTable::new([0.5, 0.125], *table(1.0).knots().1).unwrap();
+    assert_eq!(
+        StallBlend::new(narrow.clone(), table(0.5), INTERVAL),
+        Err(StallError::InsufficientAttackCoverage)
+    );
+    let blend = StallBlend::new(narrow, table(0.5), [0.25, 0.5]).unwrap();
+    for (alpha, beta) in [(0.0, 0.25), (0.75, 0.25), (1.25, 0.0), (f64::NAN, 0.0)] {
+        assert_eq!(
+            blend.evaluate(alpha, beta),
+            Err(TableError::AngleOutOfRange)
+        );
+    }
+}
+
+#[test]
+fn accepts_a_positive_subnormal_blend_width() {
+    let start = f64::from_bits(1);
+    let middle = f64::from_bits(2);
+    let end = f64::from_bits(3);
+    let blend = StallBlend::new(table(1.0), table(0.5), [start, end]).unwrap();
+    for sign in [-1.0, 1.0] {
+        assert_eq!(
+            blend.evaluate(sign * middle, 0.0).unwrap().force_b[0],
+            -0.75
+        );
+    }
+}

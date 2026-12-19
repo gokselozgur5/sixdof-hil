@@ -1,6 +1,7 @@
 use std::{collections::BTreeSet, error::Error, fmt, num::NonZeroU64};
 
-use serde::Deserialize;
+use serde::de::{value::MapAccessDeserializer, MapAccess, Visitor};
+use serde::{Deserialize, Deserializer};
 use sixdof_dynamics::SimClock;
 
 /// Canonical input to an offline simulation.
@@ -64,9 +65,9 @@ impl Error for ConfigError {
 #[serde(deny_unknown_fields)]
 struct ScenarioInput {
     seed: Seed,
-    start_time: TimeQuantity,
-    time_step: TimeQuantity,
-    sensors: Vec<SensorInput>,
+    start_time: Record<TimeQuantity>,
+    time_step: Record<TimeQuantity>,
+    sensors: Vec<Record<SensorInput>>,
 }
 
 #[derive(Deserialize)]
@@ -80,7 +81,7 @@ enum Seed {
 #[serde(deny_unknown_fields)]
 struct SensorInput {
     id: String,
-    period: TimeQuantity,
+    period: Record<TimeQuantity>,
 }
 
 #[derive(Deserialize)]
@@ -117,8 +118,8 @@ impl ScenarioInput {
     fn clock(&self) -> Result<SimClock, ConfigError> {
         let clock = SimClock {
             tick: 0,
-            time_ns: self.start_time.nanoseconds()?,
-            dt_ns: self.time_step.nanoseconds()?,
+            time_ns: self.start_time.0.nanoseconds()?,
+            dt_ns: self.time_step.0.nanoseconds()?,
         };
         if clock.dt_ns == 0 {
             return Err(ConfigError::ZeroTimeStep);
@@ -132,13 +133,13 @@ impl ScenarioInput {
 }
 
 impl SensorInput {
-    fn schedules(input: Vec<Self>) -> Result<Vec<SensorConfig>, ConfigError> {
+    fn schedules(input: Vec<Record<Self>>) -> Result<Vec<SensorConfig>, ConfigError> {
         if input.is_empty() {
             return Err(ConfigError::MissingSensors);
         }
         let mut ids = BTreeSet::new();
         let mut sensors = Vec::with_capacity(input.len());
-        for sensor in &input {
+        for Record(sensor) in &input {
             if sensor.id.trim().is_empty() {
                 return Err(ConfigError::EmptySensorId);
             }
@@ -146,8 +147,8 @@ impl SensorInput {
                 return Err(ConfigError::DuplicateSensor(sensor.id.clone()));
             }
         }
-        for sensor in input {
-            let period_ns = NonZeroU64::new(sensor.period.nanoseconds()?)
+        for Record(sensor) in input {
+            let period_ns = NonZeroU64::new(sensor.period.0.nanoseconds()?)
                 .ok_or_else(|| ConfigError::ZeroSensorPeriod(sensor.id.clone()))?;
             sensors.push(SensorConfig {
                 id: sensor.id,
@@ -201,8 +202,32 @@ impl Scenario {
     /// Each sensor has an `id` and a `period`. Each time quantity has an integer
     /// `value` and a `unit` of `ns`, `us`, `ms`, or `s`.
     pub fn from_json(input: &str) -> Result<Self, ConfigError> {
-        serde_json::from_str::<ScenarioInput>(input)
+        serde_json::from_str::<Record<ScenarioInput>>(input)
             .map_err(ConfigError::Json)?
+            .0
             .try_into()
+    }
+}
+
+// Struct deserialization can also accept positional sequences.
+struct Record<T>(T);
+
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for Record<T> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct RecordVisitor<T>(std::marker::PhantomData<T>);
+
+        impl<'de, T: Deserialize<'de>> Visitor<'de> for RecordVisitor<T> {
+            type Value = Record<T>;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str("a record with named fields")
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
+                T::deserialize(MapAccessDeserializer::new(map)).map(Record)
+            }
+        }
+
+        deserializer.deserialize_map(RecordVisitor(std::marker::PhantomData))
     }
 }

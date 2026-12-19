@@ -92,3 +92,27 @@ fn tilted_contact_projects_offset_velocity_and_force_between_frames() {
         assert!((actual - expected).abs() < 1e-12);
     }
 }
+
+#[test]
+fn rejects_invalid_gear_parameters() {
+    use sixdof_vehicles::GearError;
+
+    for input in [
+        GearContact::new([f64::NAN, 0.0, 0.0], 0.0, 1.0, 0.0),
+        GearContact::new([0.0; 3], f64::INFINITY, 1.0, 0.0),
+        GearContact::new([0.0; 3], 0.0, f64::NAN, 0.0),
+        GearContact::new([0.0; 3], 0.0, 1.0, f64::NEG_INFINITY),
+    ] {
+        assert_eq!(input, Err(GearError::NonFiniteParameter));
+    }
+    for stiffness in [0.0, -1.0] {
+        assert_eq!(
+            GearContact::new([0.0; 3], 0.0, stiffness, 0.0),
+            Err(GearError::NonPositiveStiffness)
+        );
+    }
+    assert_eq!(
+        GearContact::new([0.0; 3], 0.0, 1.0, -1.0),
+        Err(GearError::NegativeDamping)
+    );
+}

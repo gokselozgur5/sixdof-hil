@@ -174,6 +174,34 @@ fn assert_wire_rejected_then_retries(wire: &[u8], error: WireError) {
     assert_eq!(accepted, 1, "retry after frame {wire:02x?}");
     assert_eq!(exchange.tick(), tick + 1, "retry after frame {wire:02x?}");
     assert_eq!(exchange.pending(), None, "retry after frame {wire:02x?}");
+
+    let next_command = HilWireFrame {
+        header: Header {
+            tick: tick + 1,
+            ..command.header
+        },
+        ..command
+    };
+    exchange.queue(next_command).unwrap();
+    assert_eq!(
+        receive(ACK_FRAME, &mut exchange, &mut accepted),
+        Err(WireError::Simulation(SimError::OutOfOrderTick)),
+        "duplicate acknowledgment after retry for frame {wire:02x?}"
+    );
+    assert_eq!(
+        accepted, 1,
+        "duplicate acknowledgment after frame {wire:02x?}"
+    );
+    assert_eq!(
+        exchange.tick(),
+        tick + 1,
+        "duplicate acknowledgment after frame {wire:02x?}"
+    );
+    assert_eq!(
+        exchange.pending(),
+        Some(&next_command),
+        "duplicate acknowledgment after frame {wire:02x?}"
+    );
 }
 
 #[test]
@@ -219,5 +247,17 @@ fn wire_rejects_every_short_header_with_checksum() {
     ];
     for wire in frames {
         assert_wire_rejected_then_retries(wire, WireError::Simulation(SimError::BufferTooSmall));
+    }
+}
+
+#[test]
+fn wire_rejects_stale_and_skipped_ticks() {
+    // The acknowledgments carry ticks 0x1232 and 0x1236, respectively.
+    let error = WireError::Simulation(SimError::OutOfOrderTick);
+    for wire in [
+        b"\x05\x01\x02\x32\x12\x01\x01\x01\x01\x01\x07\x5a\xa5\xa7\x59\xcf\x44\x00",
+        b"\x05\x01\x02\x36\x12\x01\x01\x01\x01\x01\x07\x5a\xa5\x20\x2c\xa2\x67\x00",
+    ] {
+        assert_wire_rejected_then_retries(wire, error);
     }
 }

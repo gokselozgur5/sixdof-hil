@@ -99,3 +99,11 @@ fn hamilton_product_rejects_unreliable_subnormal_scales() {
     ];
     assert_eq!(products, [Err(SimError::QuaternionDegenerate); 2]);
 }
+
+#[test]
+fn hamilton_product_rejects_overflow() {
+    assert_eq!(
+        hamilton_product([f64::MAX, 0.0, 0.0, 0.0], [2.0, 0.0, 0.0, 0.0]),
+        Err(SimError::NonFiniteState)
+    );
+}

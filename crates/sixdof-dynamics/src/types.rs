@@ -18,3 +18,15 @@ pub struct RigidBody6Dof {
     pub quat_nb: [f64; 4],
     pub omega_b: [f64; 3],
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SimError {
+    InvalidStepSize,
+    NonPositiveMassOrInertia,
+    NonFiniteState,
+    QuaternionDegenerate,
+    BufferTooSmall,
+    MalformedCobsFrame,
+    Crc32cMismatch,
+    OutOfOrderTick,
+}

@@ -49,7 +49,13 @@ pub fn air_data(
     } else {
         (w + 0.0).atan2(u)
     };
-    let beta_rad = (v + 0.0).atan2(longitudinal_speed);
+    let beta_rad = if longitudinal_speed.is_subnormal() {
+        // Recover the ratio before the longitudinal norm rounds to a subnormal.
+        let scale = v.abs().max(f64::MIN_POSITIVE);
+        ((v + 0.0) / scale).atan2((u / scale).hypot(w / scale))
+    } else {
+        (v + 0.0).atan2(longitudinal_speed)
+    };
     Ok(AirData {
         velocity_b,
         speed_mps,

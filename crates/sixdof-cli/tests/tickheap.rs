@@ -2,8 +2,14 @@
 
 use allocation_counter::measure;
 use sixdof_dynamics::{MassProperties, RigidBody6Dof, SimClock, SimError, Wrench};
+use sixdof_env::DrydenGust;
+use sixdof_faults::{ObservationRule, SensorFault, SensorReplay, TickInterval};
+use sixdof_sensors::simulated_pressure;
+
 use sixdof_hil_proto::{
+    ack::Ack,
     header::{FrameKind, Header},
+    lockstep::Lockstep,
     wire::{HilWireFrame, WireError},
 };
 use std::hint::black_box;
@@ -143,4 +149,48 @@ fn tick(
     plant.step([north, east, 0.0]).expect("valid plant step");
     assert_eq!(plant.clock.tick, link.tick());
     (pressure, reading.value)
+}
+
+const WARMUP: u64 = 128;
+const SAMPLES: u64 = 10_000;
+
+#[test]
+fn warmed_local_lockstep_ticks_do_not_allocate() {
+    let start = WARMUP + SAMPLES / 4;
+    let end = WARMUP + SAMPLES / 2;
+    let bias = 125.0;
+    let rules = [ObservationRule {
+        interval: TickInterval::new(start, end).expect("nonempty fault interval"),
+        replacement: SensorFault::Bias(bias),
+    }];
+    let mut fault = SensorReplay::new(&rules);
+    let mut plant = Plant::new();
+    let mut gust = DrydenGust::new(DT_NS, 35.0, [100.0, 80.0, 50.0], [1.0, 0.8, 0.5], 17)
+        .expect("valid seeded gust model");
+    let mut link = Lockstep::new(plant.clock.tick);
+
+    for _ in 0..WARMUP {
+        black_box(tick(&mut plant, &mut gust, &mut fault, &mut link));
+    }
+    measure(|| {});
+    let counts = measure(|| {
+        for index in WARMUP..WARMUP + SAMPLES {
+            let (pressure, reading) = black_box(tick(&mut plant, &mut gust, &mut fault, &mut link));
+            let expected = if (start..end).contains(&index) {
+                pressure + bias
+            } else {
+                pressure
+            };
+            assert_eq!(reading, expected, "pressure at tick {index}");
+        }
+    });
+
+    assert_eq!(plant.clock.tick, WARMUP + SAMPLES);
+    assert!(plant.body.pos_ned[2] > -1000.0);
+    assert_ne!(plant.body.pos_ned[..2], [0.0; 2]);
+    assert_eq!(
+        (counts.count_total, counts.bytes_total),
+        (0, 0),
+        "{counts:?}"
+    );
 }

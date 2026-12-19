@@ -14,3 +14,6 @@ pub use faultclock::{FaultClock, InvalidTickRange, ObservationRule, TickInterval
 
 mod missing;
 pub use missing::{NavigationReplay, ReplayGap, ReplayObservation};
+
+mod freeze;
+pub use freeze::{SensorReplay, TimedReading};

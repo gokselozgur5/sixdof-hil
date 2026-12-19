@@ -92,4 +92,22 @@ impl UbxParser {
             }
         }
     }
+
+    /// End the stream and report any incomplete candidate.
+    ///
+    /// The parser is ready to consume a new stream after this call.
+    pub fn finish(&mut self) -> Result<(), UbxError> {
+        let truncated = self.len != 0;
+        self.reset();
+        if truncated {
+            Err(UbxError::Truncated)
+        } else {
+            Ok(())
+        }
+    }
+
+    /// Discard any buffered input when seeking or restarting a stream.
+    pub fn reset(&mut self) {
+        self.len = 0;
+    }
 }

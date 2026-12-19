@@ -1,11 +1,11 @@
 #![forbid(unsafe_code)]
 
-//! Configuration for deterministic offline scenarios.
+//! Configuration and execution for deterministic offline scenarios.
 
 mod config;
-
-pub use config::{ConfigError, Scenario, SensorConfig};
-
+mod runner;
 mod simulation;
 
+pub use config::{ConfigError, Scenario, SensorConfig};
+pub use runner::{step_acknowledged, RunError, RunFailure};
 pub use simulation::Simulation;

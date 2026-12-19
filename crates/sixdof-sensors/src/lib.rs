@@ -4,8 +4,10 @@
 
 mod baro;
 mod ideal;
+mod mag;
 mod schedule;
 
 pub use baro::{pressure_altitude, simulated_pressure, BarometerError};
 pub use ideal::{ideal_imu, IdealImuSample};
+pub use mag::{magnetic_reading, MagnetometerError};
 pub use schedule::{ClockOrderError, DeadlineOverflow, PeriodicSchedule};

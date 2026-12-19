@@ -193,3 +193,16 @@ impl Scenario {
             .try_into()
     }
 }
+
+impl Scenario {
+    /// Loads a JSON scenario using the same schema as TOML.
+    ///
+    /// The required fields are `seed`, `start_time`, `time_step`, and `sensors`.
+    /// Each sensor has an `id` and a `period`. Each time quantity has an integer
+    /// `value` and a `unit` of `ns`, `us`, `ms`, or `s`.
+    pub fn from_json(input: &str) -> Result<Self, ConfigError> {
+        serde_json::from_str::<ScenarioInput>(input)
+            .map_err(ConfigError::Json)?
+            .try_into()
+    }
+}

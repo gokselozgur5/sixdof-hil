@@ -24,7 +24,10 @@ fn advance(state: &mut RigidBody6Dof, clock: &mut SimClock, mass: &MassPropertie
         force_b: [0.0; 3],
         torque_b: [0.0; 3],
     };
-    state.step(clock, mass, wrench, [0.0; 3]).unwrap();
+    let tick = clock.tick + 1;
+    state
+        .step(clock, mass, wrench, [0.0; 3])
+        .unwrap_or_else(|error| panic!("step failed at tick {tick}: {error:?}"));
 }
 
 fn ordered_bits(state: RigidBody6Dof) -> [u64; 13] {
@@ -36,14 +39,55 @@ fn ordered_bits(state: RigidBody6Dof) -> [u64; 13] {
 }
 
 #[test]
-fn torque_free_tumble_replays_bit_for_bit() {
+fn torque_free_tumble_conserves_invariants_and_replays_bit_for_bit() {
     let mass = mass();
     let [(mut first, mut first_clock), (mut replay, mut replay_clock)] = [(INITIAL, CLOCK); 2];
+    let (initial_energy, initial_momentum) = rotational_invariants(INITIAL);
+    let initial_momentum_norm = norm(initial_momentum);
+    let limits = [1e-9, 1e-9, 1e-12];
+    let mut maxima = [(0.0, 0); 3];
+    let mut first_failed = [None; 3];
+    let mut first_divergence = None;
     for tick in 1..=STEPS {
         advance(&mut first, &mut first_clock, &mass);
         advance(&mut replay, &mut replay_clock, &mass);
-        assert_eq!(ordered_bits(first), ordered_bits(replay), "tick {tick}");
+        if ordered_bits(first) != ordered_bits(replay) {
+            first_divergence.get_or_insert(tick);
+        }
+
+        let (energy, momentum) = rotational_invariants(first);
+        let [n, e, d] = momentum;
+        let [n0, e0, d0] = initial_momentum;
+        let drifts = [
+            (energy - initial_energy).abs() / initial_energy,
+            norm([n - n0, e - e0, d - d0]) / initial_momentum_norm,
+            (norm(first.quat_nb) - 1.0).abs(),
+        ];
+        for (index, drift) in drifts.into_iter().enumerate() {
+            let drift = if drift.is_finite() {
+                drift
+            } else {
+                f64::INFINITY
+            };
+            if drift > maxima[index].0 {
+                maxima[index] = (drift, tick);
+            }
+            if drift >= limits[index] {
+                first_failed[index].get_or_insert(tick);
+            }
+        }
     }
+    let names = ["energy", "inertial momentum", "quaternion norm"];
+    for (index, name) in names.into_iter().enumerate() {
+        let (maximum, tick) = maxima[index];
+        let failure = first_failed[index];
+        eprintln!("{name}: max {maximum:.16e} at tick {tick}, first failure {failure:?}");
+    }
+    eprintln!("First replay divergence tick: {first_divergence:?}");
+    assert!(
+        first_failed == [None; 3] && first_divergence.is_none(),
+        "torque-free conservation or replay failed"
+    );
 }
 
 fn norm<const N: usize>(vector: [f64; N]) -> f64 {

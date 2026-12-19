@@ -148,6 +148,9 @@ dependencies = [
 [[package]]
 name = "sixdof-hil-proto"
 version = "0.1.0"
+dependencies = [
+ "sixdof-dynamics",
+]
 
 [[package]]
 name = "sixdof-sensors"

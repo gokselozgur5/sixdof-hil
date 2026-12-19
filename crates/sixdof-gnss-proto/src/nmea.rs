@@ -80,11 +80,14 @@ fn position(fields: &[&str; 4], valid: bool) -> Result<Option<Position>, NmeaErr
     }))
 }
 
-/// Decode the horizontal position from one checksummed GGA sentence.
+/// Decode the horizontal position from one checksummed GGA or RMC sentence.
 ///
 /// Accepts two uppercase talker letters and an optional LF or CRLF terminator.
-/// A zero fix quality yields `None`. Other fields, including receiver time
-/// and altitude, are ignored. Receiver time does not drive simulation ticks.
+/// GGA quality zero, RMC status `V`, and RMC mode `N` yield `None`.
+/// Positions, if supplied, must be complete even for a missing fix.
+/// RMC accepts the base fields followed by optional mode and navigation status.
+/// Non-position metadata such as time and altitude is ignored. Receiver time
+/// does not drive simulation ticks.
 pub fn decode_position(sentence: &str) -> Result<Option<Position>, NmeaError> {
     let mut fields = checked_body(sentence)?.split(',');
     let header = fields.next().ok_or(NmeaError::UnsupportedRecord)?;
@@ -96,6 +99,7 @@ pub fn decode_position(sentence: &str) -> Result<Option<Position>, NmeaError> {
     }
     match record {
         b"GGA" => decode_gga(fields),
+        b"RMC" => decode_rmc(fields),
         _ => Err(NmeaError::UnsupportedRecord),
     }
 }
@@ -110,5 +114,23 @@ fn decode_gga(fields: std::str::Split<'_, char>) -> Result<Option<Position>, Nme
         [b'1'..=b'8'] => true,
         _ => return Err(NmeaError::InvalidFixIndicator),
     };
+    position(&[lat, ns, lon, ew], valid)
+}
+
+fn decode_rmc(fields: std::str::Split<'_, char>) -> Result<Option<Position>, NmeaError> {
+    let fields: Vec<_> = fields.take(14).collect();
+    let [_, status, lat, ns, lon, ew, _, _, _, _, _, tail @ ..] = fields.as_slice() else {
+        return Err(NmeaError::InvalidFieldCount);
+    };
+    if tail.len() > 2 {
+        return Err(NmeaError::InvalidFieldCount);
+    }
+
+    let active = match *status {
+        "A" => true,
+        "V" => false,
+        _ => return Err(NmeaError::InvalidFixIndicator),
+    };
+    let valid = active && tail.first() != Some(&"N");
     position(&[lat, ns, lon, ew], valid)
 }

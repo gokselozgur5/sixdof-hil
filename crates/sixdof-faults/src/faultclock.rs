@@ -1,3 +1,5 @@
+use sixdof_dynamics::SimClock;
+
 use std::fmt;
 
 /// A range whose end tick is at or before its start.
@@ -38,5 +40,37 @@ impl TickInterval {
     /// Returns whether the tick is in the interval.
     pub fn contains(self, tick: u64) -> bool {
         self.start <= tick && tick < self.end
+    }
+}
+
+/// Replaces an observation during a checked tick interval.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ObservationRule<T> {
+    pub interval: TickInterval,
+    pub replacement: T,
+}
+
+/// A borrowed script for observations of a single type.
+#[derive(Clone, Copy, Debug)]
+pub struct FaultClock<'a, T> {
+    rules: &'a [ObservationRule<T>],
+}
+
+impl<'a, T: Copy> FaultClock<'a, T> {
+    /// Borrows rules in script order. Rules may overlap and need no sorting.
+    pub fn new(rules: &'a [ObservationRule<T>]) -> Self {
+        Self { rules }
+    }
+
+    /// Returns an observation for `clock.tick` while preserving `truth`.
+    ///
+    /// Among active rules, the latest start wins. For equal starts, the
+    /// last rule in script order wins. With no active rule, returns the truth.
+    pub fn observe(&self, clock: SimClock, truth: &T) -> T {
+        self.rules
+            .iter()
+            .filter(|rule| rule.interval.contains(clock.tick))
+            .max_by_key(|rule| rule.interval.start)
+            .map_or(*truth, |rule| rule.replacement)
     }
 }

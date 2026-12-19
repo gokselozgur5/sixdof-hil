@@ -10,4 +10,4 @@ pub trait FaultInjector<Target> {
 }
 
 mod faultclock;
-pub use faultclock::{InvalidTickRange, TickInterval};
+pub use faultclock::{FaultClock, InvalidTickRange, ObservationRule, TickInterval};

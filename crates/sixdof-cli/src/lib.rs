@@ -11,4 +11,4 @@ pub use config::{ConfigError, Scenario, SensorConfig};
 pub use runner::{run, step_acknowledged, RunError, RunFailure};
 pub use simulation::Simulation;
 
-pub use sweep::CaseManifest;
+pub use sweep::{replay_case, CaseManifest, CaseState};

@@ -48,3 +48,39 @@ fn analytic_trace_includes_the_last_overlapping_pair() {
     let deviation = overlapping_deviation(&[1.0, 2.0, 3.0, 6.0, 11.0], 2).unwrap();
     assert!((deviation - 11.25_f64.sqrt()).abs() < 1e-12);
 }
+
+fn log_log_slope(points: &[(f64, f64)]) -> f64 {
+    let count = points.len() as f64;
+    let mean_x = points.iter().map(|p| p.0).sum::<f64>() / count;
+    let mean_y = points.iter().map(|p| p.1).sum::<f64>() / count;
+    let covariance = points
+        .iter()
+        .map(|&(x, y)| (x - mean_x) * (y - mean_y))
+        .sum::<f64>();
+    let variance = points
+        .iter()
+        .map(|&(x, _)| (x - mean_x).powi(2))
+        .sum::<f64>();
+    covariance / variance
+}
+
+#[test]
+fn slope_fit_recovers_a_power_law() {
+    let points = [0.01_f64, 0.03, 0.1, 1.0].map(|tau| (tau.ln(), (2.0 / tau.sqrt()).ln()));
+    assert!((log_log_slope(&points) + 0.5).abs() < 1e-12);
+}
+
+#[test]
+fn invalid_clusters_and_nonfinite_samples_are_reported() {
+    for cluster in [0, 3, usize::MAX] {
+        assert_eq!(
+            overlapping_deviation(&[0.0; 4], cluster),
+            Err(AllanError::InvalidCluster(cluster))
+        );
+    }
+    assert_eq!(
+        overlapping_deviation(&[1.0, f64::NAN, f64::INFINITY, 2.0], 1),
+        Err(AllanError::NonFiniteSample(1))
+    );
+    assert_eq!(overlapping_deviation(&[1.0; 4], 2), Ok(0.0));
+}

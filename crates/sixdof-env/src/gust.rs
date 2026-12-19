@@ -51,12 +51,23 @@ impl Axis {
 /// Errors configuring or advancing a Dryden gust filter.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GustError {
+    /// The configured step is zero or the supplied step differs from it.
     InvalidTimeStep,
+    /// Physical inputs are invalid or their discrete coefficients are unusable.
     InvalidParameters,
+    /// A gust component overflowed.
     NonFiniteOutput,
 }
 
 /// Seeded Dryden gust filter for offline simulation.
+///
+/// With `tau = length / speed` and `P(s) = 1 / (1 + tau * s)`,
+/// the continuous shaping is `sigma * sqrt(2 * tau) * P` longitudinally
+/// and `sigma * sqrt(tau) * (sqrt(3) * P + (1 - sqrt(3)) * P^2)`
+/// laterally and vertically. Each pole uses the bilinear transform and
+/// the gain includes `1 / sqrt(dt)` for unit-variance discrete noise.
+/// This discretization approximates the continuous spectrum as the step
+/// gets small relative to the turbulence timescales.
 #[derive(Clone, Debug)]
 pub struct DrydenGust {
     dt_ns: u64,
@@ -65,7 +76,17 @@ pub struct DrydenGust {
 }
 
 impl DrydenGust {
-    /// Configures three gust axes at a fixed simulation step.
+    /// Configures three gust axes at a fixed step in nanoseconds.
+    ///
+    /// Speed and standard deviations are in meters per second and lengths
+    /// are in meters. Speed and each length must be positive and finite.
+    /// Standard deviations must be finite and nonnegative.
+    ///
+    /// # Errors
+    ///
+    /// Returns [GustError::InvalidTimeStep] for a zero step and
+    /// [GustError::InvalidParameters] for invalid physical inputs, poles
+    /// rounded to the stability boundary, or non-finite coefficients.
     pub fn new(
         dt_ns: u64,
         speed: f64,

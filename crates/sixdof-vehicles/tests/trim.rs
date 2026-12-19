@@ -70,3 +70,53 @@ fn reference_equilibrium_survives_integration() {
         "perturbed state {state:?}, wrench {wrench:?}, rate {rate:?}"
     );
 }
+
+#[test]
+fn tilt_wrench_is_continuous_at_midrange_and_one_sided_at_endpoints() {
+    use sixdof_vehicles::TiltError;
+    use std::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_2, FRAC_PI_4};
+
+    let epsilon = 1e-8;
+    // A 12 N force changes by at most 12 * epsilon N. The arm norm
+    // is sqrt(38) m, giving a moment change below 7.4e-7 N m.
+    let limit = 1e-6;
+    let component = 12.0 * FRAC_1_SQRT_2;
+    let cases = [
+        (0.0, [0.0, 0.0, -12.0, -36.0, 24.0, 0.0]),
+        (
+            FRAC_PI_4,
+            [
+                component,
+                0.0,
+                -component,
+                -3.0 * component,
+                7.0 * component,
+                -3.0 * component,
+            ],
+        ),
+        (FRAC_PI_2, [12.0, 0.0, 0.0, 0.0, 60.0, -36.0]),
+    ];
+    for (center, expected) in cases {
+        for angle in [center - epsilon, center, center + epsilon] {
+            let load = tilted_load([2.0, 3.0, 5.0], 12.0, angle);
+            if !(0.0..=FRAC_PI_2).contains(&angle) {
+                assert_eq!(load, Err(TiltError::AngleOutOfRange), "angle {angle:e}");
+                continue;
+            }
+            let load = load.unwrap_or_else(|err| panic!("angle {angle:e}: {err:?}"));
+            let wrench =
+                sum_body_wrench(&[load]).unwrap_or_else(|err| panic!("angle {angle:e}: {err:?}"));
+            for (axis, (actual, reference)) in wrench
+                .force_b
+                .into_iter()
+                .chain(wrench.torque_b)
+                .zip(expected)
+                .enumerate()
+            {
+                assert!((actual - reference).abs() < limit,
+                    "angle {angle:e}, wrench component {axis}, actual {actual:e}, reference {reference:e}");
+            }
+        }
+    }
+    eprintln!("tilt cases 9, component limit {limit:e} N or N m");
+}

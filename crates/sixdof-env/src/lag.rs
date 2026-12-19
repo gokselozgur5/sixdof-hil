@@ -75,10 +75,15 @@ impl ActuatorLag {
         let exponent = -dt_s / self.time_constant_s;
         let fraction = -exponent.exp_m1();
         let gap = target - position;
-        let response = if fraction <= 0.5 && gap.is_finite() {
-            position + fraction * gap
+        let response = if fraction <= 0.5 {
+            let movement = if gap.is_finite() {
+                fraction * gap
+            } else {
+                // Scale before subtracting to keep the movement finite.
+                fraction * target - fraction * position
+            };
+            position + movement
         } else {
-            // Weight the endpoints separately when their difference may overflow.
             exponent.exp() * position + fraction * target
         };
 

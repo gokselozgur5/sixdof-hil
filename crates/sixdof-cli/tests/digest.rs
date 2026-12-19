@@ -112,3 +112,50 @@ fn replay_matches_physical_and_wire_references() {
         );
     });
 }
+
+struct Sample {
+    state: [(&'static str, [u8; 8]); 16],
+    wire: Vec<u8>,
+}
+
+fn trace(commands: [u8; 3]) -> Vec<Sample> {
+    let mut samples = Vec::new();
+    replay(commands, |_, simulation, wire| {
+        samples.push(Sample {
+            state: state_fields(simulation),
+            wire: wire.to_vec(),
+        });
+    });
+    samples
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct Mismatch {
+    input_tick: usize,
+    field: &'static str,
+}
+
+fn first_mismatch(reference: &[Sample], actual: &[Sample]) -> Option<Mismatch> {
+    for (input_tick, (reference, actual)) in reference.iter().zip(actual).enumerate() {
+        for ((field, expected), (_, bytes)) in reference.state.iter().zip(actual.state) {
+            if *expected != bytes {
+                return Some(Mismatch { input_tick, field });
+            }
+        }
+        if reference.wire != actual.wire {
+            return Some(Mismatch {
+                input_tick,
+                field: "wire",
+            });
+        }
+    }
+    (reference.len() != actual.len()).then_some(Mismatch {
+        input_tick: reference.len().min(actual.len()),
+        field: "trace length",
+    })
+}
+
+#[test]
+fn identical_scenarios_and_inputs_replay_byte_for_byte() {
+    assert_eq!(first_mismatch(&trace(COMMANDS), &trace(COMMANDS)), None);
+}

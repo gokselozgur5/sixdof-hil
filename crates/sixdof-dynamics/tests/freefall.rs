@@ -47,3 +47,15 @@ fn check_translation(quat_nb: [f64; 4], force_b: [f64; 3], to_ned: impl Fn([f64;
 fn aligned_body_matches_constant_acceleration() {
     check_translation([1.0, 0.0, 0.0, 0.0], [6.0, -4.0, 2.0], |v| v);
 }
+
+#[test]
+fn yawed_body_matches_constant_acceleration_for_either_quaternion_sign() {
+    let half_sqrt = std::f64::consts::FRAC_1_SQRT_2;
+    for sign in [-1.0, 1.0] {
+        let quat_nb = [half_sqrt, 0.0, 0.0, half_sqrt].map(|value| sign * value);
+        // A positive 90-degree yaw maps forward to east and right to south.
+        check_translation(quat_nb, [6.0, -4.0, 2.0], |[forward, right, down]| {
+            [-right, forward, down]
+        });
+    }
+}

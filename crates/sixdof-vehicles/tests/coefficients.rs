@@ -75,3 +75,44 @@ fn matches_hand_worked_coefficients_and_loads_under_mirrored_angles() {
         }
     }
 }
+
+#[test]
+fn validates_grid_entries() {
+    let knots = grid();
+    let mut entries: Vec<_> = knots
+        .into_iter()
+        .enumerate()
+        .flat_map(|(i, row)| row.into_iter().enumerate().map(move |(j, c)| ([i, j], c)))
+        .collect();
+    entries.reverse();
+    assert_eq!(
+        WingTable::from_entries(LIMITS, &entries),
+        WingTable::new(LIMITS, knots)
+    );
+    assert_eq!(
+        WingTable::from_entries(LIMITS, &entries[..8]),
+        Err(TableError::MissingKnot([0, 0]))
+    );
+    entries[8] = entries[0];
+    assert_eq!(
+        WingTable::from_entries(LIMITS, &entries),
+        Err(TableError::DuplicateKnot([2, 2]))
+    );
+    entries[8].0 = [3, 0];
+    assert_eq!(
+        WingTable::from_entries(LIMITS, &entries),
+        Err(TableError::InvalidKnot([3, 0]))
+    );
+    entries[8].0 = [0, 0];
+    entries[8].1.moment_b[2] = f64::INFINITY;
+    assert_eq!(
+        WingTable::from_entries(LIMITS, &entries),
+        Err(TableError::NonFiniteCoefficient)
+    );
+    for limits in [[0.0, 1.0], [1.0, 2.0], [f64::NAN, 1.0]] {
+        assert_eq!(
+            WingTable::new(limits, knots),
+            Err(TableError::InvalidBounds)
+        );
+    }
+}

@@ -8,3 +8,6 @@ use sixdof_dynamics::{SimClock, SimError};
 pub trait FaultInjector<Target> {
     fn apply(&mut self, clock: SimClock, target: &mut Target) -> Result<(), SimError>;
 }
+
+mod faultclock;
+pub use faultclock::{InvalidTickRange, TickInterval};

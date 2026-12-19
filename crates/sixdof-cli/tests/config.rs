@@ -99,3 +99,26 @@ fn rejects_invalid_schema_in_both_formats() {
         ));
     }
 }
+
+#[test]
+fn rejects_zero_steps_and_clock_overflow() {
+    reject_in_both_formats(
+        &TOML.replace("value = 5,", "value = 0,"),
+        &JSON.replace("5000", "0"),
+        |err| matches!(err, ConfigError::ZeroTimeStep),
+    );
+    reject_in_both_formats(
+        &TOML.replace("value = 5,", "value = 9223372036854775807,"),
+        &JSON.replace("5000", "9223372036854775807"),
+        |err| matches!(err, ConfigError::TimeOverflow),
+    );
+    reject_in_both_formats(
+        &TOML
+            .replace("value = 2,", "value = 18446744073,")
+            .replace("value = 5,", "value = 800,"),
+        &JSON
+            .replace(r#"2000, "unit": "ms""#, r#"18446744073, "unit": "s""#)
+            .replace("5000", "800000"),
+        |err| matches!(err, ConfigError::TimeOverflow),
+    );
+}

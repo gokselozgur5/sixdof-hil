@@ -42,3 +42,33 @@ fn unsupported_version_precedes_kind_and_tick_validation() {
         Err(WireError::UnsupportedVersion(2))
     );
 }
+
+#[test]
+fn empty_ack_at_maximum_tick_preserves_short_output() {
+    use sixdof_dynamics::SimError;
+
+    let expected = [
+        0x0f, 1, 2, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xe2, 0xa8, 0x55, 0x01, 0,
+    ];
+    let frame = HilWireFrame {
+        header: Header {
+            kind: FrameKind::Acknowledgment,
+            tick: u64::MAX,
+        },
+        payload: &[],
+    };
+    let mut scratch = [0; 14];
+    let mut out = [0x55; 17];
+    assert_eq!(
+        frame.encode_cobs_crc32c(&mut scratch, &mut out[..15]),
+        Err(SimError::BufferTooSmall)
+    );
+    assert_eq!(out, [0x55; 17]);
+    assert_eq!(frame.encode_cobs_crc32c(&mut scratch, &mut out), Ok(16));
+    assert_eq!(out[..16], expected);
+    assert_eq!(out[16], 0x55);
+    assert_eq!(
+        HilWireFrame::decode_cobs_crc32c(&expected, u64::MAX, &mut scratch),
+        Ok(frame)
+    );
+}

@@ -71,3 +71,35 @@ fn recovers_from_malformed_frames_in_the_same_chunk() {
         assert_eq!(expected.next(), None);
     }
 }
+
+#[test]
+fn discards_oversized_frames_and_accepts_exact_capacity() {
+    let tick = 258_u64.to_le_bytes();
+    let valid = frame(&tick);
+    let oversized = frame(&[1; 9]);
+    assert_eq!(valid.len(), 14);
+    assert_eq!(oversized.len(), 15);
+
+    for (encoded_capacity, error) in [
+        (14, StreamError::EncodedFrameTooLong),
+        (
+            15,
+            StreamError::Cobs(cobs::CobsError::BufferTooSmall { required: 13 }),
+        ),
+    ] {
+        let mut encoded = [0; 15];
+        let mut decoded = [0; 12];
+        let mut decoder = StreamDecoder::new(&mut encoded[..encoded_capacity], &mut decoded);
+        let mut expected = [Err(error), Ok(tick.as_slice())].into_iter();
+
+        for byte in oversized.iter().chain(&valid) {
+            let outcome = decoder.push_byte(*byte);
+            if *byte == 0 {
+                assert_eq!(outcome, expected.next());
+            } else {
+                assert_eq!(outcome, None);
+            }
+        }
+        assert_eq!(expected.next(), None);
+    }
+}

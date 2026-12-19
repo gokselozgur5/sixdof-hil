@@ -107,3 +107,15 @@ fn hamilton_product_rejects_overflow() {
         Err(SimError::NonFiniteState)
     );
 }
+
+#[test]
+fn rotation_preserves_representable_subnormal_components() {
+    let s = f64::from_bits(1);
+    let attitude = [0.0, 1.0, 1.0, 1.0];
+    let vector = [-2.0 * s, s, s];
+    let expected = [2.0 * s, -s, -s];
+    assert_eq!(
+        [body_to_ned(attitude, vector), ned_to_body(attitude, vector)],
+        [Ok(expected); 2]
+    );
+}

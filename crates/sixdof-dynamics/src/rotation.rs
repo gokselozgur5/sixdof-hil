@@ -39,3 +39,29 @@ pub fn hamilton_product(lhs: [f64; 4], rhs: [f64; 4]) -> Result<[f64; 4], SimErr
     quaternion_scale(product)?;
     Ok(product)
 }
+
+/// Rotate a forward/right/down body vector into local north/east/down.
+pub fn body_to_ned(quat_nb: [f64; 4], vector_b: [f64; 3]) -> Result<[f64; 3], SimError> {
+    let [w, x, y, z] = normalize_quaternion(quat_nb)?;
+    let (xx, yy, zz) = (x * x, y * y, z * z);
+    let (xy, xz, yz) = (x * y, x * z, y * z);
+    let (wx, wy, wz) = (w * x, w * y, w * z);
+    let rows = [
+        [1.0 - 2.0 * (yy + zz), 2.0 * (xy - wz), 2.0 * (xz + wy)],
+        [2.0 * (xy + wz), 1.0 - 2.0 * (xx + zz), 2.0 * (yz - wx)],
+        [2.0 * (xz - wy), 2.0 * (yz + wx), 1.0 - 2.0 * (xx + yy)],
+    ];
+    let [forward, right, down] = vector_b;
+    let rotated = rows.map(|[a, b, c]| a * forward + b * right + c * down);
+    if rotated.iter().all(|component| component.is_finite()) {
+        Ok(rotated)
+    } else {
+        Err(SimError::NonFiniteState)
+    }
+}
+
+/// Rotate local north/east/down into body axes using the same body-to-NED quaternion.
+pub fn ned_to_body(quat_nb: [f64; 4], vector_n: [f64; 3]) -> Result<[f64; 3], SimError> {
+    let [w, x, y, z] = quat_nb;
+    body_to_ned([w, -x, -y, -z], vector_n)
+}

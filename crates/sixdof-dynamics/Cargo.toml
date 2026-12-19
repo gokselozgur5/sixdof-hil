@@ -2,3 +2,6 @@
 name = "sixdof-dynamics"
 version = "0.1.0"
 edition = "2021"
+
+[dev-dependencies]
+allocation-counter = "=0.8.1"

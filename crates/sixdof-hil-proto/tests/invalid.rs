@@ -131,7 +131,7 @@ const ACK_TICK: u64 = 0x1234;
 const ACK_FRAME: &[u8; 18] =
     b"\x05\x01\x02\x34\x12\x01\x01\x01\x01\x01\x07\x5a\xa5\x9b\xad\xe2\xf4\x00";
 
-fn assert_wire_rejected(wire: &[u8], error: WireError) {
+fn assert_wire_rejected_then_retries(wire: &[u8], error: WireError) {
     let tick = ACK_TICK;
     let command = HilWireFrame {
         header: Header {
@@ -144,13 +144,22 @@ fn assert_wire_rejected(wire: &[u8], error: WireError) {
     exchange.queue(command).unwrap();
     let mut accepted = 0;
     let mut scratch = [0xa5; 32];
-    let result =
-        HilWireFrame::decode_cobs_crc32c(wire, exchange.tick(), &mut scratch).map(|frame| {
-            accepted += 1;
-            exchange.acknowledge(Ack {
-                tick: frame.header.tick,
+    let mut receive =
+        |bytes: &[u8], exchange: &mut Lockstep<HilWireFrame<'static>>, accepted: &mut usize| {
+            HilWireFrame::decode_cobs_crc32c(bytes, exchange.tick(), &mut scratch).map(|frame| {
+                *accepted += 1;
+                assert_eq!(
+                    frame.header.kind,
+                    FrameKind::Acknowledgment,
+                    "frame {bytes:02x?}"
+                );
+                assert_eq!(frame.payload, b"\x5a\xa5", "frame {bytes:02x?}");
+                exchange.acknowledge(Ack {
+                    tick: frame.header.tick,
+                })
             })
-        });
+        };
+    let result = receive(wire, &mut exchange, &mut accepted);
     assert_eq!(
         result,
         Err(error),
@@ -159,10 +168,19 @@ fn assert_wire_rejected(wire: &[u8], error: WireError) {
     assert_eq!(accepted, 0, "frame {wire:02x?}");
     assert_eq!(exchange.tick(), tick, "frame {wire:02x?}");
     assert_eq!(exchange.pending(), Some(&command), "frame {wire:02x?}");
+
+    assert_eq!(
+        receive(ACK_FRAME, &mut exchange, &mut accepted),
+        Ok(Ok(Some(command))),
+        "retry after frame {wire:02x?}"
+    );
+    assert_eq!(accepted, 1, "retry after frame {wire:02x?}");
+    assert_eq!(exchange.tick(), tick + 1, "retry after frame {wire:02x?}");
+    assert_eq!(exchange.pending(), None, "retry after frame {wire:02x?}");
 }
 
 #[test]
 fn wire_requires_a_delimiter() {
     let error = WireError::Simulation(SimError::MalformedCobsFrame);
-    assert_wire_rejected(&ACK_FRAME[..ACK_FRAME.len() - 1], error);
+    assert_wire_rejected_then_retries(&ACK_FRAME[..ACK_FRAME.len() - 1], error);
 }

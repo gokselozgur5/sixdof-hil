@@ -5,3 +5,4 @@
 pub mod cobs;
 pub mod crc;
 pub mod records;
+pub mod stream;

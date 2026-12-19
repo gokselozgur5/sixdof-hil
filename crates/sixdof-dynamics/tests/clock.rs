@@ -43,3 +43,19 @@ fn rejects_tick_overflow_without_changing_clock() {
     assert_eq!(clock.advance(), Err(SimError::OutOfOrderTick));
     assert_eq!(clock, at_limit);
 }
+
+#[test]
+fn rejects_time_overflow_without_changing_clock() {
+    let mut clock = SimClock {
+        tick: 0,
+        time_ns: u64::MAX - 2,
+        dt_ns: 2,
+    };
+    clock.advance().unwrap();
+    assert_eq!(clock.tick, 1);
+    assert_eq!(clock.time_ns, u64::MAX);
+
+    let at_limit = clock;
+    assert_eq!(clock.advance(), Err(SimError::OutOfOrderTick));
+    assert_eq!(clock, at_limit);
+}

@@ -1,3 +1,6 @@
+use sixdof_dynamics::{body_to_ned, ned_to_body, RigidBody6Dof, SimError};
+use sixdof_env::AppliedLoad;
+
 /// Error evaluating a landing-gear contact.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GearError {
@@ -44,5 +47,51 @@ impl GearContact {
             stiffness_n_per_m,
             damping_n_s_per_m,
         })
+    }
+
+    /// Evaluates the upward normal load from penetration and point velocity.
+    ///
+    /// Returns `None` at or above the plane, or when the reaction clamps to zero.
+    /// This stateless calculation uses the caller's current simulation state.
+    ///
+    /// # Errors
+    /// Returns a dynamics error for invalid state or nonfinite arithmetic.
+    pub fn load(&self, state: &RigidBody6Dof) -> Result<Option<AppliedLoad>, GearError> {
+        let nonfinite = GearError::Dynamics(SimError::NonFiniteState);
+        let kinematics = [state.pos_ned, state.vel_b, state.omega_b];
+        if !kinematics.into_iter().flatten().all(f64::is_finite) {
+            return Err(nonfinite);
+        }
+        let offset_ned = body_to_ned(state.quat_nb, self.offset_b).map_err(GearError::Dynamics)?;
+        let compression = (state.pos_ned[2] + offset_ned[2]) - self.ground_down_m;
+        if !compression.is_finite() {
+            return Err(nonfinite);
+        }
+        if compression <= 0.0 {
+            return Ok(None);
+        }
+
+        let [p, q, r] = state.omega_b;
+        let [x, y, z] = self.offset_b;
+        let rotational_velocity = [q * z - r * y, r * x - p * z, p * y - q * x];
+        let point_velocity_b = std::array::from_fn(|i| state.vel_b[i] + rotational_velocity[i]);
+        let point_velocity_ned =
+            body_to_ned(state.quat_nb, point_velocity_b).map_err(GearError::Dynamics)?;
+        let reaction =
+            self.stiffness_n_per_m * compression + self.damping_n_s_per_m * point_velocity_ned[2];
+        if !reaction.is_finite() {
+            return Err(nonfinite);
+        }
+        if reaction <= 0.0 {
+            return Ok(None);
+        }
+
+        let force_b =
+            ned_to_body(state.quat_nb, [0.0, 0.0, -reaction]).map_err(GearError::Dynamics)?;
+        Ok(Some(AppliedLoad {
+            offset_b: self.offset_b,
+            force_b,
+            torque_b: [0.0; 3],
+        }))
     }
 }

@@ -48,3 +48,34 @@ fn asymmetric_inertia_couples_torque_free_angular_rates() {
     let rates = state.derivative(&mass(), ZERO_WRENCH, [0.0; 3]).unwrap();
     assert_eq!(rates.omega_dot_b, [0.0, 0.0, -0.25]);
 }
+
+#[test]
+fn gravity_projects_into_body_axes_at_positive_roll() {
+    let state = RigidBody6Dof {
+        quat_nb: [2.0, 2.0, 0.0, 0.0],
+        ..REST
+    };
+    let rates = state
+        .derivative(&mass(), ZERO_WRENCH, [0.0, 0.0, 10.0])
+        .unwrap();
+    assert_close(rates.vel_dot_b, [0.0, 10.0, 0.0]);
+}
+
+#[test]
+fn stage_quaternion_sets_position_and_quaternion_rates() {
+    let state = RigidBody6Dof {
+        quat_nb: [2.0, 2.0, 0.0, 0.0],
+        vel_b: [0.0, 1.0, 0.0],
+        omega_b: [0.0, 0.0, 1.0],
+        ..REST
+    };
+    let rates = state.derivative(&mass(), ZERO_WRENCH, [0.0; 3]).unwrap();
+    assert_close(rates.pos_dot_ned, [0.0, 0.0, 1.0]);
+    assert_eq!(rates.quat_dot_nb, [0.0, 0.0, -1.0, 1.0]);
+}
+
+fn assert_close(actual: [f64; 3], expected: [f64; 3]) {
+    for (actual, expected) in actual.into_iter().zip(expected) {
+        assert!((actual - expected).abs() < 1e-12, "{actual} != {expected}");
+    }
+}

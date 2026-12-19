@@ -1,4 +1,4 @@
-use sixdof_sensors::ImuWhiteNoise;
+use sixdof_sensors::{ImuWhiteNoise, WhiteNoiseError};
 
 #[test]
 fn variance_matches_density_at_two_sample_rates() {
@@ -37,4 +37,46 @@ fn variance_matches_density_at_two_sample_rates() {
         assert!((fast / (400.0 * density.powi(2)) - 1.0).abs() < 0.04);
         assert!((ratio / 4.0 - 1.0).abs() < 0.05);
     }
+}
+
+#[test]
+fn equal_seeds_repeat_and_zero_densities_disable_noise() {
+    let mut first = ImuWhiteNoise::new(0, [0.1, 0.0, 0.3], [0.4; 3]).unwrap();
+    let mut second = ImuWhiteNoise::new(0, [0.1, 0.0, 0.3], [0.4; 3]).unwrap();
+    let mut disabled = ImuWhiteNoise::new(0, [0.0; 3], [0.0; 3]).unwrap();
+    for interval in [1, 2_500_000, 10_000_000, 1_000_000_000, u64::MAX] {
+        let sample = first.sample(interval).unwrap();
+        assert_eq!(sample, second.sample(interval).unwrap());
+        assert_eq!(sample.angular_rate_b[1], 0.0);
+        let zero = disabled.sample(interval).unwrap();
+        assert_eq!(zero.angular_rate_b, [0.0; 3]);
+        assert_eq!(zero.specific_force_b, [0.0; 3]);
+    }
+}
+
+#[test]
+fn invalid_densities_are_rejected_for_both_sensors() {
+    for invalid in [-1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let bad = [0.0, invalid, 0.0];
+        assert_eq!(
+            ImuWhiteNoise::new(0, bad, [0.0; 3]).unwrap_err(),
+            WhiteNoiseError::InvalidDensity
+        );
+        assert_eq!(
+            ImuWhiteNoise::new(0, [0.0; 3], bad).unwrap_err(),
+            WhiteNoiseError::InvalidDensity
+        );
+    }
+}
+
+#[test]
+fn sampling_errors_leave_the_next_draw_unchanged() {
+    let mut noise = ImuWhiteNoise::new(0, [f64::MAX; 3], [f64::MAX; 3]).unwrap();
+    let mut reference = noise.clone();
+    assert_eq!(noise.sample(0), Err(WhiteNoiseError::ZeroInterval));
+    assert_eq!(noise.sample(1), Err(WhiteNoiseError::NonFiniteNoise));
+    assert_eq!(
+        noise.sample(u64::MAX).unwrap(),
+        reference.sample(u64::MAX).unwrap()
+    );
 }

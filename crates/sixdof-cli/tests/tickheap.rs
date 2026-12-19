@@ -100,3 +100,47 @@ fn synthetic_plant_advances_from_its_initial_state() {
     plant.step([0.0; 3]).expect("initial plant step");
     assert!(plant.body.pos_ned[2] > -1000.0);
 }
+
+fn tick(
+    plant: &mut Plant,
+    gust: &mut DrydenGust,
+    fault: &mut SensorReplay<'_>,
+    link: &mut Lockstep<[u8; 8]>,
+) -> (f64, f64) {
+    let clock = plant.clock;
+    let pressure = simulated_pressure(-plant.body.pos_ned[2]).expect("altitude within ISA");
+    let reading = fault
+        .observe(clock, pressure)
+        .expect("valid sensor observation")
+        .expect("bias preserves the reading");
+    let payload = reading.value.to_le_bytes();
+    link.queue(payload).expect("previous command acknowledged");
+    let command = round_trip(
+        HilWireFrame {
+            header: Header {
+                kind: FrameKind::Command,
+                tick: link.tick(),
+            },
+            payload: link.pending().expect("queued command"),
+        },
+        clock.tick,
+    )
+    .expect("valid command frame");
+    let ack = round_trip(
+        HilWireFrame {
+            header: Header {
+                kind: FrameKind::Acknowledgment,
+                tick: command.tick,
+            },
+            payload: &[],
+        },
+        link.tick(),
+    )
+    .expect("valid acknowledgment frame");
+    assert_eq!(link.acknowledge(Ack { tick: ack.tick }), Ok(Some(payload)));
+
+    let [north, east, _] = gust.step(clock.dt_ns).expect("fixed gust time step");
+    plant.step([north, east, 0.0]).expect("valid plant step");
+    assert_eq!(plant.clock.tick, link.tick());
+    (pressure, reading.value)
+}

@@ -68,11 +68,15 @@ impl<'a, T: Copy> FaultClock<'a, T> {
     /// Among active rules, the latest start wins. For equal starts, the
     /// last rule in script order wins. With no active rule, returns the truth.
     pub fn observe(&self, clock: SimClock, truth: &T) -> T {
+        self.replacement(clock).unwrap_or(*truth)
+    }
+
+    pub(crate) fn replacement(&self, clock: SimClock) -> Option<T> {
         self.rules
             .iter()
             .filter(|rule| rule.interval.contains(clock.tick))
             .max_by_key(|rule| rule.interval.start)
-            .map_or(*truth, |rule| rule.replacement)
+            .map(|rule| rule.replacement)
     }
 }
 

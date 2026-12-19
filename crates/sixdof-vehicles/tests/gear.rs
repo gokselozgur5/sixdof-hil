@@ -71,3 +71,24 @@ fn touchdown_trace_clamps_during_rebound_and_clears_at_separation() {
         ]
     );
 }
+
+#[test]
+fn tilted_contact_projects_offset_velocity_and_force_between_frames() {
+    let gear = GearContact::new([2.0, 1.0, 0.0], 0.5, 80.0, 4.0).unwrap();
+    // A quarter roll maps body right to NED down. Yaw adds 2 m/s to
+    // the point's rightward speed, giving 40 N spring and 12 N damping.
+    let state = RigidBody6Dof {
+        quat_nb: [1.0, 1.0, 0.0, 0.0],
+        vel_b: [0.0, 1.0, 0.0],
+        omega_b: [0.0, 0.0, 1.0],
+        ..LEVEL
+    };
+    let load = gear.load(&state).unwrap().unwrap();
+    let wrench = sum_body_wrench(&[load]).unwrap();
+    for (actual, expected) in wrench.force_b.into_iter().zip([0.0, -52.0, 0.0]) {
+        assert!((actual - expected).abs() < 1e-12);
+    }
+    for (actual, expected) in wrench.torque_b.into_iter().zip([0.0, 0.0, -104.0]) {
+        assert!((actual - expected).abs() < 1e-12);
+    }
+}

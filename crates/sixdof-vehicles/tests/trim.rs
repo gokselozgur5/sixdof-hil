@@ -120,3 +120,52 @@ fn tilt_wrench_is_continuous_at_midrange_and_one_sided_at_endpoints() {
     }
     eprintln!("tilt cases 9, component limit {limit:e} N or N m");
 }
+
+#[test]
+fn contact_wrench_is_continuous_except_for_touchdown_damping() {
+    let gear = GearContact::new([2.0, 0.0, 0.0], 0.0, 64.0, 8.0).unwrap();
+    let epsilon = 1e-8;
+    let spring_increment = 6.4e-7;
+    let limit = 1e-10;
+    let cases = [
+        // Stationary separation has zero limiting load on either side.
+        (-epsilon, 0.0, 0.0),
+        (0.0, 0.0, 0.0),
+        (epsilon, 0.0, spring_increment),
+        // At 1 m/s upward, 8 N damping cancels the spring at 0.125 m.
+        (0.125 - epsilon, -1.0, 0.0),
+        (0.125, -1.0, 0.0),
+        (0.125 + epsilon, -1.0, spring_increment),
+        // At 1 m/s downward, contact activates 8 N of damping abruptly.
+        (-epsilon, 1.0, 0.0),
+        (0.0, 1.0, 0.0),
+        (epsilon, 1.0, 8.0 + spring_increment),
+    ];
+    for (depth, speed, reaction) in cases {
+        let state = RigidBody6Dof {
+            pos_ned: [0.0, 0.0, depth],
+            vel_b: [0.0, 0.0, speed],
+            ..LEVEL
+        };
+        let load = gear
+            .load(&state)
+            .unwrap_or_else(|err| panic!("depth {depth:e}, down speed {speed:e}: {err:?}"));
+        let wrench = sum_body_wrench(load.as_slice())
+            .unwrap_or_else(|err| panic!("depth {depth:e}, down speed {speed:e}: {err:?}"));
+        let expected = [0.0, 0.0, -reaction, 0.0, 2.0 * reaction, 0.0];
+        for (axis, (actual, reference)) in wrench
+            .force_b
+            .into_iter()
+            .chain(wrench.torque_b)
+            .zip(expected)
+            .enumerate()
+        {
+            assert!((actual - reference).abs() < limit,
+                "depth {depth:e}, down speed {speed:e}, wrench component {axis}, actual {actual:e}, reference {reference:e}");
+        }
+    }
+    eprintln!(
+        "contact cases {}, component error limit {limit:e} N or N m, touchdown jump 8 N and 16 N m",
+        cases.len()
+    );
+}

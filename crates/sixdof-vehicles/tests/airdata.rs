@@ -71,3 +71,53 @@ fn subnormal_components_preserve_sideslip() {
     let sample = air_data(&state([tiny; 3]), [0.0; 3], sea_level()).unwrap();
     close(sample.beta_rad, (1.0_f64 / 3.0_f64.sqrt()).asin());
 }
+
+#[test]
+fn malformed_atmosphere_is_rejected_even_at_rest() {
+    use sixdof_env::AirPropertiesError::{InvalidPressure, InvalidTemperature};
+    use sixdof_vehicles::AirDataError;
+
+    for invalid in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        for (atmosphere, error) in [
+            (
+                IsaAtmosphere {
+                    temperature_k: invalid,
+                    ..sea_level()
+                },
+                InvalidTemperature,
+            ),
+            (
+                IsaAtmosphere {
+                    pressure_pa: invalid,
+                    ..sea_level()
+                },
+                InvalidPressure,
+            ),
+        ] {
+            assert_eq!(
+                air_data(&state([0.0; 3]), [0.0; 3], atmosphere),
+                Err(AirDataError::Atmosphere(error))
+            );
+        }
+    }
+}
+
+#[test]
+fn large_velocities_only_fail_when_an_output_overflows() {
+    use sixdof_vehicles::AirDataError;
+
+    for velocity in [[f64::MAX, f64::MAX, 0.0], [1e200, 0.0, 0.0]] {
+        assert_eq!(
+            air_data(&state(velocity), [0.0; 3], sea_level()),
+            Err(AirDataError::Overflow)
+        );
+    }
+    let atmosphere = IsaAtmosphere {
+        pressure_pa: 1e-298,
+        ..sea_level()
+    };
+    let data = air_data(&state([1e200, 0.0, 0.0]), [0.0; 3], atmosphere).unwrap();
+    close(data.speed_mps / 1e200, 1.0);
+    let expected_pressure = 0.5e102 / (287.053_072 * atmosphere.temperature_k);
+    assert!((data.dynamic_pressure_pa / expected_pressure - 1.0).abs() < 1e-8);
+}

@@ -66,6 +66,7 @@ pub struct PvtQueue<const N: usize> {
     entries: [Option<PendingPvt>; N],
     head: usize,
     len: usize,
+    last_measurement_ns: Option<u64>,
 }
 
 impl<const N: usize> PvtQueue<N> {
@@ -75,7 +76,50 @@ impl<const N: usize> PvtQueue<N> {
             entries: [None; N],
             head: 0,
             len: 0,
+            last_measurement_ns: None,
         }
+    }
+
+    /// Enqueues a sample measured at this clock time with the given latency.
+    ///
+    /// Measurement times may tie but cannot go backward, even after a drain.
+    /// Pending deadlines must be nondecreasing. Ties are delivered in insertion
+    /// order. All errors leave the queue unchanged.
+    pub fn push(
+        &mut self,
+        clock: SimClock,
+        sample: PvtSample,
+        latency_ns: u64,
+    ) -> Result<(), PvtQueueError> {
+        if self.len == N {
+            return Err(PvtQueueError::Full);
+        }
+        let measurement_ns = clock.time_ns;
+        if self
+            .last_measurement_ns
+            .is_some_and(|last| measurement_ns < last)
+        {
+            return Err(PvtQueueError::MeasurementOutOfOrder);
+        }
+        let deadline_ns = measurement_ns
+            .checked_add(latency_ns)
+            .ok_or(PvtQueueError::DeadlineOverflow)?;
+        if self.len > 0 {
+            let back = (self.head + self.len - 1) % N;
+            if self.entries[back].is_some_and(|last| deadline_ns < last.deadline_ns) {
+                return Err(PvtQueueError::DeadlineOutOfOrder);
+            }
+        }
+
+        let tail = (self.head + self.len) % N;
+        self.entries[tail] = Some(PendingPvt {
+            sample,
+            measurement_ns,
+            deadline_ns,
+        });
+        self.len += 1;
+        self.last_measurement_ns = Some(measurement_ns);
+        Ok(())
     }
 
     /// Removes the oldest sample if its deadline has been reached.

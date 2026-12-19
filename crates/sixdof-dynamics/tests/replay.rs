@@ -47,3 +47,39 @@ fn replay_records_the_clock_after_each_input() {
         assert_eq!(actual, (tick, tick * DT_NS, DT_NS), "input {index}");
     }
 }
+
+fn state_bits(state: RigidBody6Dof) -> ([u64; 3], [u64; 3], [u64; 4], [u64; 3]) {
+    (
+        state.pos_ned.map(f64::to_bits),
+        state.vel_b.map(f64::to_bits),
+        state.quat_nb.map(f64::to_bits),
+        state.omega_b.map(f64::to_bits),
+    )
+}
+
+fn first_difference(
+    reference: &[(RigidBody6Dof, SimClock); STEPS],
+    actual: &[(RigidBody6Dof, SimClock); STEPS],
+) -> Option<usize> {
+    reference
+        .iter()
+        .zip(actual)
+        .position(|(&(expected, expected_clock), &(state, clock))| {
+            expected_clock != clock || state_bits(expected) != state_bits(state)
+        })
+}
+
+#[test]
+fn identical_inputs_reproduce_the_complete_trace() {
+    let inputs = wrench_history();
+    let reference = replay(&inputs);
+    let actual = replay(&inputs);
+    if let Some(index) = first_difference(&reference, &actual) {
+        panic!(
+            "input {index}, expected tick {}: expected {:?}, got {:?}",
+            index + 1,
+            (state_bits(reference[index].0), reference[index].1),
+            (state_bits(actual[index].0), actual[index].1),
+        );
+    }
+}

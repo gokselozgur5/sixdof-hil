@@ -38,3 +38,27 @@ fn two_rates_match_closed_form_over_a_long_run() {
         assert_eq!(actual, expected, "period {period}, phase {phase}");
     }
 }
+
+#[test]
+fn large_ticks_preserve_phase_across_repeats_and_clock_errors() {
+    use sixdof_sensors::ClockOrderError;
+
+    let mut sim_clock = clock(4, 12, 22);
+    let mut schedule = PeriodicSchedule::new(NonZeroU64::new(5).unwrap(), 2, sim_clock);
+    assert_eq!(schedule.poll(sim_clock), Ok(None));
+
+    sim_clock.advance().unwrap();
+    assert_eq!(schedule.poll(sim_clock), Ok(Some(3..=6)));
+    assert_eq!(schedule.deadline_ns(3), Ok(17));
+    assert_eq!(schedule.deadline_ns(6), Ok(32));
+    assert_eq!(schedule.poll(sim_clock), Ok(None));
+    assert_eq!(schedule.poll(clock(5, 42, 8)), Err(ClockOrderError));
+    assert_eq!(schedule.poll(clock(6, 33, 8)), Err(ClockOrderError));
+
+    sim_clock.dt_ns = 1;
+    sim_clock.advance().unwrap();
+    assert_eq!(schedule.poll(sim_clock), Ok(None));
+    sim_clock.dt_ns = 2;
+    sim_clock.advance().unwrap();
+    assert_eq!(schedule.poll(sim_clock), Ok(Some(7..=7)));
+}

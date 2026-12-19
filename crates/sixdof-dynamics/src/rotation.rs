@@ -58,8 +58,15 @@ pub fn body_to_ned(quat_nb: [f64; 4], vector_b: [f64; 3]) -> Result<[f64; 3], Si
         [2.0 * (xy + wz), 1.0 - 2.0 * (xx + zz), 2.0 * (yz - wx)],
         [2.0 * (xz - wy), 2.0 * (yz + wx), 1.0 - 2.0 * (xx + yy)],
     ];
-    let [forward, right, down] = vector_b;
-    let rotated = rows.map(|[a, b, c]| a * forward + b * right + c * down);
+    let magnitude = vector_b.into_iter().map(f64::abs).fold(0.0, f64::max);
+    // Bring tiny components into normal range before rounding the dot products.
+    let scale = if magnitude.is_subnormal() {
+        (1_u128 << 64) as f64
+    } else {
+        1.0
+    };
+    let [forward, right, down] = vector_b.map(|component| component * scale);
+    let rotated = rows.map(|[a, b, c]| (a * forward + b * right + c * down) / scale);
     if rotated.iter().all(|component| component.is_finite()) {
         Ok(rotated)
     } else {

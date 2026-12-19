@@ -119,3 +119,15 @@ fn rotation_preserves_representable_subnormal_components() {
         [Ok(expected); 2]
     );
 }
+
+#[test]
+fn rotations_reject_nonfinite_vectors() {
+    assert_eq!(
+        body_to_ned(YAW_EAST, [f64::NAN, 0.0, 0.0]),
+        Err(SimError::NonFiniteState)
+    );
+    assert_eq!(
+        ned_to_body(YAW_EAST, [0.0, f64::INFINITY, 0.0]),
+        Err(SimError::NonFiniteState)
+    );
+}

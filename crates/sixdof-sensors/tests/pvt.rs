@@ -72,3 +72,37 @@ fn zero_delay_fills_and_reuses_the_queue_without_eviction() {
     assert_eq!(empty.push(clock(1), sample, 0), Err(PvtQueueError::Full));
     assert_eq!(empty.pop_ready(clock(1)), None);
 }
+
+#[test]
+fn rejected_times_preserve_pending_samples_and_measurement_order() {
+    let mut queue = PvtQueue::<2>::new();
+    let sample = ideal_pvt(&state()).unwrap();
+    queue.push(clock(10), sample, 10).unwrap();
+    assert_eq!(
+        queue.push(clock(12), sample, 7),
+        Err(PvtQueueError::DeadlineOutOfOrder)
+    );
+    assert_eq!(
+        queue.push(clock(u64::MAX), sample, 1),
+        Err(PvtQueueError::DeadlineOverflow)
+    );
+    assert_eq!(
+        queue.push(clock(9), sample, 11),
+        Err(PvtQueueError::MeasurementOutOfOrder)
+    );
+    queue.push(clock(11), sample, 9).unwrap();
+
+    assert_eq!(queue.pop_ready(clock(19)), None);
+    assert_eq!(queue.pop_ready(clock(20)).unwrap().measurement_ns, 10);
+    assert_eq!(queue.pop_ready(clock(20)).unwrap().measurement_ns, 11);
+    assert_eq!(
+        queue.push(clock(10), sample, 10),
+        Err(PvtQueueError::MeasurementOutOfOrder)
+    );
+
+    queue.push(clock(u64::MAX), sample, 0).unwrap();
+    assert_eq!(
+        queue.pop_ready(clock(u64::MAX)).unwrap().deadline_ns,
+        u64::MAX
+    );
+}

@@ -8,6 +8,9 @@ const MAX_ALTITUDE_M: f64 = 84_852.0;
 pub enum BarometerError {
     /// Geopotential altitude must be finite and within the ISA model's range.
     InvalidAltitude,
+    InvalidPressure,
+    InvalidReferencePressure,
+    PressureOutOfRange,
 }
 
 /// Simulate ideal static pressure in pascals at an ISA geopotential altitude.
@@ -24,4 +27,49 @@ pub fn simulated_pressure(altitude_m: f64) -> Result<f64, BarometerError> {
         .flatten()
         .map(|state| state.pressure_pa)
         .ok_or(BarometerError::InvalidAltitude)
+}
+
+/// Convert static pressure in pascals to geopotential meters (0 to 84,852).
+/// The sea-level reference in pascals scales the ISA pressure curve.
+///
+/// # Errors
+/// Rejects nonpositive or nonfinite pressures and readings outside the
+/// inclusive range of the scaled ISA curve.
+pub fn pressure_altitude(pressure_pa: f64, reference_pa: f64) -> Result<f64, BarometerError> {
+    if !pressure_pa.is_finite() || pressure_pa <= 0.0 {
+        return Err(BarometerError::InvalidPressure);
+    }
+    if !reference_pa.is_finite() || reference_pa <= 0.0 {
+        return Err(BarometerError::InvalidReferencePressure);
+    }
+    let standard_pa = simulated_pressure(0.0)?;
+    let pressure_at = |altitude_m| {
+        simulated_pressure(altitude_m).map(|isa_pa| {
+            if reference_pa == standard_pa {
+                isa_pa
+            } else {
+                (isa_pa / standard_pa) * reference_pa
+            }
+        })
+    };
+    let minimum_pa = pressure_at(MAX_ALTITUDE_M)?;
+    if !(minimum_pa..=reference_pa).contains(&pressure_pa) {
+        return Err(BarometerError::PressureOutOfRange);
+    }
+    if pressure_pa == reference_pa {
+        return Ok(0.0);
+    }
+    if pressure_pa == minimum_pa {
+        return Ok(MAX_ALTITUDE_M);
+    }
+    let (mut low_m, mut high_m) = (0.0, MAX_ALTITUDE_M);
+    while high_m - low_m > 1e-6 {
+        let mid_m = (low_m + high_m) * 0.5;
+        if pressure_at(mid_m)? > pressure_pa {
+            low_m = mid_m;
+        } else {
+            high_m = mid_m;
+        }
+    }
+    Ok((low_m + high_m) * 0.5)
 }

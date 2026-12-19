@@ -1,4 +1,4 @@
-use sixdof_env::ActuatorLag;
+use sixdof_env::{ActuatorLag, LagError};
 
 #[test]
 fn settles_like_the_analytical_step_response() {
@@ -42,4 +42,45 @@ fn limits_slew_in_both_directions_and_reverses_at_saturation() {
         assert_eq!(actuator.step(-100.0, dt_ns).unwrap(), expected);
     }
     assert_eq!(actuator.step(100.0, dt_ns).unwrap(), -0.5);
+}
+
+#[test]
+fn rejects_invalid_configuration() {
+    for tau in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        assert_eq!(
+            ActuatorLag::new(0.0, [-1.0, 1.0], 1.0, tau).unwrap_err(),
+            LagError::InvalidTimeConstant
+        );
+    }
+    for (travel, slew) in [
+        ([1.0, -1.0], 1.0),
+        ([f64::NEG_INFINITY, 1.0], 1.0),
+        ([-1.0, 1.0], 0.0),
+        ([-1.0, 1.0], f64::NAN),
+    ] {
+        assert_eq!(
+            ActuatorLag::new(0.0, travel, slew, 1.0).unwrap_err(),
+            LagError::InvalidLimits
+        );
+    }
+    for initial in [2.0, f64::NAN] {
+        assert_eq!(
+            ActuatorLag::new(initial, [-1.0, 1.0], 1.0, 1.0).unwrap_err(),
+            LagError::InvalidInitialPosition
+        );
+    }
+}
+
+#[test]
+fn invalid_commands_and_zero_duration_preserve_position() {
+    let mut actuator = ActuatorLag::new(0.25, [-1.0, 1.0], 1.0, 1.0).unwrap();
+    for command in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert_eq!(
+            actuator.step(command, 250_000_000),
+            Err(LagError::NonFiniteCommand)
+        );
+        assert_eq!(actuator.position(), 0.25);
+    }
+    assert_eq!(actuator.step(1.0, 0), Ok(0.25));
+    assert_eq!(actuator.position(), 0.25);
 }

@@ -16,4 +16,4 @@ mod missing;
 pub use missing::{NavigationReplay, ReplayGap, ReplayObservation};
 
 mod freeze;
-pub use freeze::{SensorReplay, TimedReading};
+pub use freeze::{SensorFault, SensorReplay, TimedReading};

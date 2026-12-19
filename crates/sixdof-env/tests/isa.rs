@@ -34,3 +34,24 @@ fn remains_continuous_at_internal_boundaries() {
         }
     }
 }
+
+#[test]
+fn handles_altitudes_at_and_outside_domain_limits() {
+    use sixdof_dynamics::SimError;
+
+    for altitude_m in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert_eq!(isa_atmosphere(altitude_m), Err(SimError::NonFiniteState));
+    }
+    for altitude_m in [-0.001, 84_852.001] {
+        assert_eq!(isa_atmosphere(altitude_m), Ok(None));
+    }
+
+    // EngiRef 1976 US Standard Atmosphere, top layer endpoint rounded to 0.00001 Pa.
+    let top = isa_atmosphere(84_852.0).unwrap().unwrap();
+    assert!((top.temperature_k - 186.946).abs() < 1e-9);
+    assert!((top.pressure_pa - 0.37338).abs() < 5e-6);
+
+    let below_top = isa_atmosphere(84_851.999).unwrap().unwrap();
+    assert!((below_top.temperature_k - top.temperature_k).abs() < 1e-5);
+    assert!((below_top.pressure_pa / top.pressure_pa - 1.0).abs() < 2e-7);
+}

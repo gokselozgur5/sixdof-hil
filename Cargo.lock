@@ -166,6 +166,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "sixdof-vehicles"
+version = "0.1.0"
+dependencies = [
+ "sixdof-dynamics",
+ "sixdof-env",
+]
+
+[[package]]
 name = "syn"
 version = "3.0.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -1,4 +1,4 @@
-use std::num::NonZeroU64;
+use std::{error::Error, fmt, num::NonZeroU64};
 
 use sixdof_dynamics::SimClock;
 
@@ -15,4 +15,46 @@ pub struct Scenario {
 pub struct SensorConfig {
     pub id: String,
     pub period_ns: NonZeroU64,
+}
+
+/// Failure to decode or validate a scenario before simulation.
+#[derive(Debug)]
+pub enum ConfigError {
+    Toml(toml::de::Error),
+    Json(serde_json::Error),
+    InvalidSeed,
+    TimeOverflow,
+    ZeroTimeStep,
+    MissingSensors,
+    EmptySensorId,
+    DuplicateSensor(String),
+    ZeroSensorPeriod(String),
+}
+
+impl fmt::Display for ConfigError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Toml(err) => write!(f, "invalid TOML scenario: {err}"),
+            Self::Json(err) => write!(f, "invalid JSON scenario: {err}"),
+            Self::InvalidSeed => f.write_str("seed must be an unsigned 64-bit decimal integer"),
+            Self::TimeOverflow => f.write_str("time exceeds the nanosecond clock range"),
+            Self::ZeroTimeStep => f.write_str("time step must be positive"),
+            Self::MissingSensors => f.write_str("at least one sensor is required"),
+            Self::EmptySensorId => {
+                f.write_str("sensor identifier must contain a non-whitespace character")
+            }
+            Self::DuplicateSensor(id) => write!(f, "duplicate sensor identifier {id:?}"),
+            Self::ZeroSensorPeriod(id) => write!(f, "period of sensor {id:?} must be positive"),
+        }
+    }
+}
+
+impl Error for ConfigError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::Toml(err) => Some(err),
+            Self::Json(err) => Some(err),
+            _ => None,
+        }
+    }
 }

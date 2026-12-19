@@ -1,0 +1,7 @@
+[package]
+name = "sixdof-sensors"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+sixdof-dynamics = { path = "../sixdof-dynamics" }

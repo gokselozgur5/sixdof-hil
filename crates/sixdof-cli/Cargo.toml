@@ -9,3 +9,9 @@ sixdof-hil-proto = { path = "../sixdof-hil-proto" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "0.8"
+
+[dev-dependencies]
+allocation-counter = "=0.8.1"
+sixdof-env = { path = "../sixdof-env" }
+sixdof-faults = { path = "../sixdof-faults" }
+sixdof-sensors = { path = "../sixdof-sensors" }

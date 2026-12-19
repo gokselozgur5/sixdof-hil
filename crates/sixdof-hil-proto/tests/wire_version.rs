@@ -1,0 +1,44 @@
+use sixdof_hil_proto::{
+    header::{FrameKind, Header},
+    wire::{HilWireFrame, WireError},
+};
+
+const TICK: u64 = 0x0102_0304_0506_0708;
+const COMMAND: [u8; 19] = [
+    0x0c, 1, 1, 8, 7, 6, 5, 4, 3, 2, 1, 0xaa, 6, 0xbb, 0x7a, 0x06, 0x38, 0x3b, 0,
+];
+
+#[test]
+fn command_matches_literal_header_and_wire_frame() {
+    let frame = HilWireFrame {
+        header: Header {
+            kind: FrameKind::Command,
+            tick: TICK,
+        },
+        payload: &[0xaa, 0, 0xbb],
+    };
+    assert_eq!(frame.header.to_bytes(), [1, 1, 8, 7, 6, 5, 4, 3, 2, 1]);
+    let mut scratch = [0; 17];
+    let mut out = [0; COMMAND.len()];
+    assert_eq!(
+        frame.encode_cobs_crc32c(&mut scratch, &mut out),
+        Ok(COMMAND.len())
+    );
+    assert_eq!(out, COMMAND);
+    assert_eq!(
+        HilWireFrame::decode_cobs_crc32c(&COMMAND, TICK, &mut scratch),
+        Ok(frame)
+    );
+}
+
+#[test]
+fn unsupported_version_precedes_kind_and_tick_validation() {
+    // The checksum covers version 2 and the undefined kind 255.
+    let frame = [
+        0x0c, 2, 0xff, 8, 7, 6, 5, 4, 3, 2, 1, 0xaa, 6, 0xbb, 0xe5, 0xa9, 0x9b, 0xc5, 0,
+    ];
+    assert_eq!(
+        HilWireFrame::decode_cobs_crc32c(&frame, TICK + 1, &mut [0; 17]),
+        Err(WireError::UnsupportedVersion(2))
+    );
+}

@@ -67,3 +67,39 @@ fn failed_case_replays_from_its_reported_manifest() {
     assert_eq!(manifest, bad);
     assert_eq!(replay_case(&scenario, manifest), Err(expected));
 }
+
+#[test]
+fn handles_empty_batches_and_integer_clock_boundaries() {
+    use sixdof_cli::{RunError, RunFailure};
+
+    let mut scenario = scenario();
+    scenario.clock.tick = u64::MAX - 1;
+    scenario.clock.time_ns = u64::MAX - STEP_NS;
+    assert!(run_batch(&scenario, []).is_empty());
+
+    let zero = CaseManifest::new(u64::MAX, u64::MAX, 0);
+    let reports = run_batch(&scenario, [zero]);
+    assert_eq!(reports.len(), 1);
+    let state = reports[0].outcome.unwrap();
+    assert_eq!(state.tick, u64::MAX - 1);
+    assert_eq!(state.time_ns, u64::MAX - STEP_NS);
+
+    let last = CaseManifest {
+        duration_ns: STEP_NS,
+        ..zero
+    };
+    let state = run_batch(&scenario, [last])[0].outcome.unwrap();
+    assert_eq!((state.tick, state.time_ns), (u64::MAX, u64::MAX));
+
+    let overflow = CaseManifest {
+        duration_ns: 2 * STEP_NS,
+        ..zero
+    };
+    assert_eq!(
+        run_batch(&scenario, [overflow])[0].outcome,
+        Err(RunError {
+            last_completed_tick: u64::MAX - 1,
+            failure: RunFailure::ClockOverflow,
+        })
+    );
+}

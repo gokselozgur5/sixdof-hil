@@ -1,9 +1,12 @@
+use sixdof_dynamics::SimError;
 use sixdof_hil_proto::{
     ack::Ack,
     cobs::{self, CobsError},
+    header::{FrameKind, Header},
     lockstep::{Lockstep, LockstepError},
     records::RecordError,
     stream::{StreamDecoder, StreamError},
+    wire::{HilWireFrame, WireError},
 };
 
 // The empty payload has a zero CRC-32C, encoded as four COBS zero runs.
@@ -120,12 +123,6 @@ fn out_of_order_acknowledgments_leave_pending_command_unchanged() {
     }
 }
 
-use sixdof_dynamics::SimError;
-use sixdof_hil_proto::{
-    header::{FrameKind, Header},
-    wire::{HilWireFrame, WireError},
-};
-
 const ACK_TICK: u64 = 0x1234;
 // Version 1 acknowledgment with payload 5a a5 and CRC-32C 0xf4e2ad9b.
 const ACK_FRAME: &[u8; 18] =
@@ -180,7 +177,26 @@ fn assert_wire_rejected_then_retries(wire: &[u8], error: WireError) {
 }
 
 #[test]
-fn wire_requires_a_delimiter() {
+fn wire_rejects_malformed_cobs() {
     let error = WireError::Simulation(SimError::MalformedCobsFrame);
     assert_wire_rejected_then_retries(&ACK_FRAME[..ACK_FRAME.len() - 1], error);
+    let mut interior_zero = *ACK_FRAME;
+    interior_zero[1] = 0;
+    assert_wire_rejected_then_retries(&interior_zero, error);
+    let mut bad_pointer = *ACK_FRAME;
+    bad_pointer[0] = 0xff;
+    assert_wire_rejected_then_retries(&bad_pointer, error);
+}
+
+#[test]
+fn wire_rejects_checksum_bit_flips() {
+    let error = WireError::Simulation(SimError::Crc32cMismatch);
+    // Offsets 11 and 13 start the payload and checksum within the last COBS run.
+    for (index, masks) in [(11, [0x01, 0x03]), (13, [0x04, 0x0f])] {
+        for mask in masks {
+            let mut wire = *ACK_FRAME;
+            wire[index] ^= mask;
+            assert_wire_rejected_then_retries(&wire, error);
+        }
+    }
 }

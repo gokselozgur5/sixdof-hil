@@ -94,3 +94,34 @@ impl DrydenGust {
         })
     }
 }
+
+impl DrydenGust {
+    /// Advances one tick and returns longitudinal, lateral and vertical gust
+    /// components in meters per second.
+    ///
+    /// A mismatched simulation step or non-finite result leaves the filter
+    /// and its noise sequence unchanged.
+    pub fn step(&mut self, dt_ns: u64) -> Result<[f64; 3], GustError> {
+        if dt_ns != self.dt_ns {
+            return Err(GustError::InvalidTimeStep);
+        }
+        let mut axes = self.axes;
+        let mut noise = self.noise;
+        let gust = std::array::from_fn(|i| axes[i].step(noise.sample(), i == 0));
+        if !gust.into_iter().all(f64::is_finite) {
+            return Err(GustError::NonFiniteOutput);
+        }
+        self.axes = axes;
+        self.noise = noise;
+        Ok(gust)
+    }
+
+    /// Clears filter history and restarts the noise sequence from `seed`.
+    pub fn reset(&mut self, seed: u64) {
+        for axis in &mut self.axes {
+            axis.first = PoleState::default();
+            axis.second = PoleState::default();
+        }
+        self.noise = Noise(seed);
+    }
+}

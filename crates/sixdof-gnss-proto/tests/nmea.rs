@@ -66,3 +66,33 @@ fn rejects_wrong_field_counts_and_fix_quality() {
         Err(NmeaError::InvalidFixIndicator)
     );
 }
+
+#[test]
+fn accepts_legacy_rmc_without_optional_fields() {
+    let sentence = "$GPRMC,123519,A,4807.038,N,01131.000,E,022.4,084.4,230394,003.1,W*6A";
+    let position = decode_position(sentence).unwrap().unwrap();
+    assert!((position.latitude_deg - 48.1173).abs() < 1e-9);
+    assert!((position.longitude_deg - 11.5166666667).abs() < 1e-9);
+}
+
+#[test]
+fn enforces_coordinate_bounds_and_axis_specific_hemispheres() {
+    assert_eq!(
+        decode_position("$GNGGA,120000,9000.000,S,18000.000,W,1,00,,,M,,M,,*4E"),
+        Ok(Some(Position {
+            latitude_deg: -90.0,
+            longitude_deg: -180.0,
+        }))
+    );
+
+    for malformed in [
+        "$GNGGA,120000,9000.0001,N,18000.000,E,1,00,,,M,,M,,*70",
+        "$GNGGA,120000,1260.0,N,00000.000,E,1,00,,,M,,M,,*44",
+        "$GNGGA,120000,0000.000,E,00000.000,E,1,00,,,M,,M,,*4A",
+    ] {
+        assert_eq!(
+            decode_position(malformed),
+            Err(NmeaError::InvalidCoordinate)
+        );
+    }
+}

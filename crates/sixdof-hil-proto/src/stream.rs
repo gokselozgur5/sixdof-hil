@@ -5,8 +5,11 @@ use crate::{cobs, records};
 /// A rejected stream frame.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum StreamError {
+    /// The frame, including its delimiter, exceeds the encoded buffer.
     EncodedFrameTooLong,
+    /// The COBS frame is malformed or the decoded buffer is too small.
     Cobs(cobs::CobsError),
+    /// The protected record is truncated or its checksum is invalid.
     Record(records::RecordError),
 }
 
@@ -18,11 +21,28 @@ pub struct StreamDecoder<'a> {
 }
 
 impl<'a> StreamDecoder<'a> {
+    /// Uses separate scratch buffers for the COBS frame and protected record.
+    ///
+    /// The encoded buffer must accommodate the delimiter and the decoded
+    /// buffer must accommodate the CRC-32C trailer.
     pub fn new(encoded: &'a mut [u8], decoded: &'a mut [u8]) -> Self {
         Self {
             encoded,
             decoded,
             pending: Some(0),
+        }
+    }
+
+    /// Consumes a chunk and reports each delimited frame in input order.
+    ///
+    /// An unfinished frame carries over to the next call. Errors are reported
+    /// once at the delimiter, and decoding continues with the next byte.
+    /// Copy payloads in the callback if they must outlive the call.
+    pub fn push(&mut self, input: &[u8], mut on_frame: impl FnMut(Result<&[u8], StreamError>)) {
+        for &byte in input {
+            if let Some(frame) = self.push_byte(byte) {
+                on_frame(frame);
+            }
         }
     }
 
@@ -45,5 +65,27 @@ impl<'a> StreamDecoder<'a> {
             .map_err(StreamError::Cobs)
             .and_then(|len| records::decode(&self.decoded[..len]).map_err(StreamError::Record));
         Some(result)
+    }
+}
+
+impl core::fmt::Display for StreamError {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::EncodedFrameTooLong => {
+                formatter.write_str("encoded frame exceeds buffer capacity")
+            }
+            Self::Cobs(error) => error.fmt(formatter),
+            Self::Record(error) => error.fmt(formatter),
+        }
+    }
+}
+
+impl std::error::Error for StreamError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::EncodedFrameTooLong => None,
+            Self::Cobs(error) => Some(error),
+            Self::Record(error) => Some(error),
+        }
     }
 }

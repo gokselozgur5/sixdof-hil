@@ -9,3 +9,4 @@ pub mod header;
 pub mod lockstep;
 pub mod records;
 pub mod stream;
+pub mod wire;

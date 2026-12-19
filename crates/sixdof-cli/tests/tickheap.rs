@@ -4,15 +4,14 @@ use allocation_counter::measure;
 use sixdof_dynamics::{MassProperties, RigidBody6Dof, SimClock, SimError, Wrench};
 use sixdof_env::DrydenGust;
 use sixdof_faults::{ObservationRule, SensorFault, SensorReplay, TickInterval};
-use sixdof_sensors::simulated_pressure;
-
 use sixdof_hil_proto::{
     ack::Ack,
     header::{FrameKind, Header},
     lockstep::Lockstep,
     wire::{HilWireFrame, WireError},
 };
-use std::hint::black_box;
+use sixdof_sensors::simulated_pressure;
+use std::{env::consts, hint::black_box, process::Command};
 
 #[test]
 fn counter_measures_a_transient_heap_allocation() {
@@ -184,6 +183,20 @@ fn warmed_local_lockstep_ticks_do_not_allocate() {
             assert_eq!(reading, expected, "pressure at tick {index}");
         }
     });
+
+    let compiler = Command::new(option_env!("RUSTC").unwrap_or("rustc"))
+        .arg("--version")
+        .output()
+        .expect("query rustc version");
+    assert!(compiler.status.success(), "rustc --version failed");
+    eprintln!(
+        "Target: {}-{}; compiler: {}; workload: synthetic RK4, ISA barometer, \
+         Dryden gusts (seed 17), pressure bias, COBS/CRC-32C command and acknowledgment; \
+         step: {DT_NS} ns; warm-up: {WARMUP} ticks; samples: {SAMPLES} ticks; allocations: {counts:?}",
+        consts::ARCH,
+        consts::OS,
+        String::from_utf8_lossy(&compiler.stdout).trim()
+    );
 
     assert_eq!(plant.clock.tick, WARMUP + SAMPLES);
     assert!(plant.body.pos_ned[2] > -1000.0);

@@ -62,3 +62,22 @@ pub fn run(
     }
     Ok(())
 }
+
+impl std::fmt::Display for RunError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "last completed tick {}: ", self.last_completed_tick)?;
+        match self.failure {
+            RunFailure::UnalignedDuration => {
+                f.write_str("duration must be a multiple of a positive clock step")
+            }
+            RunFailure::ClockOverflow => f.write_str("duration exceeds the simulation clock range"),
+            RunFailure::MissingAck => f.write_str("missing acknowledgment"),
+            RunFailure::UnexpectedAck { received } => {
+                write!(f, "unexpected acknowledgment for tick {received}")
+            }
+            RunFailure::Dynamics(err) => write!(f, "dynamics transition failed: {err:?}"),
+        }
+    }
+}
+
+impl std::error::Error for RunError {}

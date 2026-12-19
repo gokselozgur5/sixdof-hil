@@ -1,5 +1,5 @@
 use sixdof_hil_proto::{
-    cobs::CobsError,
+    cobs::{self, CobsError},
     records::RecordError,
     stream::{StreamDecoder, StreamError},
 };
@@ -30,6 +30,23 @@ fn assert_rejected_then_recovers(wire: &[u8], error: StreamError) {
 
 #[test]
 fn malformed_frames_leave_application_state_unchanged() {
+    let unterminated = &EMPTY_FRAME[..EMPTY_FRAME.len() - 1];
+    let mut destination = [0xa5; 16];
+    assert_eq!(
+        cobs::decode(unterminated, &mut destination),
+        Err(CobsError::MalformedRecord),
+        "frame {unterminated:02x?}"
+    );
+    assert_eq!(destination, [0xa5; 16], "frame {unterminated:02x?}");
+
+    let mut encoded = [0; 16];
+    let mut decoded = [0; 16];
+    let mut decoder = StreamDecoder::new(&mut encoded, &mut decoded);
+    decoder.push(unterminated, |outcome| {
+        panic!("frame {unterminated:02x?} produced {outcome:?} before its delimiter")
+    });
+    assert_eq!(decoder.push_byte(0), Some(Ok(&[][..])));
+
     let malformed = StreamError::Cobs(CobsError::MalformedRecord);
     for wire in [&[0][..], &[3, 1, 0]] {
         assert_rejected_then_recovers(wire, malformed);
@@ -40,5 +57,19 @@ fn malformed_frames_leave_application_state_unchanged() {
         let mut wire = [1; 5];
         wire[len + 1] = 0;
         assert_rejected_then_recovers(&wire[..len + 2], truncated);
+    }
+
+    // CRC-32C of ASCII "123456789" is 0xe3069283.
+    let valid = *b"\x0e123456789\x83\x92\x06\xe3\x00";
+    let mismatch = StreamError::Record(RecordError::Crc32cMismatch);
+    for index in 1..valid.len() - 1 {
+        for mask in [1, 2, 4, 8, 16, 32, 64, 128, 3] {
+            let mut wire = valid;
+            wire[index] ^= mask;
+            // An inserted zero changes framing, so this would no longer isolate CRC validation.
+            if wire[index] != 0 {
+                assert_rejected_then_recovers(&wire, mismatch);
+            }
+        }
     }
 }

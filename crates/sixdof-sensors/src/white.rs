@@ -73,11 +73,7 @@ impl ImuWhiteNoise {
 
         let inverse_root_seconds = (interval_ns as f64 * 1e-9).sqrt().recip();
         let mut state = self.state;
-        let mut draw = |density| {
-            let radius = (-2.0 * uniform(&mut state).ln()).sqrt();
-            let angle = std::f64::consts::TAU * uniform(&mut state);
-            (radius * angle.cos() * inverse_root_seconds) * density
-        };
+        let mut draw = |density| (standard_normal(&mut state) * inverse_root_seconds) * density;
         let angular_rate_b = self.gyro_density.map(&mut draw);
         let specific_force_b = self.accel_density.map(draw);
         if !angular_rate_b
@@ -94,6 +90,12 @@ impl ImuWhiteNoise {
             specific_force_b,
         })
     }
+}
+
+pub(crate) fn standard_normal(state: &mut u64) -> f64 {
+    let radius = (-2.0 * uniform(state).ln()).sqrt();
+    let angle = std::f64::consts::TAU * uniform(state);
+    radius * angle.cos()
 }
 
 fn uniform(state: &mut u64) -> f64 {

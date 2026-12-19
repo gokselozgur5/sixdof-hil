@@ -6,10 +6,12 @@ mod baro;
 mod errors;
 mod ideal;
 mod mag;
+mod pvt;
 mod schedule;
 
 pub use baro::{pressure_altitude, simulated_pressure, BarometerError};
 pub use errors::{AxisCalibration, ImuCalibrationError};
 pub use ideal::{ideal_imu, IdealImuSample, ImuCalibration};
 pub use mag::{magnetic_reading, MagnetometerError};
+pub use pvt::{ideal_pvt, PvtSample};
 pub use schedule::{ClockOrderError, DeadlineOverflow, PeriodicSchedule};

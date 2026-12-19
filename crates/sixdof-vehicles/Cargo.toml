@@ -1,0 +1,8 @@
+[package]
+name = "sixdof-vehicles"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+sixdof-dynamics = { path = "../sixdof-dynamics" }
+sixdof-env = { path = "../sixdof-env" }

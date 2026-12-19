@@ -27,3 +27,19 @@ fn rejects_zero_step_without_changing_clock() {
     assert_eq!(clock.advance(), Err(SimError::InvalidStepSize));
     assert_eq!(clock, original);
 }
+
+#[test]
+fn rejects_tick_overflow_without_changing_clock() {
+    let mut clock = SimClock {
+        tick: u64::MAX - 1,
+        time_ns: 0,
+        dt_ns: 1,
+    };
+    clock.advance().unwrap();
+    assert_eq!(clock.tick, u64::MAX);
+    assert_eq!(clock.time_ns, 1);
+
+    let at_limit = clock;
+    assert_eq!(clock.advance(), Err(SimError::OutOfOrderTick));
+    assert_eq!(clock, at_limit);
+}

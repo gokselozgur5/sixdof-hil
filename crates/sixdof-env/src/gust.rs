@@ -1,3 +1,5 @@
+use crate::noise::Noise;
+
 #[derive(Clone, Copy, Debug, Default)]
 struct PoleState {
     input: f64,
@@ -43,5 +45,52 @@ impl Axis {
         let second = self.second.step(first, self.feed, self.pole);
         let sqrt_three = 3.0_f64.sqrt();
         self.gain * (sqrt_three * first + (1.0 - sqrt_three) * second)
+    }
+}
+
+/// Errors configuring or advancing a Dryden gust filter.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GustError {
+    InvalidTimeStep,
+    InvalidParameters,
+    NonFiniteOutput,
+}
+
+/// Seeded Dryden gust filter for offline simulation.
+#[derive(Clone, Debug)]
+pub struct DrydenGust {
+    dt_ns: u64,
+    axes: [Axis; 3],
+    noise: Noise,
+}
+
+impl DrydenGust {
+    /// Configures three gust axes at a fixed simulation step.
+    pub fn new(
+        dt_ns: u64,
+        speed: f64,
+        lengths: [f64; 3],
+        sigma: [f64; 3],
+        seed: u64,
+    ) -> Result<Self, GustError> {
+        if dt_ns == 0 {
+            return Err(GustError::InvalidTimeStep);
+        }
+        if !speed.is_finite() || speed <= 0.0 {
+            return Err(GustError::InvalidParameters);
+        }
+        let axis = |i: usize| {
+            let (length, intensity) = (lengths[i], sigma[i]);
+            if !length.is_finite() || length <= 0.0 || !intensity.is_finite() || intensity < 0.0 {
+                return Err(GustError::InvalidParameters);
+            }
+            let ratio = (dt_ns as f64 * 0.5e-9) * (speed / length);
+            Axis::new(ratio, intensity, i == 0).ok_or(GustError::InvalidParameters)
+        };
+        Ok(Self {
+            dt_ns,
+            axes: [axis(0)?, axis(1)?, axis(2)?],
+            noise: Noise(seed),
+        })
     }
 }

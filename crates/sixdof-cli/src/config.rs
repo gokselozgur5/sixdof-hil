@@ -1,4 +1,4 @@
-use std::{error::Error, fmt, num::NonZeroU64};
+use std::{collections::BTreeSet, error::Error, fmt, num::NonZeroU64};
 
 use serde::Deserialize;
 use sixdof_dynamics::SimClock;
@@ -128,5 +128,32 @@ impl ScenarioInput {
             .advance()
             .map_err(|_| ConfigError::TimeOverflow)?;
         Ok(clock)
+    }
+}
+
+impl SensorInput {
+    fn schedules(input: Vec<Self>) -> Result<Vec<SensorConfig>, ConfigError> {
+        if input.is_empty() {
+            return Err(ConfigError::MissingSensors);
+        }
+        let mut ids = BTreeSet::new();
+        let mut sensors = Vec::with_capacity(input.len());
+        for sensor in &input {
+            if sensor.id.trim().is_empty() {
+                return Err(ConfigError::EmptySensorId);
+            }
+            if !ids.insert(sensor.id.as_str()) {
+                return Err(ConfigError::DuplicateSensor(sensor.id.clone()));
+            }
+        }
+        for sensor in input {
+            let period_ns = NonZeroU64::new(sensor.period.nanoseconds()?)
+                .ok_or_else(|| ConfigError::ZeroSensorPeriod(sensor.id.clone()))?;
+            sensors.push(SensorConfig {
+                id: sensor.id,
+                period_ns,
+            });
+        }
+        Ok(sensors)
     }
 }

@@ -35,8 +35,13 @@ fn reference_equilibrium_survives_integration() {
             .load(&state)
             .unwrap_or_else(|err| panic!("tick {tick}, state {state:?}: {err:?}"))
             .unwrap_or_else(|| panic!("tick {tick}, state {state:?}: missing contact"));
-        let wrench = sum_body_wrench(&[rotor, contact]).unwrap();
-        let rate = state.derivative(&mass, wrench, gravity).unwrap();
+        let wrench = sum_body_wrench(&[rotor, contact])
+            .unwrap_or_else(|err| panic!("tick {tick}, state {state:?}: {err:?}"));
+        let rate = state
+            .derivative(&mass, wrench, gravity)
+            .unwrap_or_else(|err| {
+                panic!("tick {tick}, state {state:?}, wrench {wrench:?}: {err:?}")
+            });
         let accelerations = rate.vel_dot_b.into_iter().chain(rate.omega_dot_b);
         let residual = accelerations.map(f64::abs).fold(0.0, f64::max);
         eprintln!(
@@ -47,7 +52,11 @@ fn reference_equilibrium_survives_integration() {
             residual < 1e-6,
             "tick {tick}, state {state:?}, wrench {wrench:?}, residual {residual:e}"
         );
-        state.step(&mut clock, &mass, wrench, gravity).unwrap();
+        state
+            .step(&mut clock, &mass, wrench, gravity)
+            .unwrap_or_else(|err| {
+                panic!("tick {tick}, state {state:?}, wrench {wrench:?}: {err:?}")
+            });
     }
     assert_eq!((clock.tick, clock.time_ns), (4, 4 * dt_ns));
     assert_eq!(state, reference);

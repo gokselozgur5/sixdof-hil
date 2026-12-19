@@ -160,9 +160,9 @@ impl SensorInput {
 }
 
 impl Seed {
-    fn value(self) -> Result<u64, ConfigError> {
+    fn value(&self) -> Result<u64, ConfigError> {
         match self {
-            Self::Integer(value) => Ok(value),
+            Self::Integer(value) => Ok(*value),
             Self::Decimal(value) if value.bytes().all(|byte| byte.is_ascii_digit()) => {
                 value.parse().map_err(|_| ConfigError::InvalidSeed)
             }
@@ -175,8 +175,8 @@ impl TryFrom<ScenarioInput> for Scenario {
     type Error = ConfigError;
 
     fn try_from(input: ScenarioInput) -> Result<Self, Self::Error> {
-        let clock = input.clock()?;
         let seed = input.seed.value()?;
+        let clock = input.clock()?;
         let sensors = SensorInput::schedules(input.sensors)?;
         Ok(Self {
             seed,
@@ -193,9 +193,7 @@ impl Scenario {
             .map_err(ConfigError::Toml)?
             .try_into()
     }
-}
 
-impl Scenario {
     /// Loads a JSON scenario using the same schema as TOML.
     ///
     /// The required fields are `seed`, `start_time`, `time_step`, and `sensors`.

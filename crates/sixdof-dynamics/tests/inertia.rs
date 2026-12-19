@@ -21,6 +21,19 @@ fn multiplies_and_solves_coupled_inertia() {
 }
 
 #[test]
+fn solves_scaled_positive_definite_inertia() {
+    for scale in [f64::from_bits(1), 2.0_f64.powi(1020)] {
+        let tensor = TENSOR.map(|row| row.map(|entry| entry * scale));
+        let properties = MassProperties::new(1.0, tensor).unwrap();
+        let rhs = [6.0, 7.0, -5.0].map(|entry| entry * scale);
+        let solution = properties.inertia_solve(rhs).unwrap();
+        for (actual, expected) in solution.into_iter().zip([1.0, 2.0, -1.0]) {
+            assert!((actual - expected).abs() <= 1e-12);
+        }
+    }
+}
+
+#[test]
 fn rejects_invalid_mass_and_inertia() {
     let invalid = Err(SimError::NonPositiveMassOrInertia);
     assert_eq!(MassProperties::new(0.0, TENSOR), invalid);

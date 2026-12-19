@@ -56,3 +56,46 @@ fn rejects_duplicate_identifiers_and_invalid_periods() {
         |err| matches!(err, ConfigError::ZeroSensorPeriod(id) if id == "imu"),
     );
 }
+
+#[test]
+fn rejects_invalid_schema_in_both_formats() {
+    for (toml, json) in [
+        (
+            TOML.replace("seed = \"18446744073709551615\"\n", ""),
+            JSON.replace("\"seed\": 18446744073709551615,", ""),
+        ),
+        (
+            TOML.replace(r#""ms""#, r#""m""#),
+            JSON.replace(r#""us""#, r#""m""#),
+        ),
+        (
+            TOML.replace("seed =", "unknown ="),
+            JSON.replace(r#""seed""#, r#""unknown""#),
+        ),
+        (
+            TOML.replace("value = 5,", "value = nan,"),
+            JSON.replace("5000", "1e999"),
+        ),
+        (
+            TOML.replace("value = 5,", "value = 0.5,"),
+            JSON.replace("5000", "0.5"),
+        ),
+        (
+            TOML.replace("value = 5,", "extra = 1, value = 5,"),
+            JSON.replace("5000", r#"5000, "extra": 1"#),
+        ),
+        (
+            TOML.replace("value = 5,", "value = 5, value = 5,"),
+            JSON.replace("5000", r#"5000, "value": 5000"#),
+        ),
+    ] {
+        assert!(matches!(
+            Scenario::from_toml(&toml),
+            Err(ConfigError::Toml(_))
+        ));
+        assert!(matches!(
+            Scenario::from_json(&json),
+            Err(ConfigError::Json(_))
+        ));
+    }
+}

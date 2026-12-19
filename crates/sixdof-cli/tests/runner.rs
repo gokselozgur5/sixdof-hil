@@ -109,3 +109,30 @@ fn validates_duration_and_clock_bounds_before_requesting_a_reply() {
         assert_eq!(simulation.body, body);
     }
 }
+
+#[test]
+fn mismatched_replies_and_failed_dynamics_leave_the_tick_unchanged() {
+    let mut simulation = fixture();
+    run(&mut simulation, STEP_NS, acknowledge).unwrap();
+
+    let clock = simulation.clock;
+    let body = simulation.body;
+    for received in [clock.tick - 1, clock.tick + 1] {
+        let error = run(&mut simulation, STEP_NS, |_| acknowledge(received)).unwrap_err();
+        assert_eq!(error.last_completed_tick, clock.tick);
+        assert_eq!(error.failure, RunFailure::UnexpectedAck { received });
+        assert_eq!(simulation.clock, clock);
+        assert_eq!(simulation.body, body);
+    }
+
+    simulation.body.quat_nb = [0.0; 4];
+    let invalid_body = simulation.body;
+    let error = run(&mut simulation, STEP_NS, acknowledge).unwrap_err();
+    assert_eq!(error.last_completed_tick, clock.tick);
+    assert_eq!(
+        error.failure,
+        RunFailure::Dynamics(sixdof_dynamics::SimError::QuaternionDegenerate)
+    );
+    assert_eq!(simulation.clock, clock);
+    assert_eq!(simulation.body, invalid_body);
+}

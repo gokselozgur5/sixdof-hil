@@ -1,4 +1,4 @@
-use sixdof_dynamics::Wrench;
+use sixdof_dynamics::{SimError, Wrench};
 use sixdof_env::{sum_body_wrench, AppliedLoad};
 
 #[test]
@@ -45,4 +45,37 @@ fn symmetric_offsets_cancel_torque_and_add_force() {
     let total = sum_body_wrench(&[right, left]).unwrap();
     assert_eq!(total.force_b, [0.0, 0.0, -6.0]);
     assert_eq!(total.torque_b, [0.0; 3]);
+}
+
+const ZERO_LOAD: AppliedLoad = AppliedLoad {
+    offset_b: [0.0; 3],
+    force_b: [0.0; 3],
+    torque_b: [0.0; 3],
+};
+
+#[test]
+fn empty_slice_yields_zero_wrench() {
+    assert_eq!(
+        sum_body_wrench(&[]),
+        Ok(Wrench {
+            force_b: [0.0; 3],
+            torque_b: [0.0; 3],
+        })
+    );
+}
+
+#[test]
+fn rejects_non_finite_load_components() {
+    let err = Err(SimError::NonFiniteState);
+    for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let mut load = ZERO_LOAD;
+        load.offset_b[0] = value;
+        assert_eq!(sum_body_wrench(&[load]), err);
+        load = ZERO_LOAD;
+        load.force_b[1] = value;
+        assert_eq!(sum_body_wrench(&[load]), err);
+        load = ZERO_LOAD;
+        load.torque_b[2] = value;
+        assert_eq!(sum_body_wrench(&[load]), err);
+    }
 }

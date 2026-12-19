@@ -20,3 +20,22 @@ fn quaternion_scale(quat: [f64; 4]) -> Result<f64, SimError> {
     }
     Ok(scale)
 }
+
+/// Multiply two Hamilton quaternions without changing their magnitudes first.
+///
+/// For unit attitudes, the right-hand rotation acts first. Non-finite inputs
+/// or outputs and zero inputs or outputs are rejected.
+pub fn hamilton_product(lhs: [f64; 4], rhs: [f64; 4]) -> Result<[f64; 4], SimError> {
+    quaternion_scale(lhs)?;
+    quaternion_scale(rhs)?;
+    let [aw, ax, ay, az] = lhs;
+    let [bw, bx, by, bz] = rhs;
+    let product = [
+        aw * bw - ax * bx - ay * by - az * bz,
+        aw * bx + ax * bw + ay * bz - az * by,
+        aw * by - ax * bz + ay * bw + az * bx,
+        aw * bz + ax * by - ay * bx + az * bw,
+    ];
+    quaternion_scale(product)?;
+    Ok(product)
+}

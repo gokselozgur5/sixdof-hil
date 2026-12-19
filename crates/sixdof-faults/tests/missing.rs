@@ -48,3 +48,48 @@ fn hides_only_the_scripted_recorded_interval() {
         );
     }
 }
+
+fn truth_bytes(source: &[PvtObservation]) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    for record in source {
+        for time in [
+            record.measurement_ns,
+            record.deadline_ns,
+            record.delivery_ns,
+        ] {
+            bytes.extend(time.to_le_bytes());
+        }
+        for component in record
+            .sample
+            .position_ned
+            .into_iter()
+            .chain(record.sample.velocity_ned)
+        {
+            bytes.extend(component.to_le_bytes());
+        }
+    }
+    bytes
+}
+
+#[test]
+fn holds_the_last_fresh_record_and_recovers_without_changing_truth() {
+    use ReplayObservation::{Fresh, Stale, Unavailable};
+
+    let source = recording();
+    let before = truth_bytes(&source);
+    let rules = [ObservationRule {
+        interval: TickInterval::new(3, 5).unwrap(),
+        replacement: ReplayGap::HoldLast,
+    }];
+    let mut replay = NavigationReplay::new(&rules);
+    for (tick, record, expected) in [
+        (1, Some(&source[0]), Fresh(source[0])),
+        (2, None, Unavailable),
+        (3, Some(&source[2]), Stale(source[0])),
+        (4, None, Stale(source[0])),
+        (5, Some(&source[4]), Fresh(source[4])),
+    ] {
+        assert_eq!(replay.observe(clock(tick), record), Ok(expected));
+    }
+    assert_eq!(truth_bytes(&source), before);
+}

@@ -1,3 +1,4 @@
+use sixdof_dynamics::SimError;
 use sixdof_hil_proto::{
     header::{FrameKind, Header},
     wire::{HilWireFrame, WireError},
@@ -45,8 +46,6 @@ fn unsupported_version_precedes_kind_and_tick_validation() {
 
 #[test]
 fn empty_ack_at_maximum_tick_preserves_short_output() {
-    use sixdof_dynamics::SimError;
-
     let expected = [
         0x0f, 1, 2, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xe2, 0xa8, 0x55, 0x01, 0,
     ];
@@ -70,5 +69,32 @@ fn empty_ack_at_maximum_tick_preserves_short_output() {
     assert_eq!(
         HilWireFrame::decode_cobs_crc32c(&expected, u64::MAX, &mut scratch),
         Ok(frame)
+    );
+}
+
+#[test]
+fn strict_decoder_maps_malformed_checksum_short_and_ordering_errors() {
+    let mut corrupted = COMMAND;
+    corrupted[11] ^= 1;
+    let mut interior_zero = COMMAND;
+    interior_zero[11] = 0;
+    let cases: &[(&[u8], u64, SimError)] = &[
+        (&COMMAND[..18], TICK, SimError::MalformedCobsFrame),
+        (&interior_zero, TICK, SimError::MalformedCobsFrame),
+        (&[3, 1, 0], TICK, SimError::MalformedCobsFrame),
+        (&corrupted, TICK + 1, SimError::Crc32cMismatch),
+        (&[2, 1, 0], TICK, SimError::BufferTooSmall),
+        (&COMMAND, TICK - 1, SimError::OutOfOrderTick),
+        (&COMMAND, TICK + 1, SimError::OutOfOrderTick),
+    ];
+    for &(frame, tick, error) in cases {
+        assert_eq!(
+            HilWireFrame::decode_cobs_crc32c(frame, tick, &mut [0; 17]),
+            Err(WireError::Simulation(error))
+        );
+    }
+    assert_eq!(
+        HilWireFrame::decode_cobs_crc32c(&COMMAND, TICK, &mut [0; 16]),
+        Err(WireError::Simulation(SimError::BufferTooSmall))
     );
 }

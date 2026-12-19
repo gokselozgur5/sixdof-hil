@@ -45,3 +45,47 @@ fn torque_free_tumble_replays_bit_for_bit() {
         assert_eq!(ordered_bits(first), ordered_bits(replay), "tick {tick}");
     }
 }
+
+fn norm<const N: usize>(vector: [f64; N]) -> f64 {
+    vector
+        .into_iter()
+        .map(|value| value * value)
+        .sum::<f64>()
+        .sqrt()
+}
+
+fn rotational_invariants(state: RigidBody6Dof) -> (f64, [f64; 3]) {
+    let [wx, wy, wz] = state.omega_b;
+    let [jx, jy, jz] = INERTIA;
+    let [hx, hy, hz] = [jx * wx, jy * wy, jz * wz];
+    let energy = 0.5 * (wx * hx + wy * hy + wz * hz);
+
+    // Rotate body momentum with the unit quaternion cross-product formula.
+    let [w, x, y, z] = state.quat_nb;
+    let [tx, ty, tz] = [
+        2.0 * (y * hz - z * hy),
+        2.0 * (z * hx - x * hz),
+        2.0 * (x * hy - y * hx),
+    ];
+    let momentum = [
+        hx + w * tx + y * tz - z * ty,
+        hy + w * ty + z * tx - x * tz,
+        hz + w * tz + x * ty - y * tx,
+    ];
+    (energy, momentum)
+}
+
+#[test]
+fn reference_momentum_rotates_into_ned_for_either_quaternion_sign() {
+    let half_sqrt = std::f64::consts::FRAC_1_SQRT_2;
+    for sign in [-1.0, 1.0] {
+        let state = RigidBody6Dof {
+            quat_nb: [half_sqrt, 0.0, 0.0, half_sqrt].map(|value| sign * value),
+            ..INITIAL
+        };
+        let (energy, momentum) = rotational_invariants(state);
+        let [north, east, down] = momentum;
+        assert!((energy - 0.495).abs() < 1e-15);
+        assert!(norm([north + 0.9, east - 0.4, down - 1.6]) < 1e-15);
+    }
+}

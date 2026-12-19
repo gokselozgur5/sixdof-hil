@@ -46,3 +46,28 @@ fn rejects_nonphysical_atmospheric_states() {
         }
     }
 }
+
+#[test]
+fn handles_extreme_positive_finite_states() {
+    let smallest_positive = f64::from_bits(1);
+    for (temperature_k, pressure_pa) in
+        [(smallest_positive, f64::MAX), (f64::MAX, smallest_positive)]
+    {
+        let state = IsaAtmosphere {
+            temperature_k,
+            pressure_pa,
+        };
+        assert_eq!(
+            air_density(state),
+            Err(AirPropertiesError::UnrepresentableOutput)
+        );
+        let speed = speed_of_sound(state).unwrap();
+        assert!(speed.is_finite() && speed > 0.0);
+    }
+
+    let both_large = IsaAtmosphere {
+        temperature_k: f64::MAX,
+        pressure_pa: f64::MAX,
+    };
+    assert!((air_density(both_large).unwrap() - 0.003_483_68).abs() < 1e-8);
+}

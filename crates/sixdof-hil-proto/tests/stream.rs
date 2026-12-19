@@ -103,3 +103,19 @@ fn discards_oversized_frames_and_accepts_exact_capacity() {
         assert_eq!(expected.next(), None);
     }
 }
+
+#[test]
+fn ignores_a_valid_looking_suffix_until_the_overflow_delimiter() {
+    let valid = frame(&[]);
+    let mut encoded = [0; 6];
+    let mut decoded = [0; 4];
+    let mut decoder = StreamDecoder::new(&mut encoded, &mut decoded);
+
+    decoder.push(&[1; 7], |_| panic!("no delimiter"));
+    let wire = [&valid[..], &valid[..]].concat();
+    let mut expected = [Err(StreamError::EncodedFrameTooLong), Ok(&[][..])].into_iter();
+    decoder.push(&wire, |outcome| {
+        assert_eq!(outcome, expected.next().unwrap())
+    });
+    assert_eq!(expected.next(), None);
+}

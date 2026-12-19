@@ -82,3 +82,34 @@ fn reset_and_rejected_steps_preserve_replay() {
         assert_eq!(filter.step(DT).unwrap(), expected);
     }
 }
+
+#[test]
+fn rejects_invalid_physical_and_discrete_parameters() {
+    assert_eq!(
+        DrydenGust::new(0, 2.0, LENGTHS, SIGMA, 0).unwrap_err(),
+        GustError::InvalidTimeStep
+    );
+    for (speed, lengths, sigma) in [
+        (0.0, LENGTHS, SIGMA),
+        (f64::NAN, LENGTHS, SIGMA),
+        (2.0, [1.0, -1.0, 4.0], SIGMA),
+        (2.0, [1.0, 2.0, f64::INFINITY], SIGMA),
+        (2.0, LENGTHS, [-1.0, 1.0, 1.0]),
+        (2.0, LENGTHS, [1.0, f64::NAN, 1.0]),
+        (f64::MIN_POSITIVE, LENGTHS, SIGMA),
+        (f64::MAX, LENGTHS, SIGMA),
+    ] {
+        assert_eq!(
+            DrydenGust::new(DT, speed, lengths, sigma, 0).unwrap_err(),
+            GustError::InvalidParameters
+        );
+    }
+}
+
+#[test]
+fn zero_intensity_produces_zero_gust() {
+    let mut filter = DrydenGust::new(DT, 2.0, LENGTHS, [0.0; 3], u64::MAX).unwrap();
+    for _ in 0..8 {
+        assert_eq!(filter.step(DT).unwrap(), [0.0; 3]);
+    }
+}

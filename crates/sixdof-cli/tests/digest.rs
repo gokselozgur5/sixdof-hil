@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
-use sixdof_dynamics::SimError;
+use sixdof_cli::{Scenario, Simulation};
+use sixdof_dynamics::{MassProperties, SimError, Wrench};
 use sixdof_hil_proto::{
     header::{FrameKind, Header},
     wire::HilWireFrame,
@@ -35,5 +36,49 @@ fn command_frames_match_version_one_reference() {
         let wire = encode_command(tick as u64, force)
             .unwrap_or_else(|error| panic!("input tick {tick}: {error:?}"));
         assert_eq!(wire, expected, "input tick {tick}, wire");
+    }
+}
+
+const SCENARIO: &str = r#"
+seed = 42
+start_time = { value = 2, unit = "s" }
+time_step = { value = 1, unit = "s" }
+sensors = [{ id = "imu", period = { value = 1, unit = "s" } }]
+"#;
+
+fn controller_stub(force: u8) -> Wrench {
+    Wrench {
+        force_b: [f64::from(force), 0.0, 0.0],
+        torque_b: [0.0; 3],
+    }
+}
+
+#[test]
+fn physical_replay_matches_constant_acceleration_solution() {
+    let scenario = Scenario::from_toml(SCENARIO).expect("valid replay scenario");
+    let mut simulation = Simulation::free_fall(&scenario).expect("valid initial state");
+    let mass = MassProperties::new(1.0, [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])
+        .expect("valid unit mass and inertia");
+
+    // A one-second pulse at 6 N moves the unit mass 3 m and leaves it at 6 m/s.
+    let positions = [0.0, 3.0, 9.0];
+    let velocities = [0.0, 6.0, 6.0];
+    for (input_tick, force) in COMMANDS.into_iter().enumerate() {
+        simulation
+            .body
+            .step(
+                &mut simulation.clock,
+                &mass,
+                controller_stub(force),
+                [0.0; 3],
+            )
+            .unwrap_or_else(|error| panic!("input tick {input_tick}: {error:?}"));
+        let tick = simulation.clock.tick;
+        assert_eq!(tick, input_tick as u64 + 1, "input tick {input_tick}");
+        assert_eq!(simulation.clock.time_ns, (tick + 2) * 1_000_000_000);
+        assert_eq!(simulation.body.pos_ned, [positions[input_tick], 0.0, 0.0]);
+        assert_eq!(simulation.body.vel_b, [velocities[input_tick], 0.0, 0.0]);
+        assert_eq!(simulation.body.quat_nb, [1.0, 0.0, 0.0, 0.0]);
+        assert_eq!(simulation.body.omega_b, [0.0; 3]);
     }
 }

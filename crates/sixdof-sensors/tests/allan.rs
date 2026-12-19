@@ -175,3 +175,52 @@ fn bias_walk_has_positive_half_slope() {
     let mut walk = sixdof_sensors::ImuBiasWalk::new(SEED, [0.01; 3], [0.1; 3]).unwrap();
     measure_stream("bias walk", SEED, |dt| walk.sample(dt), &clusters, 0.5);
 }
+
+#[cfg(not(debug_assertions))]
+#[test]
+fn bias_walk_matches_long_time_asymptote() {
+    // Run with `cargo test --release -p sixdof-sensors --test allan bias_walk_matches_long_time_asymptote -- --nocapture`.
+    const SAMPLE_COUNT: usize = 4_000_000;
+    const SEEDS: std::ops::Range<u32> = 32..48;
+    let clusters = [100_000, 200_000, 400_000, 600_000, 800_000, 1_000_000];
+    let mut variance_sums = [0.0; 6];
+    for seed in SEEDS {
+        let mut walk =
+            sixdof_sensors::ImuBiasWalk::new(u64::from(seed), [1.0; 3], [1.0; 3]).unwrap();
+        let mut traces: [Vec<_>; 6] = std::array::from_fn(|_| vec![0.0; SAMPLE_COUNT + 1]);
+        for index in 1..=SAMPLE_COUNT {
+            let sample = walk.sample(INTERVAL_NS).unwrap_or_else(|error| {
+                panic!("bias walk, seed {seed}, sample {index}: {error:?}")
+            });
+            let axes = sample
+                .angular_rate_b
+                .into_iter()
+                .chain(sample.specific_force_b);
+            for (trace, value) in traces.iter_mut().zip(axes) {
+                trace[index] = value;
+            }
+        }
+        for (axis, mut trace) in traces.into_iter().enumerate() {
+            accumulate_prefix(&mut trace)
+                .unwrap_or_else(|error| panic!("seed {seed}, axis {axis}: {error:?}"));
+            for (sum, cluster) in variance_sums.iter_mut().zip(clusters) {
+                *sum += overlapping_variance(&trace, cluster).unwrap_or_else(|error| {
+                    panic!("seed {seed}, axis {axis}, cluster {cluster}: {error:?}")
+                });
+            }
+        }
+    }
+
+    let path_count = SEEDS.len();
+    let pooled = std::array::from_fn::<_, 6, _>(|index| {
+        let tau = clusters[index] as f64 * INTERVAL_NS as f64 * 1e-9;
+        (tau, (variance_sums[index] / (6 * path_count) as f64).sqrt())
+    });
+    let slope = log_log_slope(&pooled.map(|(tau, deviation)| (tau.ln(), deviation.ln())));
+    let scales = pooled.map(|(tau, deviation)| deviation / (tau / 3.0).sqrt());
+    let scale = scales.iter().sum::<f64>() / clusters.len() as f64;
+    let report = format!("{path_count} paths of {SAMPLE_COUNT} samples at {INTERVAL_NS} ns, 100 to 1000 s clusters, slope {slope:.6}, mean scale relative to sqrt(tau/3) {scale:.6}");
+    println!("{report}");
+    assert!((slope - 0.5).abs() <= 0.025, "{report}");
+    assert!((scale - 1.0).abs() <= 0.05, "{report}");
+}

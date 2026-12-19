@@ -1,5 +1,6 @@
 use sixdof_dynamics::{ned_to_body, RigidBody6Dof, SimError};
 
+use crate::errors::{AxisCalibration, ImuCalibrationError};
 /// Ideal gyroscope and accelerometer readings in forward/right/down body axes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct IdealImuSample {
@@ -36,4 +37,31 @@ pub fn ideal_imu(
         angular_rate_b: state.omega_b,
         specific_force_b,
     })
+}
+
+/// Independent calibration errors for an instantaneous IMU sample.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ImuCalibration {
+    /// Gyroscope calibration with offsets in radians per second.
+    pub gyro: AxisCalibration,
+    /// Accelerometer calibration with offsets in meters per second squared.
+    pub accelerometer: AxisCalibration,
+}
+
+impl ImuCalibration {
+    pub const IDENTITY: Self = Self {
+        gyro: AxisCalibration::IDENTITY,
+        accelerometer: AxisCalibration::IDENTITY,
+    };
+
+    /// Maps the ideal sample to simulated readings in forward/right/down axes.
+    ///
+    /// # Errors
+    /// Rejects nonfinite coefficients, ideal readings, or computed readings.
+    pub fn apply(self, ideal: IdealImuSample) -> Result<IdealImuSample, ImuCalibrationError> {
+        Ok(IdealImuSample {
+            angular_rate_b: self.gyro.apply(ideal.angular_rate_b)?,
+            specific_force_b: self.accelerometer.apply(ideal.specific_force_b)?,
+        })
+    }
 }

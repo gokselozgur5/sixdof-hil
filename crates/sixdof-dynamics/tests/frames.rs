@@ -82,3 +82,20 @@ fn invalid_quaternions_return_distinct_errors() {
         Err(SimError::QuaternionDegenerate)
     );
 }
+
+#[test]
+fn hamilton_product_rejects_unreliable_subnormal_scales() {
+    let smallest_subnormal = f64::from_bits(1);
+    let normal = 2.0_f64.powi(-537);
+    let products = [
+        hamilton_product(
+            [smallest_subnormal, smallest_subnormal, 0.0, 0.0],
+            [1.0, 0.0, 0.5, 0.5],
+        ),
+        hamilton_product(
+            [normal, normal, 0.0, 0.0],
+            [normal, 0.0, normal / 2.0, normal / 2.0],
+        ),
+    ];
+    assert_eq!(products, [Err(SimError::QuaternionDegenerate); 2]);
+}

@@ -62,3 +62,23 @@ fn normalization_accepts_subnormal_and_maximum_scale() {
         }
     }
 }
+
+#[test]
+fn invalid_quaternions_return_distinct_errors() {
+    let zero = [0.0; 4];
+    let invalid = [1.0, f64::NAN, 0.0, 0.0];
+    assert_eq!(
+        normalize_quaternion(zero),
+        Err(SimError::QuaternionDegenerate)
+    );
+    assert_eq!(normalize_quaternion(invalid), Err(SimError::NonFiniteState));
+    assert_eq!(
+        body_to_ned(zero, FORWARD),
+        Err(SimError::QuaternionDegenerate)
+    );
+    assert_eq!(ned_to_body(invalid, FORWARD), Err(SimError::NonFiniteState));
+    assert_eq!(
+        hamilton_product(zero, IDENTITY),
+        Err(SimError::QuaternionDegenerate)
+    );
+}

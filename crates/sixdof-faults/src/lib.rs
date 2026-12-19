@@ -1,0 +1,10 @@
+//! Scripted faults for offline simulation.
+
+#![forbid(unsafe_code)]
+
+use sixdof_dynamics::{SimClock, SimError};
+
+/// Applies a fault to a caller-owned simulation observation.
+pub trait FaultInjector<Target> {
+    fn apply(&mut self, clock: SimClock, target: &mut Target) -> Result<(), SimError>;
+}

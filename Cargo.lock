@@ -151,6 +151,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "sixdof-gnss-proto"
+version = "0.1.0"
+
+[[package]]
 name = "sixdof-hil-proto"
 version = "0.1.0"
 dependencies = [

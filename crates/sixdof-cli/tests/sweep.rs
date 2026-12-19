@@ -103,3 +103,45 @@ fn handles_empty_batches_and_integer_clock_boundaries() {
         })
     );
 }
+
+#[test]
+fn batch_cli_rejects_unrepresentable_case_count() {
+    use std::{
+        env, fs,
+        process::{self, Command},
+        time::{SystemTime, UNIX_EPOCH},
+    };
+
+    let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    let dir = env::temp_dir().join(format!("sixdof-cli-{}-{}", process::id(), nonce.as_nanos()));
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    builder.create(&dir).unwrap();
+    let path = dir.join("scenario.json");
+    let fixture = r#"{
+        "seed": 42,
+        "start_time": {"value": 2, "unit": "s"},
+        "time_step": {"value": 100, "unit": "ms"},
+        "sensors": [{"id": "imu", "period": {"value": 100, "unit": "ms"}}]
+    }"#;
+    Scenario::from_json(fixture).unwrap();
+    fs::write(&path, fixture).unwrap();
+
+    let output = Command::new(env!("CARGO_BIN_EXE_sixdof-cli"))
+        .arg("batch")
+        .arg(&path)
+        .args(["0", &u64::MAX.to_string()])
+        .output();
+    fs::remove_file(path).unwrap();
+    fs::remove_dir(dir).unwrap();
+
+    let output = output.unwrap();
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    assert!(stderr.contains("case count"), "{stderr}");
+    assert!(output.stdout.is_empty());
+}

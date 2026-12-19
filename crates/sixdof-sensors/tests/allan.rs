@@ -156,3 +156,13 @@ fn white_noise_has_negative_half_slope() {
     let mut noise = sixdof_sensors::ImuWhiteNoise::new(SEED, [0.01; 3], [0.1; 3]).unwrap();
     measure_stream("white noise", SEED, |dt| noise.sample(dt), &clusters, -0.5);
 }
+
+#[test]
+fn bias_walk_has_positive_half_slope() {
+    const SEED: u64 = 32;
+    // Fit 16 through 256 ms. The lower bound limits discrete-time effects.
+    // The upper bound leaves thousands of disjoint cluster spans in the trace.
+    let clusters = [16, 32, 64, 128, 256];
+    let mut walk = sixdof_sensors::ImuBiasWalk::new(SEED, [0.01; 3], [0.1; 3]).unwrap();
+    measure_stream("bias walk", SEED, |dt| walk.sample(dt), &clusters, 0.5);
+}

@@ -1,4 +1,4 @@
-use sixdof_gnss_proto::nmea::{decode_position, Position};
+use sixdof_gnss_proto::nmea::{decode_position, NmeaError, Position};
 
 #[test]
 fn decodes_literal_gga_and_rmc_positions() {
@@ -31,4 +31,38 @@ fn distinguishes_missing_fixes_from_zero_position() {
     ] {
         assert_eq!(decode_position(missing), Ok(None), "{missing}");
     }
+}
+
+#[test]
+fn refuses_malformed_and_incorrect_checksums() {
+    for malformed in [
+        "$GNGGA,120000",
+        "$GNGGA,120000*6",
+        "$GNGGA,120000*+6",
+        "$GNGGA,120000*6Z",
+        "$GNGGA,120000*670",
+    ] {
+        assert_eq!(decode_position(malformed), Err(NmeaError::InvalidChecksum));
+    }
+    assert_eq!(
+        decode_position("$GNGGA,120000*66"),
+        Err(NmeaError::ChecksumMismatch)
+    );
+}
+
+#[test]
+fn rejects_wrong_field_counts_and_fix_quality() {
+    for malformed in [
+        "$GNGGA,120000*67",
+        "$GNGGA,120000,0000.000,N,00000.000,E,1,00,,,M,,M,,,*6D",
+    ] {
+        assert_eq!(
+            decode_position(malformed),
+            Err(NmeaError::InvalidFieldCount)
+        );
+    }
+    assert_eq!(
+        decode_position("$GNGGA,120000,0000.000,N,00000.000,E,9,00,,,M,,M,,*49"),
+        Err(NmeaError::InvalidFixIndicator)
+    );
 }

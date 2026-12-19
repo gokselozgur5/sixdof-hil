@@ -41,3 +41,47 @@ fn increment_variance_scales_with_elapsed_time() {
         assert!((ratio / 4.0 - 1.0).abs() < 0.05);
     }
 }
+
+#[test]
+fn reset_replays_distinct_noise_streams() {
+    let seed = u64::MAX;
+    let mut walk = ImuBiasWalk::new(seed, [1.0; 3], [1.0; 3]).unwrap();
+    let mut white = sixdof_sensors::ImuWhiteNoise::new(seed, [1.0; 3], [1.0; 3]).unwrap();
+    let mut previous = [0.0; 6];
+    let expected: [_; 32] = std::array::from_fn(|_| {
+        let sample = walk.sample(1_000_000_000).unwrap();
+        let current = axes(sample);
+        let white_draws = axes(white.sample(1_000_000_000).unwrap());
+        for axis in 0..6 {
+            let draw = current[axis] - previous[axis];
+            for other in 0..axis {
+                let other_draw = current[other] - previous[other];
+                assert!((draw - other_draw).abs() > 1e-12);
+            }
+            for white_draw in white_draws {
+                assert!((draw - white_draw).abs() > 1e-12);
+            }
+        }
+        previous = current;
+        sample
+    });
+    walk.reset();
+    for sample in expected {
+        assert_eq!(walk.sample(1_000_000_000).unwrap(), sample);
+    }
+}
+
+#[test]
+fn subsequent_samples_retain_the_previous_bias() {
+    let mut short = ImuBiasWalk::new(7, [1.0; 3], [1.0; 3]).unwrap();
+    let mut long = short.clone();
+    let first_short = axes(short.sample(1_000_000_000).unwrap());
+    let first_long = axes(long.sample(4_000_000_000).unwrap());
+    let next_short = axes(short.sample(1_000_000_000).unwrap());
+    let next_long = axes(long.sample(1_000_000_000).unwrap());
+    for axis in 0..6 {
+        let difference = first_long[axis] - first_short[axis];
+        assert!(difference.abs() > 1e-12);
+        assert!((next_long[axis] - next_short[axis] - difference).abs() < 1e-12);
+    }
+}

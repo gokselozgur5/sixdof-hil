@@ -1,4 +1,4 @@
-use sixdof_dynamics::{body_to_ned, RigidBody6Dof, SimError};
+use sixdof_dynamics::{body_to_ned, RigidBody6Dof, SimClock, SimError};
 
 /// Ideal position and velocity in local north/east/down coordinates.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -52,3 +52,47 @@ impl std::fmt::Display for PvtQueueError {
 }
 
 impl std::error::Error for PvtQueueError {}
+
+#[derive(Debug, Clone, Copy)]
+struct PendingPvt {
+    sample: PvtSample,
+    measurement_ns: u64,
+    deadline_ns: u64,
+}
+
+/// A fixed-capacity FIFO for delayed PVT samples.
+#[derive(Debug)]
+pub struct PvtQueue<const N: usize> {
+    entries: [Option<PendingPvt>; N],
+    head: usize,
+    len: usize,
+}
+
+impl<const N: usize> PvtQueue<N> {
+    /// Creates an empty queue. A zero-capacity queue is always full.
+    pub const fn new() -> Self {
+        Self {
+            entries: [None; N],
+            head: 0,
+            len: 0,
+        }
+    }
+
+    /// Removes the oldest sample if its deadline has been reached.
+    pub fn pop_ready(&mut self, clock: SimClock) -> Option<PvtObservation> {
+        let pending = (*self.entries.get(self.head)?)?;
+        if pending.deadline_ns > clock.time_ns {
+            return None;
+        }
+
+        self.entries[self.head] = None;
+        self.head = (self.head + 1) % N;
+        self.len -= 1;
+        Some(PvtObservation {
+            sample: pending.sample,
+            measurement_ns: pending.measurement_ns,
+            deadline_ns: pending.deadline_ns,
+            delivery_ns: clock.time_ns,
+        })
+    }
+}

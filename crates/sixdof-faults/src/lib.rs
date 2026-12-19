@@ -11,3 +11,6 @@ pub trait FaultInjector<Target> {
 
 mod faultclock;
 pub use faultclock::{FaultClock, InvalidTickRange, ObservationRule, TickInterval};
+
+mod missing;
+pub use missing::{ReplayGap, ReplayObservation};

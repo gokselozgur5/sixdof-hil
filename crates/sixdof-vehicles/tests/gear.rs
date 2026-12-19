@@ -116,3 +116,48 @@ fn rejects_invalid_gear_parameters() {
         Err(GearError::NegativeDamping)
     );
 }
+
+#[test]
+fn rejects_invalid_state_and_nonfinite_contact_arithmetic() {
+    use sixdof_dynamics::SimError;
+    use sixdof_vehicles::GearError;
+
+    let gear = GearContact::new([2.0, 0.0, 0.0], 0.0, 2.0, 2.0).unwrap();
+    let penetrating = RigidBody6Dof {
+        pos_ned: [0.0, 0.0, 1.0],
+        ..LEVEL
+    };
+    let degenerate = RigidBody6Dof {
+        quat_nb: [0.0; 4],
+        ..LEVEL
+    };
+    assert_eq!(
+        gear.load(&degenerate),
+        Err(GearError::Dynamics(SimError::QuaternionDegenerate))
+    );
+
+    let invalid = [
+        RigidBody6Dof {
+            vel_b: [f64::NAN, 0.0, 0.0],
+            ..LEVEL
+        },
+        RigidBody6Dof {
+            pos_ned: [0.0, 0.0, f64::MAX],
+            ..LEVEL
+        },
+        RigidBody6Dof {
+            omega_b: [0.0, f64::MAX, 0.0],
+            ..penetrating
+        },
+        RigidBody6Dof {
+            vel_b: [0.0, 0.0, -f64::MAX],
+            ..penetrating
+        },
+    ];
+    for state in invalid {
+        assert_eq!(
+            gear.load(&state),
+            Err(GearError::Dynamics(SimError::NonFiniteState))
+        );
+    }
+}

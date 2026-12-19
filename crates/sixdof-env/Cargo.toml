@@ -5,3 +5,6 @@ edition = "2021"
 
 [dependencies]
 sixdof-dynamics = { path = "../sixdof-dynamics" }
+
+[dev-dependencies]
+allocation-counter = "=0.8.1"

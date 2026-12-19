@@ -23,3 +23,40 @@ pub fn relative_air_velocity(
         Err(SimError::NonFiniteState)
     }
 }
+
+/// Errors from configuring or sampling a wind shear profile.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WindShearError {
+    /// A wind component or height is NaN or infinite.
+    NonFiniteInput,
+    /// The floor and ceiling do not satisfy `0 < floor < ceiling`.
+    InvalidHeightBounds,
+}
+
+/// Evaluate linear wind shear in NED meters per second.
+///
+/// Heights are in meters above ground. The ceiling wind is scaled by the
+/// height clamped to the floor and ceiling, divided by the ceiling height.
+/// Below the floor (including below ground), wind stays at the floor value.
+///
+/// # Errors
+/// Rejects non-finite inputs and bounds that fail `0 < floor < ceiling`.
+pub fn wind_shear_ned(
+    height_agl_m: f64,
+    floor_m: f64,
+    ceiling_m: f64,
+    wind_at_ceiling_ned: [f64; 3],
+) -> Result<[f64; 3], WindShearError> {
+    if ![height_agl_m, floor_m, ceiling_m]
+        .into_iter()
+        .chain(wind_at_ceiling_ned)
+        .all(f64::is_finite)
+    {
+        return Err(WindShearError::NonFiniteInput);
+    }
+    if floor_m <= 0.0 || floor_m >= ceiling_m {
+        return Err(WindShearError::InvalidHeightBounds);
+    }
+    let fraction = height_agl_m.clamp(floor_m, ceiling_m) / ceiling_m;
+    Ok(wind_at_ceiling_ned.map(|component| component * fraction))
+}

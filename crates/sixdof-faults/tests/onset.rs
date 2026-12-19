@@ -36,9 +36,11 @@ fn replay(scripts: [&[ObservationRule<SensorFault>]; 2]) -> Vec<Frame> {
                 let due = schedule
                     .poll(clock)
                     .unwrap_or_else(|err| panic!("tick {tick}, channel {channel}: {err}"))?;
+                let index = *due.start();
+                assert_eq!(index, *due.end(), "tick {tick}, channel {channel}");
                 assert_eq!(
-                    due,
-                    *due.start()..=*due.start(),
+                    schedule.deadline_ns(index),
+                    Ok(clock.time_ns),
                     "tick {tick}, channel {channel}"
                 );
                 sensors[channel]
@@ -114,6 +116,49 @@ fn faults_start_on_the_first_eligible_observation() {
                 let scenario =
                     format!("channel {channel}, deadline tick {deadline}, onset tick {start}");
                 assert_frames(&replay(scripts), &expected, &scenario);
+            }
+        }
+    }
+}
+
+fn frame_bytes(frame: &Frame) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    for reading in frame {
+        match reading {
+            None => bytes.push(0),
+            Some(reading) => {
+                bytes.push(1);
+                bytes.extend(reading.clock.tick.to_le_bytes());
+                bytes.extend(reading.clock.time_ns.to_le_bytes());
+                bytes.extend(reading.clock.dt_ns.to_le_bytes());
+                bytes.extend(reading.value.to_le_bytes());
+            }
+        }
+    }
+    bytes
+}
+
+#[test]
+fn repeated_mixed_rate_replays_are_byte_identical() {
+    for start in 5..=7 {
+        let fast = fault_script(start, 6);
+        let slow = fault_script(12 - start, 6);
+        for (scenario, scripts) in [
+            ("baseline", [&[][..], &[][..]]),
+            ("injected", [fast.as_slice(), slow.as_slice()]),
+        ] {
+            let first = replay(scripts);
+            for run in 2..=3 {
+                let repeated = replay(scripts);
+                assert_eq!(first.len(), repeated.len(), "{scenario}, run {run}");
+                for (index, (expected, actual)) in first.iter().zip(&repeated).enumerate() {
+                    assert_eq!(
+                        frame_bytes(actual),
+                        frame_bytes(expected),
+                        "{scenario}, onset tick {start}, run {run}, tick {}",
+                        index + 1
+                    );
+                }
             }
         }
     }

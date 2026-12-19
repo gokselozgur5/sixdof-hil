@@ -24,3 +24,50 @@ fn static_compression_balances_weight_with_expected_arm_moment() {
     assert_eq!(wrench.force_b, [0.0, 0.0, -100.0]);
     assert_eq!(wrench.torque_b, [-300.0, 200.0, 0.0]);
 }
+
+#[test]
+fn touchdown_trace_clamps_during_rebound_and_clears_at_separation() {
+    use sixdof_dynamics::SimClock;
+
+    let gear = GearContact::new([0.0; 3], 0.0, 80.0, 4.0).unwrap();
+    let mut clock = SimClock {
+        tick: 0,
+        time_ns: 0,
+        dt_ns: 125_000_000,
+    };
+    // Prescribed point depth and down velocity at consecutive ticks.
+    let samples = [
+        (-0.125, 1.0),
+        (0.0, 1.0),
+        (0.125, 1.0),
+        (0.1875, 0.0),
+        (0.125, -1.0),
+        (0.03125, -1.0),
+        (0.0, -1.0),
+        (-0.125, -1.0),
+    ];
+    let trace = samples.map(|(down, speed)| {
+        let state = RigidBody6Dof {
+            pos_ned: [0.0, 0.0, down],
+            vel_b: [0.0, 0.0, speed],
+            ..LEVEL
+        };
+        let reaction = gear.load(&state).unwrap().map(|load| -load.force_b[2]);
+        let record = (clock.tick, clock.time_ns, reaction);
+        clock.advance().unwrap();
+        record
+    });
+    assert_eq!(
+        trace,
+        [
+            (0, 0, None),
+            (1, 125_000_000, None),
+            (2, 250_000_000, Some(14.0)),
+            (3, 375_000_000, Some(15.0)),
+            (4, 500_000_000, Some(6.0)),
+            (5, 625_000_000, None),
+            (6, 750_000_000, None),
+            (7, 875_000_000, None),
+        ]
+    );
+}

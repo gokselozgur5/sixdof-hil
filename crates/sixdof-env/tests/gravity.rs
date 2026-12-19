@@ -1,6 +1,6 @@
 use std::f64::consts::FRAC_1_SQRT_2;
 
-use sixdof_dynamics::MassProperties;
+use sixdof_dynamics::{body_to_ned, MassProperties, RigidBody6Dof, SimClock, Wrench};
 use sixdof_env::uniform_gravity_force;
 
 const G: f64 = 9.80665;
@@ -28,5 +28,37 @@ fn gravity_force_has_expected_direction_and_scales_with_mass() {
             let force = uniform_gravity_force(&mass(kg), attitude).unwrap();
             assert_vector_close(force, acceleration.map(|component| kg * component));
         }
+    }
+}
+
+#[test]
+fn gravity_force_drives_free_fall_once() {
+    let mass = mass(3.0);
+    for quat_nb in [LEVEL, ROLL_90] {
+        let mut body = RigidBody6Dof {
+            pos_ned: [0.0; 3],
+            vel_b: [0.0; 3],
+            quat_nb,
+            omega_b: [0.0; 3],
+        };
+        let mut clock = SimClock {
+            tick: 0,
+            time_ns: 0,
+            dt_ns: 10_000_000,
+        };
+        for _ in 0..100 {
+            let wrench = Wrench {
+                force_b: uniform_gravity_force(&mass, body.quat_nb).unwrap(),
+                torque_b: [0.0; 3],
+            };
+            body.step(&mut clock, &mass, wrench, [0.0; 3]).unwrap();
+        }
+
+        assert_eq!(clock.tick, 100);
+        assert_eq!(clock.time_ns, 1_000_000_000);
+        let velocity_ned = body_to_ned(body.quat_nb, body.vel_b).unwrap();
+        assert_vector_close(velocity_ned, [0.0, 0.0, G]);
+        assert_vector_close(body.pos_ned, [0.0, 0.0, 0.5 * G]);
+        assert_eq!(body.omega_b, [0.0; 3]);
     }
 }

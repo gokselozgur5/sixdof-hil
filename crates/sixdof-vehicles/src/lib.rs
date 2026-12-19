@@ -20,4 +20,4 @@ pub use stall::{StallBlend, StallError};
 pub use table::{TableError, WingTable};
 pub use tilt::{tilted_load, TiltError};
 pub use velocity::body_air_velocity;
-pub use wing::{wing_load, WingError};
+pub use wing::{stalled_wing_load, wing_load, WingError};

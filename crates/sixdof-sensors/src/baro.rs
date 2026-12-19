@@ -30,7 +30,13 @@ pub fn simulated_pressure(altitude_m: f64) -> Result<f64, BarometerError> {
 }
 
 /// Convert static pressure in pascals to geopotential meters (0 to 84,852).
-/// The sea-level reference in pascals scales the ISA pressure curve.
+/// For a nonstandard sea-level reference in pascals, the curve evaluates
+/// `(ISA pressure / ISA sea-level pressure) * reference_pa`. The standard
+/// reference uses the model pressure directly. The inverse returns the
+/// exact endpoint altitudes for their corresponding endpoint pressures.
+///
+/// Subnormal reference pressures can round several altitudes to the same
+/// pressure or round the upper-altitude endpoint pressure to zero.
 ///
 /// # Errors
 /// Rejects nonpositive or nonfinite pressures and readings outside the

@@ -48,3 +48,34 @@ fn checked_body(sentence: &str) -> Result<&str, NmeaError> {
     }
     Ok(body)
 }
+
+/// A position in signed decimal degrees, positive north and east.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Position {
+    pub latitude_deg: f64,
+    pub longitude_deg: f64,
+}
+
+fn position(fields: &[&str; 4], valid: bool) -> Result<Option<Position>, NmeaError> {
+    let [lat, north_south, lon, east_west] = *fields;
+    if !valid && fields.iter().all(|field| field.is_empty()) {
+        return Ok(None);
+    }
+
+    let latitude = crate::coordinate::degrees(lat, 2, 90).ok_or(NmeaError::InvalidCoordinate)?;
+    let longitude = crate::coordinate::degrees(lon, 3, 180).ok_or(NmeaError::InvalidCoordinate)?;
+    let latitude_deg = match north_south {
+        "N" => latitude,
+        "S" => -latitude,
+        _ => return Err(NmeaError::InvalidCoordinate),
+    };
+    let longitude_deg = match east_west {
+        "E" => longitude,
+        "W" => -longitude,
+        _ => return Err(NmeaError::InvalidCoordinate),
+    };
+    Ok(valid.then_some(Position {
+        latitude_deg,
+        longitude_deg,
+    }))
+}

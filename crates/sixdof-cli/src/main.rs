@@ -2,7 +2,7 @@
 
 use std::{env, error::Error, fs, io::Write, path::Path, process::ExitCode};
 
-use sixdof_cli::{run, RunError, RunFailure, Scenario, Simulation};
+use sixdof_cli::{run, run_batch, CaseManifest, RunError, RunFailure, Scenario, Simulation};
 use sixdof_hil_proto::ack::Ack;
 
 fn main() -> ExitCode {
@@ -19,6 +19,20 @@ fn execute() -> Result<(), Box<dyn Error>> {
     const USAGE: &str = "usage: sixdof-cli <scenario.toml|scenario.json> <duration-ns>";
     let mut args = env::args_os().skip(1);
     let path = args.next().ok_or(USAGE)?;
+    if path == "batch" {
+        const BATCH_USAGE: &str = "usage: sixdof-cli batch <scenario> <duration-ns> <case-count>";
+        let scenario_path = args.next().ok_or(BATCH_USAGE)?;
+        let duration = args.next().ok_or(BATCH_USAGE)?;
+        let count = args.next().ok_or(BATCH_USAGE)?;
+        if args.next().is_some() {
+            return Err(BATCH_USAGE.into());
+        }
+        let duration_ns = duration.to_str().ok_or(BATCH_USAGE)?.parse::<u64>()?;
+        let count = count.to_str().ok_or(BATCH_USAGE)?.parse::<u64>()?;
+        let scenario = load_scenario(Path::new(&scenario_path))?;
+        let cases = (0..count).map(|index| CaseManifest::new(scenario.seed, index, duration_ns));
+        return write_json(&run_batch(&scenario, cases));
+    }
     let duration = args.next().ok_or(USAGE)?;
     if args.next().is_some() {
         return Err(USAGE.into());
@@ -47,4 +61,11 @@ fn load_scenario(path: &Path) -> Result<Scenario, Box<dyn Error>> {
         Some("json") => Ok(Scenario::from_json(&input)?),
         _ => Err("scenario file extension must be .toml or .json".into()),
     }
+}
+
+fn write_json(value: &impl serde::Serialize) -> Result<(), Box<dyn Error>> {
+    let mut output = std::io::stdout().lock();
+    serde_json::to_writer(&mut output, value)?;
+    writeln!(output)?;
+    Ok(())
 }

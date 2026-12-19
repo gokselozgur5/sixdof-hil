@@ -2,8 +2,10 @@
 
 #![forbid(unsafe_code)]
 
+mod baro;
 mod ideal;
 mod schedule;
 
+pub use baro::{simulated_pressure, BarometerError};
 pub use ideal::{ideal_imu, IdealImuSample};
 pub use schedule::{ClockOrderError, DeadlineOverflow, PeriodicSchedule};

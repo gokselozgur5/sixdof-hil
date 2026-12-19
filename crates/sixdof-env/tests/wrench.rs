@@ -79,3 +79,34 @@ fn rejects_non_finite_load_components() {
         assert_eq!(sum_body_wrench(&[load]), err);
     }
 }
+
+#[test]
+fn rejects_overflow_in_moment_calculation_and_accumulation() {
+    let cross_product_overflow = AppliedLoad {
+        offset_b: [2.0, 0.0, 0.0],
+        force_b: [0.0, f64::MAX, 0.0],
+        ..ZERO_LOAD
+    };
+    let force_sum_overflow = AppliedLoad {
+        offset_b: [0.0; 3],
+        ..cross_product_overflow
+    };
+    let intrinsic_moment_overflow = AppliedLoad {
+        offset_b: [1.0, 0.0, 0.0],
+        torque_b: [0.0, 0.0, f64::MAX],
+        ..cross_product_overflow
+    };
+    let moment_sum_overflow = AppliedLoad {
+        torque_b: intrinsic_moment_overflow.torque_b,
+        ..ZERO_LOAD
+    };
+
+    for loads in [
+        &[cross_product_overflow][..],
+        &[intrinsic_moment_overflow],
+        &[force_sum_overflow; 2],
+        &[moment_sum_overflow; 2],
+    ] {
+        assert_eq!(sum_body_wrench(loads), Err(SimError::NonFiniteState));
+    }
+}

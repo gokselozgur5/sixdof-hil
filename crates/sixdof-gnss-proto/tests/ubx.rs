@@ -116,3 +116,37 @@ fn oversized_payload_is_rejected_at_the_header() {
     assert_eq!(events, [Ok(EXPECTED_FIX)]);
     assert_eq!(parser.finish(), Ok(()));
 }
+
+#[test]
+fn end_of_stream_reports_each_incomplete_prefix_and_allows_reuse() {
+    let mut parser = UbxParser::default();
+    for end in 1..FIX.len() {
+        parser.feed(&FIX[..end], |event| panic!("unexpected event {event:?}"));
+        assert_eq!(parser.finish(), Err(UbxError::Truncated), "end at {end}");
+        assert_eq!(parser.finish(), Ok(()));
+    }
+
+    let mut events = Vec::new();
+    parser.feed(&FIX, |event| events.push(event));
+    assert_eq!(events, [Ok(EXPECTED_FIX)]);
+}
+
+#[test]
+fn reset_drops_a_pending_frame_before_a_seek() {
+    let mut parser = UbxParser::default();
+    parser.feed(&FIX[..70], |event| panic!("unexpected event {event:?}"));
+    parser.reset();
+
+    let mut events = Vec::new();
+    parser.feed(&NO_FIX, |event| events.push(event));
+    assert_eq!(events, [Ok(EXPECTED_NO_FIX)]);
+    assert_eq!(parser.finish(), Ok(()));
+}
+
+#[test]
+fn single_frame_decoder_requires_the_tag_and_exact_record_size() {
+    assert_eq!(decode_nav_pvt(&FIX[..99]), Err(UbxError::Truncated));
+    assert_eq!(decode_nav_pvt(&FIX[1..]), Err(UbxError::InvalidHeader));
+    let trailing = [&FIX[..], &[0]].concat();
+    assert_eq!(decode_nav_pvt(&trailing), Err(UbxError::TrailingBytes));
+}

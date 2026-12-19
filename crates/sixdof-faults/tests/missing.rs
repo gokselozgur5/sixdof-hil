@@ -93,3 +93,32 @@ fn holds_the_last_fresh_record_and_recovers_without_changing_truth() {
     }
     assert_eq!(truth_bytes(&source), before);
 }
+
+#[test]
+fn handles_a_hold_without_history_and_rejects_repeated_or_reversed_ticks() {
+    use sixdof_dynamics::SimError;
+    use ReplayObservation::{Fresh, Unavailable};
+
+    let source = recording();
+    let rules = [ObservationRule {
+        interval: TickInterval::new(u64::MAX - 2, u64::MAX).unwrap(),
+        replacement: ReplayGap::HoldLast,
+    }];
+    let mut replay = NavigationReplay::new(&rules);
+    let start = u64::MAX - 2;
+    assert_eq!(
+        replay.observe(clock(start), Some(&source[0])),
+        Ok(Unavailable)
+    );
+    for tick in [start, start - 1] {
+        assert_eq!(
+            replay.observe(clock(tick), Some(&source[1])),
+            Err(SimError::OutOfOrderTick)
+        );
+    }
+    assert_eq!(replay.observe(clock(start + 1), None), Ok(Unavailable));
+    assert_eq!(
+        replay.observe(clock(u64::MAX), Some(&source[4])),
+        Ok(Fresh(source[4]))
+    );
+}

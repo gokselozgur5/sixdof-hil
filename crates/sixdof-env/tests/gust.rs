@@ -1,0 +1,50 @@
+use sixdof_env::DrydenGust;
+
+const DT: u64 = 1_000_000_000;
+const LENGTHS: [f64; 3] = [1.0, 2.0, 4.0];
+const SIGMA: [f64; 3] = [1.0; 3];
+
+#[test]
+fn seeded_trace_matches_scalar_recurrences() {
+    let mut filter = DrydenGust::new(DT, 2.0, LENGTHS, SIGMA, 0).unwrap();
+    let signs = [
+        [1.0, -1.0, -1.0],
+        [1.0, -1.0, -1.0],
+        [-1.0, 1.0, -1.0],
+        [1.0, -1.0, 1.0],
+    ];
+    let expected = [
+        [0.5, -0.4960112905708616, -0.4484869013402323],
+        [1.0, -1.0489077065069914, -1.0998082679383585],
+        [0.0, -0.096581302021731, -1.3845888070232417],
+        [0.0, 0.0521577660418452, -0.5948759592693118],
+    ];
+    let mut previous = [0.0; 3];
+    let mut older = [0.0; 3];
+    let mut previous_input = [0.0; 3];
+    let mut older_input = [0.0; 3];
+    for (input, pinned) in signs.into_iter().zip(expected) {
+        let gust = filter.step(DT).unwrap();
+        for (i, ratio) in [1.0_f64, 0.5, 0.25].into_iter().enumerate() {
+            let a = (1.0 - ratio) / (1.0 + ratio);
+            let b = ratio / (1.0 + ratio);
+            let scalar = if i == 0 {
+                a * previous[i] + b / ratio.sqrt() * (input[i] + previous_input[i])
+            } else {
+                let s = 3.0_f64.sqrt();
+                let c = (1.0 - s) * b;
+                2.0 * a * previous[i] - a * a * older[i]
+                    + b / (2.0 * ratio).sqrt()
+                        * ((s + c) * input[i]
+                            + (s * (1.0 - a) + 2.0 * c) * previous_input[i]
+                            + (c - s * a) * older_input[i])
+            };
+            assert!((gust[i] - scalar).abs() < 1e-12);
+            assert!((gust[i] - pinned[i]).abs() < 1e-12);
+            older[i] = previous[i];
+            previous[i] = scalar;
+        }
+        older_input = previous_input;
+        previous_input = input;
+    }
+}

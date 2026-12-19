@@ -84,3 +84,11 @@ fn invalid_commands_and_zero_duration_preserve_position() {
     assert_eq!(actuator.step(1.0, 0), Ok(0.25));
     assert_eq!(actuator.position(), 0.25);
 }
+
+#[test]
+fn preserves_a_small_step_across_an_overflowing_span() {
+    let mut actuator =
+        ActuatorLag::new(-f64::MAX, [-f64::MAX, f64::MAX], f64::MAX, 2_f64.powi(54)).unwrap();
+    let expected = -f64::from_bits(f64::MAX.to_bits() - 1);
+    assert_eq!(actuator.step(f64::MAX, 1_000_000_000), Ok(expected));
+}

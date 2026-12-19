@@ -1,7 +1,10 @@
 //! Strict COBS framing for versioned simulation records.
 
-use crate::header::Header;
+use crate::header::{Header, HEADER_LEN};
+use crate::{cobs, crc::crc32c};
 use sixdof_dynamics::SimError;
+
+const CRC_LEN: usize = core::mem::size_of::<u32>();
 
 /// A validated frame or a frame to encode, borrowing its payload.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -47,3 +50,33 @@ impl core::fmt::Display for WireError {
 }
 
 impl std::error::Error for WireError {}
+
+impl HilWireFrame<'_> {
+    /// Writes the header, payload, and little-endian CRC-32C as one COBS frame.
+    ///
+    /// Scratch must fit the header, payload, and four-byte checksum. Scratch
+    /// may change on error. Output remains unchanged on error and bytes after
+    /// the frame remain untouched on success.
+    ///
+    /// Returns [`SimError::BufferTooSmall`] for insufficient scratch or output.
+    pub fn encode_cobs_crc32c(
+        &self,
+        scratch: &mut [u8],
+        out: &mut [u8],
+    ) -> Result<usize, SimError> {
+        let required = self
+            .payload
+            .len()
+            .checked_add(HEADER_LEN + CRC_LEN)
+            .ok_or(SimError::BufferTooSmall)?;
+        let record = scratch
+            .get_mut(..required)
+            .ok_or(SimError::BufferTooSmall)?;
+        let (body, trailer) = record.split_at_mut(required - CRC_LEN);
+        let (header, payload) = body.split_at_mut(HEADER_LEN);
+        header.copy_from_slice(&self.header.to_bytes());
+        payload.copy_from_slice(self.payload);
+        trailer.copy_from_slice(&crc32c(body).to_le_bytes());
+        cobs::encode(record, out).map_err(|_| SimError::BufferTooSmall)
+    }
+}

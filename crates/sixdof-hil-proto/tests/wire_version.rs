@@ -98,3 +98,27 @@ fn strict_decoder_maps_malformed_checksum_short_and_ordering_errors() {
         Err(WireError::Simulation(SimError::BufferTooSmall))
     );
 }
+
+#[test]
+fn unknown_kind_is_reported_after_checksum_validation() {
+    use sixdof_hil_proto::{cobs, records};
+
+    let body = [1, 0xff, 8, 7, 6, 5, 4, 3, 2, 1];
+    let mut record = [0; 14];
+    let mut encoded = [0; 16];
+    records::encode(&body, &mut record).unwrap();
+    let length = cobs::encode(&record, &mut encoded).unwrap();
+    assert_eq!(
+        HilWireFrame::decode_cobs_crc32c(&encoded[..length], TICK, &mut record),
+        Err(WireError::UnknownKind(0xff))
+    );
+
+    // Rebuild the protected record before corrupting the kind byte.
+    records::encode(&body, &mut record).unwrap();
+    record[1] = 1;
+    let length = cobs::encode(&record, &mut encoded).unwrap();
+    assert_eq!(
+        HilWireFrame::decode_cobs_crc32c(&encoded[..length], TICK, &mut record),
+        Err(WireError::Simulation(SimError::Crc32cMismatch))
+    );
+}

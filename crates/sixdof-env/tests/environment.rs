@@ -1,6 +1,10 @@
 #![forbid(unsafe_code)]
 
 use allocation_counter::measure;
+use sixdof_dynamics::Wrench;
+use sixdof_env::{
+    air_density, isa_atmosphere, sum_body_wrench, ActuatorLag, AppliedLoad, DrydenGust,
+};
 use std::hint::black_box;
 
 #[test]
@@ -14,4 +18,50 @@ fn counter_detects_a_transient_allocation() {
     assert!(counts.count_total > 0, "{counts:?}");
     assert!(counts.bytes_total >= 64, "{counts:?}");
     assert_eq!((counts.count_current, counts.bytes_current), (0, 0));
+}
+
+const DT_NS: u64 = 10_000_000;
+
+struct Trace {
+    gust: DrydenGust,
+    actuator: ActuatorLag,
+}
+
+impl Trace {
+    fn new(seed: u64) -> Self {
+        Self {
+            gust: DrydenGust::new(DT_NS, 35.0, [100.0, 80.0, 50.0], [1.0, 0.8, 0.5], seed).unwrap(),
+            actuator: ActuatorLag::new(0.0, [-1.0, 1.0], 3.0, 0.2).unwrap(),
+        }
+    }
+
+    fn step(&mut self, tick: usize) -> Wrench {
+        let altitude = 500.0 + (tick % 1000) as f64 * 0.05;
+        let density = air_density(isa_atmosphere(altitude).unwrap().unwrap()).unwrap();
+        let gust = self.gust.step(DT_NS).unwrap();
+        let command = if tick % 200 < 100 { 0.6 } else { -0.4 };
+        let position = self.actuator.step(command, DT_NS).unwrap();
+        let pressure = 0.5 * density * (35.0 - gust[0]).powi(2);
+
+        sum_body_wrench(&[AppliedLoad {
+            offset_b: [0.0, 0.5, 0.0],
+            force_b: [-0.02 * pressure, gust[1], position * pressure + gust[2]],
+            torque_b: [0.0; 3],
+        }])
+        .unwrap()
+    }
+}
+
+#[test]
+fn seeded_environment_replays_wrench_bits() {
+    let [mut first, mut repeat] = [17; 2].map(Trace::new);
+    let bits = |wrench: Wrench| [wrench.force_b, wrench.torque_b].map(|v| v.map(f64::to_bits));
+
+    for tick in 0..1024 {
+        assert_eq!(
+            bits(repeat.step(tick)),
+            bits(first.step(tick)),
+            "wrench at tick {tick}"
+        );
+    }
 }

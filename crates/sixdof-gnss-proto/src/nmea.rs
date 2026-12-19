@@ -79,3 +79,36 @@ fn position(fields: &[&str; 4], valid: bool) -> Result<Option<Position>, NmeaErr
         longitude_deg,
     }))
 }
+
+/// Decode the horizontal position from one checksummed GGA sentence.
+///
+/// Accepts two uppercase talker letters and an optional LF or CRLF terminator.
+/// A zero fix quality yields `None`. Other fields, including receiver time
+/// and altitude, are ignored. Receiver time does not drive simulation ticks.
+pub fn decode_position(sentence: &str) -> Result<Option<Position>, NmeaError> {
+    let mut fields = checked_body(sentence)?.split(',');
+    let header = fields.next().ok_or(NmeaError::UnsupportedRecord)?;
+    let [first, second, record @ ..] = header.as_bytes() else {
+        return Err(NmeaError::UnsupportedRecord);
+    };
+    if !first.is_ascii_uppercase() || !second.is_ascii_uppercase() {
+        return Err(NmeaError::UnsupportedRecord);
+    }
+    match record {
+        b"GGA" => decode_gga(fields),
+        _ => Err(NmeaError::UnsupportedRecord),
+    }
+}
+
+fn decode_gga(fields: std::str::Split<'_, char>) -> Result<Option<Position>, NmeaError> {
+    let fields: Vec<_> = fields.take(15).collect();
+    let [_, lat, ns, lon, ew, quality, _, _, _, _, _, _, _, _] = fields.as_slice() else {
+        return Err(NmeaError::InvalidFieldCount);
+    };
+    let valid = match quality.as_bytes() {
+        b"0" => false,
+        [b'1'..=b'8'] => true,
+        _ => return Err(NmeaError::InvalidFixIndicator),
+    };
+    position(&[lat, ns, lon, ew], valid)
+}

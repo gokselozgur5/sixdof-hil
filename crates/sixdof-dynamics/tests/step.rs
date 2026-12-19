@@ -118,3 +118,49 @@ fn rejects_invalid_or_terminal_clock_without_committing() {
         assert_eq!((state, clock), (initial, initial_clock));
     }
 }
+
+#[test]
+fn coupled_motion_converges_at_fourth_order() {
+    let integrate = |dt_ns| {
+        let mut state = RigidBody6Dof {
+            vel_b: [1.0, -0.5, 0.25],
+            omega_b: [0.7, -0.4, 1.2],
+            ..REST
+        };
+        let mut clock = SimClock { dt_ns, ..CLOCK };
+        let wrench = Wrench {
+            force_b: [2.0, 1.0, -0.5],
+            torque_b: [0.5, -0.25, 0.75],
+        };
+        let mass = mass();
+        for _ in 0..1_000_000_000 / dt_ns {
+            state
+                .step(&mut clock, &mass, wrench, [0.0, 0.0, 9.81])
+                .unwrap();
+        }
+        state
+    };
+    let reference = integrate(1_250_000);
+    let components = |state: RigidBody6Dof| {
+        state
+            .pos_ned
+            .into_iter()
+            .chain(state.vel_b)
+            .chain(state.quat_nb)
+            .chain(state.omega_b)
+    };
+    let error = |state| {
+        components(state)
+            .zip(components(reference))
+            .map(|(actual, expected)| (actual - expected).abs())
+            .fold(0.0, f64::max)
+    };
+
+    let coarse = error(integrate(40_000_000));
+    let fine = error(integrate(20_000_000));
+    let ratio = coarse / fine;
+    assert!(
+        (10.0..22.0).contains(&ratio),
+        "error ratio {ratio}, coarse {coarse}, fine {fine}"
+    );
+}

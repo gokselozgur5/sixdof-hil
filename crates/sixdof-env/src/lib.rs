@@ -6,6 +6,7 @@ mod air;
 mod gravity;
 mod gust;
 mod isa;
+mod lag;
 mod noise;
 mod wind;
 
@@ -13,4 +14,5 @@ pub use air::{air_density, speed_of_sound, AirPropertiesError};
 pub use gravity::uniform_gravity_force;
 pub use gust::{DrydenGust, GustError};
 pub use isa::{isa_atmosphere, IsaAtmosphere};
+pub use lag::{ActuatorLag, LagError};
 pub use wind::{relative_air_velocity, wind_shear_ned, WindShearError};

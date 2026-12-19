@@ -1,7 +1,7 @@
 use std::num::NonZeroU64;
 
 use sixdof_dynamics::{RigidBody6Dof, SimClock};
-use sixdof_sensors::{ideal_pvt, PeriodicSchedule, PvtQueue};
+use sixdof_sensors::{ideal_pvt, PeriodicSchedule, PvtQueue, PvtQueueError};
 
 fn clock(time_ns: u64) -> SimClock {
     SimClock {
@@ -46,4 +46,29 @@ fn preserves_measurement_time_across_rate_changes() {
         assert_eq!(observation.delivery_ns, delivery);
     }
     assert_eq!(queue.pop_ready(clock(18)), None);
+}
+
+#[test]
+fn zero_delay_fills_and_reuses_the_queue_without_eviction() {
+    let mut queue = PvtQueue::<2>::new();
+    let sample = ideal_pvt(&state()).unwrap();
+    queue.push(clock(1), sample, 0).unwrap();
+    let immediate = queue.pop_ready(clock(1)).unwrap();
+    assert_eq!(immediate.measurement_ns, 1);
+    assert_eq!(immediate.deadline_ns, 1);
+    assert_eq!(immediate.delivery_ns, 1);
+
+    queue.push(clock(2), sample, 0).unwrap();
+    queue.push(clock(3), sample, 0).unwrap();
+    assert_eq!(queue.push(clock(5), sample, 0), Err(PvtQueueError::Full));
+    assert_eq!(queue.pop_ready(clock(5)).unwrap().measurement_ns, 2);
+    assert_eq!(queue.pop_ready(clock(5)).unwrap().measurement_ns, 3);
+    assert_eq!(queue.pop_ready(clock(5)), None);
+
+    queue.push(clock(4), sample, 0).unwrap();
+    assert_eq!(queue.pop_ready(clock(5)).unwrap().measurement_ns, 4);
+
+    let mut empty = PvtQueue::<0>::new();
+    assert_eq!(empty.push(clock(1), sample, 0), Err(PvtQueueError::Full));
+    assert_eq!(empty.pop_ready(clock(1)), None);
 }

@@ -116,3 +116,45 @@ fn validates_grid_entries() {
         );
     }
 }
+
+#[test]
+fn stationary_air_returns_center_coefficients_and_zero_load() {
+    let table = WingTable::new(LIMITS, grid()).unwrap();
+    let (c, load) = wing_load(
+        &state([5.0, 0.0, 0.0]),
+        [5.0, 0.0, 0.0],
+        ATMOSPHERE,
+        &table,
+        REFERENCE,
+    )
+    .unwrap();
+    assert_eq!(c, grid()[1][1]);
+    assert_eq!(load.force_b, [0.0; 3]);
+    assert_eq!(load.torque_b, [0.0; 3]);
+}
+
+#[test]
+fn reports_pressure_and_load_overflow_separately() {
+    use sixdof_vehicles::{AirDataError, WingError, WingLoadError};
+
+    let table = WingTable::new(LIMITS, grid()).unwrap();
+    let reference = WingReference {
+        area_m2: f64::MAX,
+        ..REFERENCE
+    };
+    for (speed, expected) in [
+        (4.0, WingError::Load(WingLoadError::Overflow)),
+        (f64::MAX, WingError::AirData(AirDataError::Overflow)),
+    ] {
+        assert_eq!(
+            wing_load(
+                &state([speed, 0.0, 0.0]),
+                [0.0; 3],
+                ATMOSPHERE,
+                &table,
+                reference
+            ),
+            Err(expected)
+        );
+    }
+}

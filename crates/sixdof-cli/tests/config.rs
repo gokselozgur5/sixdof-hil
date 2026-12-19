@@ -35,3 +35,24 @@ fn both_formats_load_the_same_canonical_scenario() {
     assert_eq!(toml.sensors[1].id, "baro");
     assert_eq!(toml.sensors[1].period_ns.get(), 20_000_000);
 }
+
+fn reject_in_both_formats(toml: &str, json: &str, expected: impl Fn(&ConfigError) -> bool) {
+    for result in [Scenario::from_toml(toml), Scenario::from_json(json)] {
+        let err = result.unwrap_err();
+        assert!(expected(&err), "unexpected error: {err}");
+    }
+}
+
+#[test]
+fn rejects_duplicate_identifiers_and_invalid_periods() {
+    reject_in_both_formats(
+        &TOML.replace("baro", "imu"),
+        &JSON.replace("baro", "imu"),
+        |err| matches!(err, ConfigError::DuplicateSensor(id) if id == "imu"),
+    );
+    reject_in_both_formats(
+        &TOML.replace("value = 10,", "value = 0,"),
+        &JSON.replace("10000000", "0"),
+        |err| matches!(err, ConfigError::ZeroSensorPeriod(id) if id == "imu"),
+    );
+}

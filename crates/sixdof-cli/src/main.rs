@@ -1,8 +1,11 @@
 #![forbid(unsafe_code)]
 
-use std::{env, error::Error, fs, io::Write, path::Path, process::ExitCode};
+use std::{alloc::Layout, env, error::Error, fs, io, io::Write, path::Path, process::ExitCode};
 
-use sixdof_cli::{run, run_batch, CaseManifest, RunError, RunFailure, Scenario, Simulation};
+use serde::{ser::SerializeSeq, Serializer};
+use sixdof_cli::{
+    run, run_batch, CaseManifest, CaseReport, RunError, RunFailure, Scenario, Simulation,
+};
 use sixdof_hil_proto::ack::Ack;
 
 fn main() -> ExitCode {
@@ -30,8 +33,7 @@ fn execute() -> Result<(), Box<dyn Error>> {
         let duration_ns = duration.to_str().ok_or(BATCH_USAGE)?.parse::<u64>()?;
         let count = count.to_str().ok_or(BATCH_USAGE)?.parse::<u64>()?;
         let scenario = load_scenario(Path::new(&scenario_path))?;
-        let cases = (0..count).map(|index| CaseManifest::new(scenario.seed, index, duration_ns));
-        return write_json(&run_batch(&scenario, cases));
+        return write_batch(&scenario, duration_ns, count);
     }
     if path == "replay" {
         const REPLAY_USAGE: &str = "usage: sixdof-cli replay <scenario> <manifest.json>";
@@ -72,6 +74,33 @@ fn load_scenario(path: &Path) -> Result<Scenario, Box<dyn Error>> {
         Some("json") => Ok(Scenario::from_json(&input)?),
         _ => Err("scenario file extension must be .toml or .json".into()),
     }
+}
+
+fn write_batch(scenario: &Scenario, duration_ns: u64, count: u64) -> Result<(), Box<dyn Error>> {
+    const CHUNK_SIZE: usize = 256;
+    let oversized = || {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("batch case count {count} exceeds the supported report capacity"),
+        )
+    };
+    let count = usize::try_from(count).map_err(|_| oversized())?;
+    Layout::array::<CaseReport>(count).map_err(|_| oversized())?;
+
+    let mut output = io::stdout().lock();
+    let mut serializer = serde_json::Serializer::new(&mut output);
+    let mut sequence = serializer.serialize_seq(Some(count))?;
+    for start in (0..count).step_by(CHUNK_SIZE) {
+        let end = start.saturating_add(CHUNK_SIZE).min(count);
+        let cases =
+            (start..end).map(|index| CaseManifest::new(scenario.seed, index as u64, duration_ns));
+        for report in run_batch(scenario, cases) {
+            sequence.serialize_element(&report)?;
+        }
+    }
+    sequence.end()?;
+    writeln!(output)?;
+    Ok(())
 }
 
 fn write_json(value: &impl serde::Serialize) -> Result<(), Box<dyn Error>> {

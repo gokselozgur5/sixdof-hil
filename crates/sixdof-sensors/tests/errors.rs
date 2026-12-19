@@ -1,4 +1,4 @@
-use sixdof_sensors::{AxisCalibration, IdealImuSample, ImuCalibration};
+use sixdof_sensors::{AxisCalibration, IdealImuSample, ImuCalibration, ImuCalibrationError};
 
 const IDEAL: IdealImuSample = IdealImuSample {
     angular_rate_b: [2.0, -3.0, 4.0],
@@ -42,4 +42,50 @@ fn mixes_axes_and_adds_offsets_in_output_units() {
 #[test]
 fn identity_preserves_the_ideal_sample() {
     assert_eq!(ImuCalibration::IDENTITY.apply(IDEAL), Ok(IDEAL));
+}
+
+#[test]
+fn rejects_nonfinite_readings_from_either_sensor() {
+    for sample in [
+        IdealImuSample {
+            angular_rate_b: [0.0, f64::NAN, 0.0],
+            ..IDEAL
+        },
+        IdealImuSample {
+            specific_force_b: [0.0, 0.0, f64::NEG_INFINITY],
+            ..IDEAL
+        },
+    ] {
+        assert_eq!(
+            ImuCalibration::IDENTITY.apply(sample),
+            Err(ImuCalibrationError::NonFiniteInput)
+        );
+    }
+}
+
+#[test]
+fn rejects_nonfinite_matrix_entries_and_offsets() {
+    let mut calibration = ImuCalibration::IDENTITY;
+    calibration.gyro.matrix[1][2] = f64::NAN;
+    assert_eq!(
+        calibration.apply(IDEAL),
+        Err(ImuCalibrationError::NonFiniteCoefficient)
+    );
+
+    let mut calibration = ImuCalibration::IDENTITY;
+    calibration.accelerometer.offset[2] = f64::INFINITY;
+    assert_eq!(
+        calibration.apply(IDEAL),
+        Err(ImuCalibrationError::NonFiniteCoefficient)
+    );
+}
+
+#[test]
+fn rejects_overflow_with_finite_coefficients_and_inputs() {
+    let mut calibration = ImuCalibration::IDENTITY;
+    calibration.gyro.matrix[0][0] = f64::MAX;
+    assert_eq!(
+        calibration.apply(IDEAL),
+        Err(ImuCalibrationError::NonFiniteOutput)
+    );
 }

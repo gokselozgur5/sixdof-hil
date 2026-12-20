@@ -180,6 +180,14 @@ fn live_commands(case: FaultCase) -> (Vec<u64>, Simulation, u64) {
     (commands, replayed, replay_adapter.responses())
 }
 
+fn first_mismatch(actual: &[u64], expected: &[u64]) -> Option<usize> {
+    actual
+        .iter()
+        .zip(expected)
+        .position(|(left, right)| left != right)
+        .or_else(|| (actual.len() != expected.len()).then_some(actual.len().min(expected.len())))
+}
+
 #[test]
 fn fault_matrix_fixture_starts_at_the_known_clock() {
     let simulation = fixture();
@@ -208,4 +216,19 @@ fn fault_matrix_fixture_starts_at_the_known_clock() {
     assert_eq!(commands, expected_commands(MATRIX[3]));
     assert_eq!(simulation.clock.tick, STEPS);
     assert_eq!(responses, STEPS);
+    assert_eq!(
+        first_mismatch(&commands, &expected_commands(MATRIX[3])),
+        None
+    );
+    let mut changed = expected_commands(MATRIX[0]);
+    changed[5] = 99;
+    assert_eq!(
+        first_mismatch(&live_commands(MATRIX[0]).0, &changed),
+        Some(5)
+    );
+    changed[0] = 99;
+    assert_eq!(
+        first_mismatch(&live_commands(MATRIX[0]).0, &changed),
+        Some(0)
+    );
 }

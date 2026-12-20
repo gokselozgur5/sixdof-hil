@@ -1,7 +1,8 @@
 #![forbid(unsafe_code)]
 
 use sixdof_cli::{
-    record_local, replay_local, ControllerAdapter, LocalDecision, Scenario, Simulation,
+    record_local, replay_local, ControllerAdapter, LocalDecision, LocalTranscript, ReplayError,
+    ReplayFailure, Scenario, Simulation,
 };
 use sixdof_hil_proto::ack::Ack;
 
@@ -99,4 +100,51 @@ fn replays_the_transcript_with_no_controller() {
     assert_eq!(replay_adapter.tick(), live_adapter.tick());
     assert_eq!(replay_adapter.responses(), INPUTS.len() as u64);
     assert_eq!(replay_adapter.pending(), None);
+}
+
+fn transcript_without_middle() -> LocalTranscript<u64> {
+    let mut simulation = fixture();
+    let mut adapter = ControllerAdapter::new(simulation.clock.tick);
+    let recorded = record_local(
+        &mut simulation,
+        &mut adapter,
+        DURATION_NS,
+        decide,
+        acknowledge,
+    )
+    .unwrap();
+    let mut transcript = LocalTranscript::new();
+    for (index, decision) in recorded.records().iter().cloned().enumerate() {
+        if index != 1 {
+            transcript.push(decision);
+        }
+    }
+    transcript
+}
+
+#[test]
+fn missing_record_stops_at_the_first_unmatched_tick() {
+    let transcript = transcript_without_middle();
+    let mut simulation = fixture();
+    let mut adapter = ControllerAdapter::new(simulation.clock.tick);
+    let error = replay_local(&mut simulation, &mut adapter, DURATION_NS, &transcript).unwrap_err();
+    let expected_time_ns = START_NS + STEP_NS;
+    let found_time_ns = START_NS + 2 * STEP_NS;
+    assert_eq!(
+        error,
+        ReplayError {
+            last_completed_tick: 1,
+            failure: ReplayFailure::UnmatchedTick {
+                expected_tick: 1,
+                found_tick: 2,
+                expected_time_ns,
+                found_time_ns,
+            },
+        }
+    );
+    assert_eq!(simulation.clock.tick, 1);
+    assert_eq!(simulation.clock.time_ns, expected_time_ns);
+    let report = error.to_string();
+    assert!(report.contains(&expected_time_ns.to_string()));
+    assert!(report.contains(&found_time_ns.to_string()));
 }

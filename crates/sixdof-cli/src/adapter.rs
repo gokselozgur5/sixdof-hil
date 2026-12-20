@@ -151,4 +151,14 @@ impl<C> ControllerAdapter<C> {
         }
         self.accept(ack)
     }
+
+    /// Drops any pending command and closes the adapter without advancing.
+    pub fn teardown(&mut self) -> Result<(), AdapterError> {
+        if self.closed {
+            return Err(self.fail(AdapterFailure::Closed));
+        }
+        self.exchange = Lockstep::new(self.tick());
+        self.closed = true;
+        Ok(())
+    }
 }

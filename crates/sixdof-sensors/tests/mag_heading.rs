@@ -1,5 +1,5 @@
 use sixdof_dynamics::{hamilton_product, ned_to_body};
-use sixdof_sensors::{magnetic_reading, tilt_compensated_heading};
+use sixdof_sensors::{magnetic_reading, tilt_compensated_heading, MagHeadingError};
 use std::f64::consts::PI;
 
 const GRAVITY_NED: [f64; 3] = [0.0, 0.0, 9.81];
@@ -129,4 +129,38 @@ fn rejects_specific_force_as_gravity_on_a_compound_pose() {
         tilt_compensated_heading(field_b, scaled).unwrap(),
         expected_heading(yaw, FIELD_NED),
     );
+}
+
+const VERTICAL_NED: [f64; 3] = [0.0, 0.0, 5.0];
+const NEAR_VERTICAL_NED: [f64; 3] = [1.0e-8, 0.0, 5.0];
+const SHALLOW_NED: [f64; 3] = [0.01, 0.0, 5.0];
+
+#[test]
+fn rejects_unobservable_vertical_magnetic_fields() {
+    let yaw = 40.0_f64.to_radians();
+    let pitched = quat_rpy(0.0, 30.0_f64.to_radians(), yaw);
+    for (quat, field_ned) in [
+        ([1.0, 0.0, 0.0, 0.0], VERTICAL_NED),
+        (pitched, VERTICAL_NED),
+        (pitched, NEAR_VERTICAL_NED),
+    ] {
+        let (field_b, gravity_b) = body_sample(quat, field_ned);
+        assert_eq!(
+            tilt_compensated_heading(field_b, gravity_b),
+            Err(MagHeadingError::UnobservableHeading)
+        );
+        if field_ned == VERTICAL_NED && quat != [1.0, 0.0, 0.0, 0.0] {
+            let body_z_ratio = field_b[2].abs() / 5.0;
+            assert!(body_z_ratio > 1e-6);
+        }
+    }
+}
+
+#[test]
+fn keeps_a_shallow_magnetic_field_observable() {
+    let yaw = 40.0_f64.to_radians();
+    let quat = quat_rpy(0.0, 30.0_f64.to_radians(), yaw);
+    let (field_b, gravity_b) = body_sample(quat, SHALLOW_NED);
+    let heading = tilt_compensated_heading(field_b, gravity_b).unwrap();
+    assert_heading(heading, expected_heading(yaw, SHALLOW_NED));
 }

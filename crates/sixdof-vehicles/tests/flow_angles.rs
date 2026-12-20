@@ -107,3 +107,37 @@ fn quadrant_diagonals_reconstruct_the_relative_vector() {
         reconstruct_wind([u, v, w], [1.0, -0.5, 0.25]);
     }
 }
+
+fn sample_body(vel_b: [f64; 3]) -> sixdof_vehicles::AirData {
+    air_data(&state(vel_b), [0.0; 3], sea_level()).unwrap()
+}
+
+#[test]
+fn quadrant_boundary_avoids_a_spurious_sign_jump() {
+    let step = 1e-9;
+    let below = sample_body([10.0, 0.0, -step]);
+    let above = sample_body([10.0, 0.0, step]);
+    assert!(below.alpha_rad < 0.0 && above.alpha_rad > 0.0);
+    assert!((above.alpha_rad - below.alpha_rad).abs() < 1e-8);
+    close_vec(
+        reconstruct(below.speed_mps, below.alpha_rad, below.beta_rad),
+        below.velocity_b,
+    );
+    close_vec(
+        reconstruct(above.speed_mps, above.alpha_rad, above.beta_rad),
+        above.velocity_b,
+    );
+
+    let left = sample_body([10.0, -step, 0.0]);
+    let right = sample_body([10.0, step, 0.0]);
+    assert!(left.beta_rad < 0.0 && right.beta_rad > 0.0);
+    assert!((right.beta_rad - left.beta_rad).abs() < 1e-8);
+
+    let cut_pos = sample_body([-10.0, 0.0, step]);
+    let cut_neg = sample_body([-10.0, 0.0, -step]);
+    let recon_pos = reconstruct(cut_pos.speed_mps, cut_pos.alpha_rad, cut_pos.beta_rad);
+    let recon_neg = reconstruct(cut_neg.speed_mps, cut_neg.alpha_rad, cut_neg.beta_rad);
+    close_vec(recon_pos, cut_pos.velocity_b);
+    close_vec(recon_neg, cut_neg.velocity_b);
+    close_vec(recon_pos, [recon_neg[0], recon_neg[1], -recon_neg[2]]);
+}

@@ -1,6 +1,8 @@
 #![forbid(unsafe_code)]
 
-use sixdof_cli::{record_local, ControllerAdapter, LocalDecision, Scenario, Simulation};
+use sixdof_cli::{
+    record_local, replay_local, ControllerAdapter, LocalDecision, Scenario, Simulation,
+};
 use sixdof_hil_proto::ack::Ack;
 
 const STEP_NS: u64 = 100_000_000;
@@ -67,4 +69,34 @@ fn captures_tick_input_and_acknowledgment_in_simulation_order() {
     assert_eq!(transcript.records(), expected);
     assert_eq!(simulation.clock.tick, 3);
     assert_eq!(simulation.clock.time_ns, START_NS + DURATION_NS);
+}
+
+#[test]
+fn replays_the_transcript_with_no_controller() {
+    let mut live = fixture();
+    let mut live_adapter = ControllerAdapter::new(live.clock.tick);
+    let transcript = record_local(
+        &mut live,
+        &mut live_adapter,
+        DURATION_NS,
+        decide,
+        acknowledge,
+    )
+    .unwrap();
+
+    let mut replayed = fixture();
+    let mut replay_adapter = ControllerAdapter::new(replayed.clock.tick);
+    replay_local(
+        &mut replayed,
+        &mut replay_adapter,
+        DURATION_NS,
+        &transcript,
+    )
+    .unwrap();
+
+    assert_eq!(replayed.clock, live.clock);
+    assert_eq!(replayed.body, live.body);
+    assert_eq!(replay_adapter.tick(), live_adapter.tick());
+    assert_eq!(replay_adapter.responses(), INPUTS.len() as u64);
+    assert_eq!(replay_adapter.pending(), None);
 }

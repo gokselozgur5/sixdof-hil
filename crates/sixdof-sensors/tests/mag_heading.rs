@@ -82,7 +82,7 @@ fn keeps_heading_under_roll_and_pitch() {
 #[test]
 fn recovers_heading_on_compound_tilt_poses() {
     let poses = [
-        (20.0, -15.0, 40.0_f64.to_radians()),
+        (20.0_f64, -15.0, 40.0_f64.to_radians()),
         (-35.0, 25.0, -70.0_f64.to_radians()),
         (-25.0, 40.0, 0.0),
         (45.0, 60.0, 0.5 * PI),

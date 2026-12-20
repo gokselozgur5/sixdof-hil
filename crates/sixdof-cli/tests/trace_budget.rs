@@ -140,6 +140,55 @@ fn complete_kilohertz_scenario_runs_plant_atmosphere_sensors_and_framing() {
     assert_ne!(plant.body.pos_ned[..2], [0.0; 2]);
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct TraceRecord {
+    tick: u64,
+    time_ns: u64,
+    pos_ned: [f64; 3],
+    pressure_pa: f64,
+}
+
+struct MemoryTrace<const N: usize> {
+    records: [Option<TraceRecord>; N],
+    len: usize,
+    omitted: u64,
+}
+
+impl<const N: usize> MemoryTrace<N> {
+    fn new() -> Self {
+        Self {
+            records: [None; N],
+            len: 0,
+            omitted: 0,
+        }
+    }
+
+    fn push(&mut self, record: TraceRecord) {
+        if self.len < N {
+            self.records[self.len] = Some(record);
+            self.len += 1;
+        } else {
+            self.omitted += 1;
+        }
+    }
+}
+
+#[test]
+fn memory_trace_keeps_capacity_and_counts_omitted_records() {
+    let mut trace = MemoryTrace::<2>::new();
+    let record = TraceRecord {
+        tick: 1,
+        time_ns: DT_NS,
+        pos_ned: [0.0, 0.0, -1000.0],
+        pressure_pa: 89_874.0,
+    };
+    trace.push(record);
+    trace.push(record);
+    trace.push(record);
+    assert_eq!((trace.len, trace.omitted), (2, 1));
+    assert_eq!(trace.records[0], Some(record));
+}
+
 const DT_NS: u64 = 1_000_000;
 const GRAVITY_NED: [f64; 3] = [0.0, 0.0, 9.81];
 

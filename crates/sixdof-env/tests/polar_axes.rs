@@ -34,14 +34,46 @@ fn orthonormal_ned(lat_deg: f64, lon_deg: f64) -> [[f64; 3]; 3] {
     ]
 }
 
+fn project(origin: [f64; 3], axes: [[f64; 3]; 3], point: [f64; 3]) -> [f64; 3] {
+    let delta = [
+        point[0] - origin[0],
+        point[1] - origin[1],
+        point[2] - origin[2],
+    ];
+    axes.map(|axis| axis[0] * delta[0] + axis[1] * delta[1] + axis[2] * delta[2])
+}
+
+const AXIS_LIMIT: f64 = 1e-12;
+
+fn assert_ned(actual: [f64; 3], expected: [f64; 3]) {
+    assert!(actual.into_iter().all(f64::is_finite), "{actual:?}");
+    for (got, want) in actual.into_iter().zip(expected) {
+        assert!(
+            (got - want).abs() < AXIS_LIMIT,
+            "{actual:?} != {expected:?}"
+        );
+    }
+}
+
 #[test]
 fn polar_origins_match_independent_ecef() {
     for origin in [[90.0, 0.0, 0.0], [-90.0, 90.0, 25.0]] {
         let frame = LocalNed::from_geodetic(origin[0], origin[1], origin[2]).unwrap();
         let origin_ecef = independent_ecef(origin[0], origin[1], origin[2]);
         let ned = frame.ecef_to_ned(origin_ecef).unwrap();
-        assert!(ned.into_iter().all(f64::is_finite), "{ned:?}");
-        assert_eq!(ned, [0.0, 0.0, 0.0]);
-        let _axes = orthonormal_ned(origin[0], origin[1]);
+        assert_ned(ned, [0.0, 0.0, 0.0]);
+        let axes = orthonormal_ned(origin[0], origin[1]);
+        for (axis, want) in
+            axes.into_iter()
+                .zip([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])
+        {
+            let point = [
+                origin_ecef[0] + axis[0],
+                origin_ecef[1] + axis[1],
+                origin_ecef[2] + axis[2],
+            ];
+            assert_ned(project(origin_ecef, axes, point), want);
+            assert_ned(frame.ecef_to_ned(point).unwrap(), want);
+        }
     }
 }

@@ -138,6 +138,40 @@ fn integer_deadlines_mark_ordinary_and_coincident_ticks() {
     assert!(coincident_deadlines(100));
 }
 
+const WARMUP: u64 = 128;
+const SAMPLES: u64 = 10_000;
+
+fn warmed_harness() -> (Plant, DrydenGust, Lockstep<[u8; 8]>) {
+    let mut plant = Plant::new();
+    let mut gust = DrydenGust::new(DT_NS, 35.0, [100.0, 80.0, 50.0], [1.0, 0.8, 0.5], 17)
+        .expect("valid seeded gust model");
+    let mut link = Lockstep::new(plant.clock.tick);
+    for _ in 0..WARMUP {
+        black_box(tick(&mut plant, &mut gust, &mut link));
+    }
+    (plant, gust, link)
+}
+
+#[test]
+fn complete_kilohertz_scenario_runs_plant_atmosphere_sensors_and_framing() {
+    let (mut plant, mut gust, mut link) = warmed_harness();
+    for index in WARMUP..WARMUP + SAMPLES {
+        let imu = black_box(tick(&mut plant, &mut gust, &mut link));
+        assert!(imu.specific_force_b.into_iter().all(f64::is_finite));
+        if sensor_due(index, BARO_PERIOD_TICKS) {
+            let pressure = simulated_pressure(-plant.body.pos_ned[2]).expect("ISA");
+            assert!(
+                pressure.is_finite() && pressure > 0.0,
+                "pressure at {index}"
+            );
+        }
+    }
+    assert_eq!(plant.clock.tick, WARMUP + SAMPLES);
+    assert_eq!(plant.clock.time_ns, (WARMUP + SAMPLES) * DT_NS);
+    assert!(plant.body.pos_ned[2] > -1000.0);
+    assert_ne!(plant.body.pos_ned[..2], [0.0; 2]);
+}
+
 const DT_NS: u64 = 1_000_000;
 const GRAVITY_NED: [f64; 3] = [0.0, 0.0, 9.81];
 

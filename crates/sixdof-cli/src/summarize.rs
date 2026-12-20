@@ -176,3 +176,28 @@ fn linked(sample: (f64, u64, u64)) -> LinkedExtremum {
         seed: sample.2,
     }
 }
+
+fn nearest_rank(sorted: &[(f64, u64, u64)], percentile: usize) -> Option<f64> {
+    if sorted.is_empty() {
+        return None;
+    }
+    let rank = (percentile * sorted.len()).div_ceil(100).max(1);
+    Some(sorted[rank - 1].0)
+}
+
+fn summarize_metric(
+    reports: &BTreeMap<u64, &CaseReport>,
+    field: MetricField,
+    denominator: u64,
+) -> Result<MetricSummary, SummarizeError> {
+    let samples = collect_samples(reports, field)?;
+    Ok(MetricSummary {
+        field,
+        sample_count: samples.len() as u64,
+        denominator,
+        min: samples.first().copied().map(linked),
+        max: samples.last().copied().map(linked),
+        p50: nearest_rank(&samples, 50),
+        p95: nearest_rank(&samples, 95),
+    })
+}

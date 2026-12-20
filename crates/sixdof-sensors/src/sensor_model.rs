@@ -1,5 +1,6 @@
-use crate::PeriodicSchedule;
+use crate::{simulated_pressure, PeriodicSchedule};
 use sixdof_dynamics::{RigidBody6Dof, SimClock, SimError};
+use std::num::NonZeroU64;
 
 /// Common mixed-rate sampling interface for simulated sensors.
 pub trait SensorModel<Rng> {
@@ -36,4 +37,40 @@ fn probe_schedule(
         Some(_) => return Err(SimError::OutOfOrderTick),
     };
     Ok((next, due))
+}
+
+/// Barometer wrapper that samples ISA pressure on a periodic schedule.
+pub struct BaroSensor {
+    schedule: PeriodicSchedule,
+    last: SimClock,
+}
+
+impl BaroSensor {
+    pub fn new(period_ns: NonZeroU64, first_ns: u64, start: SimClock) -> Self {
+        Self {
+            schedule: PeriodicSchedule::new(period_ns, first_ns, start),
+            last: start,
+        }
+    }
+}
+
+impl<Rng> SensorModel<Rng> for BaroSensor {
+    type Sample = f64;
+
+    fn sample(
+        &mut self,
+        clock: SimClock,
+        state: &RigidBody6Dof,
+        _rng: &mut Rng,
+    ) -> Result<Option<Self::Sample>, SimError> {
+        if !clock_step(clock, self.last)? {
+            return Ok(None);
+        }
+        let pressure =
+            simulated_pressure(-state.pos_ned[2]).map_err(|_| SimError::NonFiniteState)?;
+        let (next, due) = probe_schedule(&self.schedule, clock)?;
+        self.schedule = next;
+        self.last = clock;
+        Ok(due.then_some(pressure))
+    }
 }

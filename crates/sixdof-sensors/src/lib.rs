@@ -22,6 +22,6 @@ pub use mag::{magnetic_reading, MagnetometerError};
 pub use mag_heading::{tilt_compensated_heading, MagHeadingError};
 pub use pvt::{ideal_pvt, PvtObservation, PvtQueue, PvtQueueError, PvtSample};
 pub use schedule::{ClockOrderError, DeadlineOverflow, PeriodicSchedule};
-pub use sensor_model::SensorModel;
+pub use sensor_model::{BaroSensor, SensorModel};
 pub use walk::{BiasWalkError, ImuBiasWalk};
 pub use white::{ImuWhiteNoise, WhiteNoiseError};

@@ -113,14 +113,23 @@ pub fn record_local<C: Clone>(
         let released = adapter
             .complete_step(simulation, ack)
             .map_err(|error| replay_error(tick, ReplayFailure::Adapter(error)))?;
-        if let (Some(input), Some(ack)) = (released, ack) {
-            transcript.push(LocalDecision {
+        let (Some(input), Some(ack)) = (released, ack) else {
+            return Err(replay_error(
                 tick,
-                time_ns,
-                input,
-                ack,
-            });
-        }
+                ReplayFailure::UnmatchedTick {
+                    expected_tick: tick,
+                    found_tick: ack.map(|reply| reply.tick).unwrap_or(tick),
+                    expected_time_ns: time_ns,
+                    found_time_ns: time_ns,
+                },
+            ));
+        };
+        transcript.push(LocalDecision {
+            tick,
+            time_ns,
+            input,
+            ack,
+        });
     }
     Ok(transcript)
 }

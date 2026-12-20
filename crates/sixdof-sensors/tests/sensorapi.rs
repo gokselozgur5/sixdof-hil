@@ -246,3 +246,33 @@ fn invalid_imu_quaternion_leaves_other_streams_unchanged() {
         assert_same_tick(&mut trial, &mut control, tick);
     }
 }
+
+#[test]
+fn invalid_baro_altitude_leaves_other_streams_unchanged() {
+    let mut control = Quartet::new();
+    let mut trial = Quartet::new();
+    for tick in 1..=19 {
+        drive(&mut control, tick, &STATE);
+        drive(&mut trial, tick, &STATE);
+    }
+    let mut bad = STATE;
+    bad.pos_ned[2] = 1.0;
+    let clock = clock_at(20);
+    let mut rng = 0u64;
+    assert_eq!(
+        trial.baro.sample(clock, &bad, &mut rng),
+        Err(SimError::NonFiniteState)
+    );
+    let control_baro = control.baro.sample(clock, &STATE, &mut rng).unwrap();
+    assert_eq!(
+        trial.baro.sample(clock, &STATE, &mut rng).unwrap(),
+        control_baro
+    );
+    drive(&mut control, 20, &STATE);
+    trial.imu.sample(clock, &STATE, &mut rng).unwrap();
+    trial.mag.sample(clock, &STATE, &mut rng).unwrap();
+    trial.pvt.sample(clock, &STATE, &mut rng).unwrap();
+    for tick in 21..=40 {
+        assert_same_tick(&mut trial, &mut control, tick);
+    }
+}

@@ -1,4 +1,4 @@
-use sixdof_env::somigliana_gravity_m_s2;
+use sixdof_env::{somigliana_gravity_m_s2, SomiglianaError};
 
 #[test]
 fn matches_equatorial_midlatitude_and_polar_gravity() {
@@ -34,6 +34,22 @@ fn keeps_north_south_symmetry_in_meters_per_second_squared() {
         assert!(
             (9.78..9.84).contains(&north_m_s2),
             "{lat_deg} deg: {north_m_s2} is outside local acceleration in m/s^2"
+        );
+    }
+}
+
+#[test]
+fn rejects_nonfinite_and_out_of_range_latitude() {
+    for lat_deg in [-90.000_001, 90.000_001] {
+        assert_eq!(
+            somigliana_gravity_m_s2(lat_deg),
+            Err(SomiglianaError::InvalidLatitude)
+        );
+    }
+    for lat_deg in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert_eq!(
+            somigliana_gravity_m_s2(lat_deg),
+            Err(SomiglianaError::NonFiniteInput)
         );
     }
 }

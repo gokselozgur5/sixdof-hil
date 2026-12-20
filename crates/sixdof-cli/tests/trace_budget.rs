@@ -9,7 +9,7 @@ use sixdof_hil_proto::{
     wire::{HilWireFrame, WireError},
 };
 use sixdof_sensors::{ideal_imu, simulated_pressure, IdealImuSample};
-use std::hint::black_box;
+use std::{hint::black_box, time::Instant};
 
 const FRAME_CAPACITY: usize = 32;
 
@@ -245,6 +245,41 @@ fn filled_trace_reports_omitted_records_without_changing_state() {
     assert_eq!(trace.len, FILL_CAPACITY);
     assert_eq!(trace.omitted, expected_omitted);
     assert!(trace.omitted > 0);
+}
+
+fn measure_ticks<const N: usize>(
+    trace: Option<&mut MemoryTrace<N>>,
+) -> (Vec<u64>, u128, std::time::Duration) {
+    let setup_start = Instant::now();
+    let (mut plant, mut gust, mut link) = warmed_harness();
+    let mut samples_ns = vec![0_u64; SAMPLES as usize];
+    let mut trace = trace;
+    let setup = setup_start.elapsed();
+    let batch_start = Instant::now();
+    for sample in &mut samples_ns {
+        let start = Instant::now();
+        let (pressure, _) = black_box(tick(&mut plant, &mut gust, &mut link));
+        record_tick(&plant, pressure, &mut trace);
+        *sample = start.elapsed().as_nanos() as u64;
+    }
+    (samples_ns, batch_start.elapsed().as_nanos(), setup)
+}
+
+#[test]
+fn tracing_overhead_records_setup_apart_from_samples() {
+    let (plain, plain_ns, plain_setup) = measure_ticks::<{ SAMPLES as usize }>(None);
+    let mut trace = MemoryTrace::<FILL_CAPACITY>::new();
+    let (traced, traced_ns, traced_setup) = measure_ticks(Some(&mut trace));
+    assert_eq!(
+        (plain.len(), traced.len()),
+        (SAMPLES as usize, SAMPLES as usize)
+    );
+    assert!(plain_ns > 0 && traced_ns > 0);
+    assert!(plain_setup.as_nanos() > 0 && traced_setup.as_nanos() > 0);
+    assert_eq!(
+        (trace.len, trace.omitted),
+        (FILL_CAPACITY, SAMPLES - FILL_CAPACITY as u64)
+    );
 }
 
 const DT_NS: u64 = 1_000_000;

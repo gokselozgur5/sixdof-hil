@@ -20,6 +20,33 @@ fn quat_norm(quat: [f64; 4]) -> f64 {
     quat.into_iter().map(|c| c * c).sum::<f64>().sqrt()
 }
 
+fn rotate(quat: [f64; 4], [vx, vy, vz]: [f64; 3]) -> [f64; 3] {
+    let n = quat_norm(quat);
+    let [w, x, y, z] = quat.map(|c| c / n);
+    let [tx, ty, tz] = [
+        2.0 * (y * vz - z * vy),
+        2.0 * (z * vx - x * vz),
+        2.0 * (x * vy - y * vx),
+    ];
+    [
+        vx + w * tx + y * tz - z * ty,
+        vy + w * ty + z * tx - x * tz,
+        vz + w * tz + x * ty - y * tx,
+    ]
+}
+
+fn action_gap(left: [f64; 4], right: [f64; 4]) -> f64 {
+    [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+        .into_iter()
+        .fold(0.0, |gap, axis| {
+            rotate(left, axis)
+                .into_iter()
+                .zip(rotate(right, axis))
+                .map(|(a, b)| (a - b).abs())
+                .fold(gap, f64::max)
+        })
+}
+
 #[test]
 fn driven_multi_axis_motion_keeps_unit_quaternion_norm() {
     let mass = mass();
@@ -46,4 +73,12 @@ fn driven_multi_axis_motion_keeps_unit_quaternion_norm() {
             clock.tick
         );
     }
+}
+
+#[test]
+fn opposite_signs_match_independent_rotation_action() {
+    let plus = [0.5, -0.5, 0.5, 0.5];
+    let minus = plus.map(|component| -component);
+    let gap = action_gap(plus, minus);
+    assert!(gap < 1e-12, "opposite-sign action gap={gap:.16e}");
 }

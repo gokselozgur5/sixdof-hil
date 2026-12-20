@@ -24,6 +24,9 @@ pub use compare::{
     SeedMismatch, TrialComparison, TrialSide,
 };
 pub use config::{ConfigError, Scenario, SensorConfig};
+pub use replay::{
+    record_local, replay_local, LocalDecision, LocalTranscript, ReplayError, ReplayFailure,
+};
 pub use runner::{run, step_acknowledged, RunError, RunFailure};
 pub use simulation::{Simulation, SimulationSnapshot};
 

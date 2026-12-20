@@ -166,46 +166,41 @@ impl<'a, const CAP: usize> AnnotationReplay<'a, CAP> {
         to: u64,
         after: Option<(u64, u8, usize, usize)>,
     ) -> Option<((u64, u8, usize, usize), AuditRecord)> {
+        let after = after.map(|(tick, rank, channel, index)| EventKey {
+            tick,
+            rank,
+            channel,
+            index,
+        });
+        let scan = Scan { from, to, after };
         let mut best = None;
         for (index, annotation) in self.annotations.iter().enumerate() {
             let channel = annotation.channel;
             let interval = annotation.interval;
-            Self::consider(
-                &mut best,
-                after,
-                from,
-                to,
-                interval.start(),
-                1,
+            let start = EventKey {
+                tick: interval.start(),
+                rank: 1,
                 channel,
                 index,
-                AuditKind::Start,
-            );
+            };
+            Self::consider(&mut best, scan, start, AuditKind::Start);
             if let Some(tick) = self.first_overlap_tick(index) {
-                Self::consider(
-                    &mut best,
-                    after,
-                    from,
-                    to,
+                let overlap = EventKey {
                     tick,
-                    2,
+                    rank: 2,
                     channel,
                     index,
-                    AuditKind::Overlap,
-                );
+                };
+                Self::consider(&mut best, scan, overlap, AuditKind::Overlap);
             }
-            Self::consider(
-                &mut best,
-                after,
-                from,
-                to,
-                interval.end(),
-                0,
+            let end = EventKey {
+                tick: interval.end(),
+                rank: 0,
                 channel,
                 index,
-                AuditKind::End,
-            );
+            };
+            Self::consider(&mut best, scan, end, AuditKind::End);
         }
-        best
+        best.map(|(key, record)| ((key.tick, key.rank, key.channel, key.index), record))
     }
 }

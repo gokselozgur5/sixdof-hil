@@ -138,6 +138,22 @@ pub fn compare_trials(
                         baseline_state.time_ns as f64,
                         candidate_state.time_ns as f64,
                     );
+                    for axis in 0..3 {
+                        push_delta(
+                            &mut metric_deltas,
+                            index,
+                            MetricField::PositionNed(axis),
+                            baseline_state.position_ned[axis as usize],
+                            candidate_state.position_ned[axis as usize],
+                        );
+                        push_delta(
+                            &mut metric_deltas,
+                            index,
+                            MetricField::VelocityBody(axis),
+                            baseline_state.velocity_body[axis as usize],
+                            candidate_state.velocity_body[axis as usize],
+                        );
+                    }
                 }
                 (baseline_outcome, candidate_outcome)
                     if baseline_outcome != candidate_outcome =>

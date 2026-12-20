@@ -93,3 +93,17 @@ fn zero_speed_direction_is_undefined() {
         // Direction is undefined at rest, so only the zero vector is reconstructed.
     }
 }
+
+#[test]
+fn quadrant_diagonals_reconstruct_the_relative_vector() {
+    for (u, v, w) in [
+        (8.0, 3.0, 5.0),
+        (-8.0, 3.0, 5.0),
+        (-8.0, -3.0, -5.0),
+        (8.0, -3.0, -5.0),
+        (8.0, 3.0, -5.0),
+        (-8.0, -3.0, 5.0),
+    ] {
+        reconstruct_wind([u, v, w], [1.0, -0.5, 0.25]);
+    }
+}

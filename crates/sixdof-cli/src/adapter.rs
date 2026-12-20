@@ -107,4 +107,15 @@ impl<C> ControllerAdapter<C> {
             Err(error) => Err(self.map_lockstep(error)),
         }
     }
+
+    /// Fails the pending exchange without advancing the tick.
+    pub fn timeout(&self) -> AdapterError {
+        if self.closed {
+            return self.fail(AdapterFailure::Closed);
+        }
+        if self.pending().is_none() {
+            return self.fail(AdapterFailure::NoPendingCommand);
+        }
+        self.fail(AdapterFailure::Timeout)
+    }
 }

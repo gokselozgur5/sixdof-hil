@@ -1,4 +1,7 @@
-use sixdof_cli::{summarize_trials, CaseManifest, CaseReport, CaseState, OutcomeReason};
+use sixdof_cli::{
+    summarize_trials, CaseManifest, CaseReport, CaseState, LinkedExtremum, MetricField,
+    OutcomeReason,
+};
 
 fn report(index: u64, seed: u64, north: f64) -> CaseReport {
     CaseReport {
@@ -31,4 +34,26 @@ fn counts_extrema_and_quantiles_match_a_manually_sorted_fixture() {
     assert_eq!(summary.by_reason_and_seed.len(), 5);
     assert_eq!(summary.by_reason_and_seed[0].reason, OutcomeReason::Success);
     assert_eq!(summary.by_reason_and_seed[0].seed, 11);
+
+    let north = summary
+        .metrics
+        .iter()
+        .find(|metric| metric.field == MetricField::PositionNed(0))
+        .unwrap();
+    let mut sorted = [1.0, 2.0, 3.0, 4.0, 10.0];
+    sorted.sort_by(f64::total_cmp);
+    assert_eq!(north.sample_count, 5);
+    assert_eq!(north.denominator, 5);
+    assert_eq!(north.min.unwrap().value, sorted[0]);
+    assert_eq!(north.max.unwrap().value, sorted[4]);
+    assert_eq!(north.p50, Some(sorted[2]));
+    assert_eq!(north.p95, Some(sorted[4]));
+    assert_eq!(
+        north.min,
+        Some(LinkedExtremum {
+            value: 1.0,
+            index: 0,
+            seed: 11,
+        })
+    );
 }

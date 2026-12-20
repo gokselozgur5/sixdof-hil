@@ -59,6 +59,7 @@ struct Certificate {
     worst_momentum_drift: f64,
     quaternion_norm_deviation: f64,
     worst_tick: u64,
+    first_failing_tick: Option<u64>,
 }
 
 fn certify(seed: u64, duration_ns: u64, samples: &[(u64, RigidBody6Dof)]) -> Certificate {
@@ -66,12 +67,22 @@ fn certify(seed: u64, duration_ns: u64, samples: &[(u64, RigidBody6Dof)]) -> Cer
     let start = relative_drifts(initial, initial);
     let mut worst = start;
     let mut worst_tick = samples[0].0;
+    let mut first_failing_tick = None;
+    let limits = [1e-9, 1e-9, 1e-12];
     for &(tick, state) in samples {
-        let drifts = relative_drifts(initial, state);
+        let mut drifts = relative_drifts(initial, state);
+        for drift in &mut drifts {
+            if !drift.is_finite() {
+                *drift = f64::INFINITY;
+            }
+        }
         for index in 0..3 {
             if drifts[index] > worst[index] {
                 worst[index] = drifts[index];
                 worst_tick = tick;
+            }
+            if drifts[index] >= limits[index] {
+                first_failing_tick.get_or_insert(tick);
             }
         }
     }
@@ -85,7 +96,17 @@ fn certify(seed: u64, duration_ns: u64, samples: &[(u64, RigidBody6Dof)]) -> Cer
         worst_momentum_drift: worst[1],
         quaternion_norm_deviation: worst[2],
         worst_tick,
+        first_failing_tick,
     }
+}
+
+fn failure_report(certificate: &Certificate) -> Option<String> {
+    certificate.first_failing_tick.map(|tick| {
+        format!(
+            "seed={} duration_ns={} model={} worst_tick={} first_failing_tick={tick}",
+            certificate.seed, certificate.duration_ns, certificate.model, certificate.worst_tick
+        )
+    })
 }
 
 fn relative_drifts(initial: RigidBody6Dof, state: RigidBody6Dof) -> [f64; 3] {
@@ -155,6 +176,8 @@ fn short_torque_free_run_records_seed_duration_and_model() {
     assert_eq!(certificate.duration_ns, 8_000_000);
     assert_eq!(certificate.model, "diag(2,3,4)-torque-free");
     assert!(certificate.worst_energy_drift < 1e-9);
+    assert_eq!(certificate.first_failing_tick, None);
+    assert_eq!(failure_report(&certificate), None);
 }
 
 #[test]

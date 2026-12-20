@@ -1,6 +1,6 @@
 use sixdof_dynamics::SimClock;
 
-use crate::pvt::{PvtQueueError, PvtSample};
+use crate::pvt::{PvtObservation, PvtQueueError, PvtSample};
 
 #[derive(Debug, Clone, Copy)]
 struct PendingObservation {
@@ -69,5 +69,40 @@ impl<const N: usize> LatencyOrderQueue<N> {
         self.next_sequence = self.next_sequence.wrapping_add(1);
         self.last_measurement_ns = Some(measurement_ns);
         Ok(())
+    }
+
+    /// Removes the ready sample with the earliest deadline.
+    ///
+    /// Tied deadlines keep insertion order. Source measurement timestamps are
+    /// copied through unchanged. Delivery time is the consumer clock.
+    pub fn pop_ready(&mut self, clock: SimClock) -> Option<PvtObservation> {
+        let mut best: Option<(usize, PendingObservation)> = None;
+        for (index, entry) in self.entries.iter().enumerate() {
+            let Some(pending) = *entry else {
+                continue;
+            };
+            let take = match best {
+                None => true,
+                Some((_, current)) => {
+                    (pending.deadline_ns, pending.sequence)
+                        < (current.deadline_ns, current.sequence)
+                }
+            };
+            if take {
+                best = Some((index, pending));
+            }
+        }
+        let (index, pending) = best?;
+        if pending.deadline_ns > clock.time_ns {
+            return None;
+        }
+        self.entries[index] = None;
+        self.len -= 1;
+        Some(PvtObservation {
+            sample: pending.sample,
+            measurement_ns: pending.measurement_ns,
+            deadline_ns: pending.deadline_ns,
+            delivery_ns: clock.time_ns,
+        })
     }
 }

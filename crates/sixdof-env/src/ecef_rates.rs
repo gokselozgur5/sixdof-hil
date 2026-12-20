@@ -1,3 +1,5 @@
+use crate::geodesy::{ECCENTRICITY_SQUARED, SEMI_MAJOR_AXIS_M};
+
 /// Errors from evaluating the geodetic Jacobian or mapping ECEF rates.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EcefRatesError {
@@ -37,4 +39,17 @@ fn validate_geodetic(lat_deg: f64, lon_deg: f64, height_m: f64) -> Result<(), Ec
         return Err(EcefRatesError::InvalidLatitude);
     }
     Ok(())
+}
+
+fn curvature_terms(lat_deg: f64, height_m: f64) -> (f64, f64, f64, f64, f64) {
+    let (sin_lat, cos_lat) = lat_deg.to_radians().sin_cos();
+    let w2 = 1.0 - ECCENTRICITY_SQUARED * sin_lat * sin_lat;
+    let n = SEMI_MAJOR_AXIS_M / w2.sqrt();
+    let dn = SEMI_MAJOR_AXIS_M * ECCENTRICITY_SQUARED * sin_lat * cos_lat / (w2 * w2.sqrt());
+    let polar = lat_deg.abs() == 90.0;
+    let radial = if polar { 0.0 } else { (n + height_m) * cos_lat };
+    let d_radial = dn * cos_lat - (n + height_m) * sin_lat;
+    let d_z = dn * (1.0 - ECCENTRICITY_SQUARED) * sin_lat
+        + (n * (1.0 - ECCENTRICITY_SQUARED) + height_m) * cos_lat;
+    (radial, d_radial, d_z, sin_lat, cos_lat)
 }

@@ -87,13 +87,7 @@ fn replays_the_transcript_with_no_controller() {
 
     let mut replayed = fixture();
     let mut replay_adapter = ControllerAdapter::new(replayed.clock.tick);
-    replay_local(
-        &mut replayed,
-        &mut replay_adapter,
-        DURATION_NS,
-        &transcript,
-    )
-    .unwrap();
+    replay_local(&mut replayed, &mut replay_adapter, DURATION_NS, &transcript).unwrap();
 
     assert_eq!(replayed.clock, live.clock);
     assert_eq!(replayed.body, live.body);

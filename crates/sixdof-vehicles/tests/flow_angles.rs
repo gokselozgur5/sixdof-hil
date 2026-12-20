@@ -78,3 +78,18 @@ fn lateral_axis_sweep_reconstructs_both_sides() {
         }
     }
 }
+
+#[test]
+fn zero_speed_direction_is_undefined() {
+    for wind_ned in [[0.0; 3], [4.0, -3.0, 2.0]] {
+        let sample = air_data(&state(wind_ned), wind_ned, sea_level()).unwrap();
+        assert_eq!(sample.speed_mps, 0.0);
+        close_vec(sample.velocity_b, [0.0; 3]);
+        close_vec(
+            reconstruct(sample.speed_mps, sample.alpha_rad, sample.beta_rad),
+            [0.0; 3],
+        );
+        assert!(sample.alpha_rad.is_finite() && sample.beta_rad.is_finite());
+        // Direction is undefined at rest, so only the zero vector is reconstructed.
+    }
+}

@@ -272,3 +272,27 @@ fn fault_matrix_fixture_starts_at_the_known_clock() {
     );
     assert_eq!(matrix_summary().len(), MATRIX.len());
 }
+
+#[test]
+fn offline_reference_controller_replays_seeded_fault_fixtures() {
+    let simulation = fixture();
+    assert_eq!(simulation.clock.tick, 0);
+    assert_eq!(manifest(0).duration_ns, DURATION_NS);
+    let summary = matrix_summary();
+    assert_eq!(summary.len(), MATRIX.len());
+    for (index, status) in summary.iter().enumerate() {
+        assert_eq!(status.index, index as u64);
+        assert_eq!(status.seed, manifest(index as u64).seed);
+        assert_eq!(status.ticks, STEPS);
+        assert_eq!(status.failed_tick, None);
+        assert_eq!(status.commands, expected_commands(MATRIX[index]));
+    }
+    assert_eq!(summary[1].commands[3], 0);
+    assert_eq!(summary[2].commands[2], 1);
+    assert_eq!(summary[3].commands[3], 0);
+    let mut changed = expected_commands(MATRIX[0]);
+    changed[5] = 99;
+    assert_eq!(first_mismatch(&summary[0].commands, &changed), Some(5));
+    changed[0] = 99;
+    assert_eq!(first_mismatch(&summary[0].commands, &changed), Some(0));
+}

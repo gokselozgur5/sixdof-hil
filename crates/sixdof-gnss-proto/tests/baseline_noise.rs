@@ -39,3 +39,35 @@ fn common_translation_preserves_the_relative_vector() {
         assert!((actual - want).abs() < 1e-12, "{shift:?} {observed:?}");
     }
 }
+
+fn rms(samples: &[f64]) -> f64 {
+    (samples.iter().map(|sample| sample * sample).sum::<f64>() / samples.len() as f64).sqrt()
+}
+
+#[test]
+fn independent_components_report_baseline_scatter() {
+    let expected = relative(PRIMARY, SECONDARY);
+    let delta = 0.02;
+    for axis in 0..3 {
+        let mut residuals = [0.0; 2];
+        for (index, error) in [0.0, delta].into_iter().enumerate() {
+            let mut secondary = SECONDARY;
+            secondary[axis] += error;
+            let observed = observe_baseline(antenna(PRIMARY), antenna(secondary))
+                .unwrap()
+                .vector_ned_m;
+            residuals[index] = observed[axis] - expected[axis];
+            for other in 0..3 {
+                if other != axis {
+                    assert!((observed[other] - expected[other]).abs() < 1e-12);
+                }
+            }
+        }
+        let contribution = rms(&residuals);
+        let independent = rms(&[0.0, delta]);
+        assert!(
+            (contribution - independent).abs() < 1e-12,
+            "axis={axis} contribution={contribution} independent={independent}"
+        );
+    }
+}

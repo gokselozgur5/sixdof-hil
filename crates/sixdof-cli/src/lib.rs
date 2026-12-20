@@ -20,3 +20,7 @@ pub use runner::{run, step_acknowledged, RunError, RunFailure};
 pub use simulation::Simulation;
 
 pub use sweep::{replay_case, CaseManifest, CaseState};
+pub use wire_digest::{
+    locate_divergence, pack_trace_blocks, TraceBlock, TraceMismatch, TraceTick, STATE_RECORD_LEN,
+    TICK_RECORD_LEN, TRACE_BLOCK_TICKS, WIRE_FRAME_LEN,
+};

@@ -22,3 +22,15 @@ pub struct ExchangeSnapshot<C> {
     pub closed: bool,
     pub responses: u64,
 }
+
+/// Complete scenario state saved at a sensor boundary.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ScenarioCheckpoint<F, Q, G, C> {
+    pub model_revision: u32,
+    pub seed: u64,
+    pub simulation: crate::simulation::SimulationSnapshot,
+    pub filter: F,
+    pub latency: Q,
+    pub generator: G,
+    pub exchange: ExchangeSnapshot<C>,
+}

@@ -9,6 +9,7 @@ pub trait FaultInjector<Target> {
     fn apply(&mut self, clock: SimClock, target: &mut Target) -> Result<(), SimError>;
 }
 
+mod event_log;
 mod faultclock;
 pub use faultclock::{FaultClock, InvalidTickRange, ObservationRule, TickInterval};
 

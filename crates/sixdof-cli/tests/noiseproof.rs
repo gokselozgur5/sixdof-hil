@@ -264,3 +264,37 @@ fn bias_walk_report_records_period_seed_clusters_and_axis_slopes() {
         );
     }
 }
+
+#[derive(Debug, PartialEq)]
+enum NoiseFault {
+    InsufficientLength { samples: usize, required: usize },
+}
+
+fn require_length(samples: usize, required: usize) -> Result<(), NoiseFault> {
+    if samples < required {
+        Err(NoiseFault::InsufficientLength { samples, required })
+    } else {
+        Ok(())
+    }
+}
+
+#[test]
+fn insufficient_trace_length_is_rejected() {
+    assert_eq!(
+        require_length(16, SAMPLE_COUNT),
+        Err(NoiseFault::InsufficientLength {
+            samples: 16,
+            required: SAMPLE_COUNT,
+        })
+    );
+    assert_eq!(require_length(SAMPLE_COUNT, SAMPLE_COUNT), Ok(()));
+    let mut noise = sixdof_sensors::ImuWhiteNoise::new(WHITE_SEED, [0.01; 3], [0.1; 3]).unwrap();
+    let traces = collect_axes(16, || noise.sample(INTERVAL_NS).unwrap());
+    assert_eq!(
+        require_length(traces[0].1.len(), SAMPLE_COUNT),
+        Err(NoiseFault::InsufficientLength {
+            samples: 16,
+            required: SAMPLE_COUNT,
+        })
+    );
+}

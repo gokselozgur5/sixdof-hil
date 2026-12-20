@@ -8,6 +8,7 @@ mod config;
 mod runner;
 mod simulation;
 mod sweep;
+mod wire_digest;
 
 pub use batch::{run_batch, CaseReport};
 pub use compare::{

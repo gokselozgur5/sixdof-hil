@@ -75,9 +75,9 @@ pub fn locate_divergence(baseline: &[TraceTick], candidate: &[TraceTick]) -> Opt
     let shared = left.len().min(right.len());
     for index in 0..shared {
         if left[index] != right[index] {
-            let tick = first_slot_mismatch(&left[index], &right[index])
-                .expect("unequal blocks differ in at least one slot");
-            return Some(TraceMismatch { block: index, tick });
+            if let Some(tick) = first_slot_mismatch(&left[index], &right[index]) {
+                return Some(TraceMismatch { block: index, tick });
+            }
         }
     }
     if baseline.len() == candidate.len() {

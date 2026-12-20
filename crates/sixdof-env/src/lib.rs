@@ -10,6 +10,7 @@ mod gravity;
 mod gust;
 mod isa;
 mod lag;
+mod ned;
 mod noise;
 mod wind;
 mod wrench;

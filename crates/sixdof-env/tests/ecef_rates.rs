@@ -1,0 +1,31 @@
+use sixdof_env::{geodetic_jacobian, geodetic_to_ecef};
+
+fn centered(lat: f64, lon: f64, height: f64, step: [f64; 3]) -> [f64; 3] {
+    let plus = geodetic_to_ecef(lat + step[0], lon + step[1], height + step[2]).unwrap();
+    let minus = geodetic_to_ecef(lat - step[0], lon - step[1], height - step[2]).unwrap();
+    [
+        (plus[0] - minus[0]) / 2.0,
+        (plus[1] - minus[1]) / 2.0,
+        (plus[2] - minus[2]) / 2.0,
+    ]
+}
+
+#[test]
+fn analytic_derivatives_match_centered_differences() {
+    let steps = [[1.0e-5, 0.0, 0.0], [0.0, 1.0e-5, 0.0], [0.0, 0.0, 1.0e-2]];
+    for [lat, lon, height] in [[10.0, 20.0, 100.0], [80.0, -45.0, 250.0]] {
+        let jacobian = geodetic_jacobian(lat, lon, height).unwrap();
+        for (column, step) in steps.into_iter().enumerate() {
+            let numeric = centered(lat, lon, height, step);
+            let scale = step[column];
+            for row in 0..3 {
+                let analytic = jacobian.ecef_m_per_unit[row][column] * scale;
+                assert!(
+                    (analytic - numeric[row]).abs() < 1.0e-6,
+                    "{lat} col {column} row {row}: {analytic} != {}",
+                    numeric[row]
+                );
+            }
+        }
+    }
+}

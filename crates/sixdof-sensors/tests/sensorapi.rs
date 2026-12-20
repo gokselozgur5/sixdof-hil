@@ -164,3 +164,20 @@ fn replay() -> (
     }
     (imu_t, mag_t, baro_t, pvt_t, imu_s)
 }
+
+#[test]
+fn identical_streams_replay_mixed_rate_output_times() {
+    let first = replay();
+    let second = replay();
+    assert_eq!(first.0, expected_times(DT, DT), "imu times");
+    assert_eq!(first.1, expected_times(10 * DT, 10 * DT), "mag times");
+    assert_eq!(first.2, expected_times(20 * DT, 20 * DT), "baro times");
+    assert_eq!(first.3, expected_times(100 * DT, 100 * DT), "pvt times");
+    assert_eq!(first.0.len(), 200);
+    assert_eq!(first.1.len(), 20);
+    assert_eq!(first.2.len(), 10);
+    assert_eq!(first.3.len(), 2);
+    assert_eq!(first, second);
+    let ideal = ideal_imu(&STATE, ACCEL_NED, GRAVITY_NED).unwrap();
+    assert_ne!(first.4[0], ideal, "imu noise must be enabled");
+}

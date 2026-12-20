@@ -82,3 +82,34 @@ fn empty_library_graph_has_no_host_leak() {
     );
     assert_eq!(first_host_leak(&graph), None);
 }
+
+fn edge(target: &str, kind: EdgeKind) -> Edge {
+    Edge {
+        target: target.to_owned(),
+        kind,
+    }
+}
+
+#[test]
+fn reverse_host_dependency_fails_and_test_utilities_pass() {
+    let mut allowed = Graph::new();
+    allowed.insert(
+        "sixdof-dynamics".to_owned(),
+        vec![edge("allocation-counter", EdgeKind::TestUtility)],
+    );
+    assert_eq!(first_host_leak(&allowed), None);
+
+    let mut cli_reverse = Graph::new();
+    cli_reverse.insert(
+        "sixdof-dynamics".to_owned(),
+        vec![edge("sixdof-cli", EdgeKind::Library)],
+    );
+    assert!(first_host_leak(&cli_reverse).is_some());
+
+    let mut graphics_reverse = Graph::new();
+    graphics_reverse.insert(
+        "sixdof-env".to_owned(),
+        vec![edge("wgpu", EdgeKind::Library)],
+    );
+    assert!(first_host_leak(&graphics_reverse).is_some());
+}

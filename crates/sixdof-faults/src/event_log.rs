@@ -137,29 +137,23 @@ impl<'a, const CAP: usize> AnnotationReplay<'a, CAP> {
     }
 
     fn consider(
-        best: &mut Option<((u64, u8, usize, usize), AuditRecord)>,
-        after: Option<(u64, u8, usize, usize)>,
-        from: u64,
-        to: u64,
-        tick: u64,
-        rank: u8,
-        channel: usize,
-        index: usize,
+        best: &mut Option<(EventKey, AuditRecord)>,
+        scan: Scan,
+        key: EventKey,
         kind: AuditKind,
     ) {
-        if tick < from || tick > to {
+        if key.tick < scan.from || key.tick > scan.to {
             return;
         }
-        let key = (tick, rank, channel, index);
-        if after.is_some_and(|cursor| key <= cursor) {
+        if scan.after.is_some_and(|cursor| key <= cursor) {
             return;
         }
         if best.is_none_or(|(current, _)| key < current) {
             *best = Some((
                 key,
                 AuditRecord {
-                    tick,
-                    channel,
+                    tick: key.tick,
+                    channel: key.channel,
                     kind,
                 },
             ));

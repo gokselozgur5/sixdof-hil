@@ -104,6 +104,34 @@ fn complete_tick_advances_plant_and_lockstep_together() {
     assert_eq!((plant.clock.tick, link.tick()), (1, 1));
 }
 
+const IMU_PERIOD_TICKS: u64 = 1;
+const BARO_PERIOD_TICKS: u64 = 20;
+const GNSS_PERIOD_TICKS: u64 = 100;
+
+fn sensor_due(tick: u64, period_ticks: u64) -> bool {
+    tick % period_ticks == 0
+}
+
+fn due_sensor_count(tick: u64) -> u8 {
+    u8::from(sensor_due(tick, IMU_PERIOD_TICKS))
+        + u8::from(sensor_due(tick, BARO_PERIOD_TICKS))
+        + u8::from(sensor_due(tick, GNSS_PERIOD_TICKS))
+}
+
+fn coincident_deadlines(tick: u64) -> bool {
+    due_sensor_count(tick) >= 2
+}
+
+#[test]
+fn integer_deadlines_mark_ordinary_and_coincident_ticks() {
+    assert_eq!(due_sensor_count(1), 1);
+    assert!(!coincident_deadlines(1));
+    assert_eq!(due_sensor_count(20), 2);
+    assert!(coincident_deadlines(20));
+    assert_eq!(due_sensor_count(100), 3);
+    assert!(coincident_deadlines(100));
+}
+
 const DT_NS: u64 = 1_000_000;
 const GRAVITY_NED: [f64; 3] = [0.0, 0.0, 9.81];
 

@@ -173,3 +173,35 @@ pub fn replay_local<C: Clone>(
     }
     Ok(())
 }
+
+impl std::fmt::Display for ReplayError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "last completed tick {}: ", self.last_completed_tick)?;
+        match self.failure {
+            ReplayFailure::UnalignedDuration => {
+                f.write_str("duration must be a multiple of a positive clock step")
+            }
+            ReplayFailure::ClockOverflow => f.write_str("duration exceeds the simulation clock range"),
+            ReplayFailure::MissingRecord {
+                tick,
+                expected_time_ns,
+                found_time_ns,
+            } => write!(
+                f,
+                "missing record at tick {tick}: expected {expected_time_ns} ns, found {found_time_ns} ns"
+            ),
+            ReplayFailure::UnmatchedTick {
+                expected_tick,
+                found_tick,
+                expected_time_ns,
+                found_time_ns,
+            } => write!(
+                f,
+                "unmatched tick {expected_tick} (found {found_tick}): expected {expected_time_ns} ns, found {found_time_ns} ns"
+            ),
+            ReplayFailure::Adapter(error) => write!(f, "{error:?}"),
+        }
+    }
+}
+
+impl std::error::Error for ReplayError {}

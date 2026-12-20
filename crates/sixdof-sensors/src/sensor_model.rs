@@ -1,5 +1,6 @@
 use crate::{
-    ideal_pvt, magnetic_reading, simulated_pressure, MagnetometerError, PeriodicSchedule, PvtSample,
+    ideal_imu, ideal_pvt, magnetic_reading, simulated_pressure, IdealImuSample, ImuBiasWalk,
+    ImuWhiteNoise, MagnetometerError, PeriodicSchedule, PvtSample,
 };
 use sixdof_dynamics::{RigidBody6Dof, SimClock, SimError};
 use std::num::NonZeroU64;
@@ -172,5 +173,52 @@ impl<Rng> SensorModel<Rng> for MagSensor {
         self.schedule = next;
         self.last = clock;
         Ok(due.then_some(reading))
+    }
+}
+
+fn finite3(values: [f64; 3]) -> bool {
+    values.into_iter().all(f64::is_finite)
+}
+
+pub struct ImuSensor {
+    schedule: PeriodicSchedule,
+    last: SimClock,
+    period_ns: u64,
+    acceleration_ned: [f64; 3],
+    gravity_ned: [f64; 3],
+    white: ImuWhiteNoise,
+    walk: ImuBiasWalk,
+}
+
+impl ImuSensor {
+    pub fn new(
+        period_ns: NonZeroU64,
+        first_ns: u64,
+        start: SimClock,
+        acceleration_ned: [f64; 3],
+        gravity_ned: [f64; 3],
+        white_seed: u64,
+        walk_seed: u64,
+        gyro_white: [f64; 3],
+        accel_white: [f64; 3],
+        gyro_walk: [f64; 3],
+        accel_walk: [f64; 3],
+    ) -> Result<Self, SimError> {
+        if !finite3(acceleration_ned) || !finite3(gravity_ned) {
+            return Err(SimError::NonFiniteState);
+        }
+        let white = ImuWhiteNoise::new(white_seed, gyro_white, accel_white)
+            .map_err(|_| SimError::NonFiniteState)?;
+        let walk = ImuBiasWalk::new(walk_seed, gyro_walk, accel_walk)
+            .map_err(|_| SimError::NonFiniteState)?;
+        Ok(Self {
+            schedule: PeriodicSchedule::new(period_ns, first_ns, start),
+            last: start,
+            period_ns: period_ns.get(),
+            acceleration_ned,
+            gravity_ned,
+            white,
+            walk,
+        })
     }
 }

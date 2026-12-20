@@ -30,7 +30,9 @@ pub(crate) fn synthesize_ned(
             let gcs = g * cos_m + h * sin_m;
             xp -= power * gcs * dp[n][m];
             zp -= (n + 1) as f64 * power * gcs * p[n][m];
-            yp += east_term(m, g, h, sin_m, cos_m, p[n][m], dp[n][m], sin_gc, cos_gc, power);
+            yp += east_term(
+                m, g, h, sin_m, cos_m, p[n][m], dp[n][m], sin_gc, cos_gc, power,
+            );
         }
     }
     let delta = sin_gc.atan2(cos_gc) - lat_deg.to_radians();

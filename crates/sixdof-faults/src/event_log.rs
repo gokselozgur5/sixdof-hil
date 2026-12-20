@@ -140,4 +140,53 @@ impl<'a, const CAP: usize> AnnotationReplay<'a, CAP> {
             ));
         }
     }
+
+    fn next_event(
+        &self,
+        from: u64,
+        to: u64,
+        after: Option<(u64, u8, usize, usize)>,
+    ) -> Option<((u64, u8, usize, usize), AuditRecord)> {
+        let mut best = None;
+        for (index, annotation) in self.annotations.iter().enumerate() {
+            let channel = annotation.channel;
+            let interval = annotation.interval;
+            Self::consider(
+                &mut best,
+                after,
+                from,
+                to,
+                interval.start(),
+                1,
+                channel,
+                index,
+                AuditKind::Start,
+            );
+            if let Some(tick) = self.first_overlap_tick(index) {
+                Self::consider(
+                    &mut best,
+                    after,
+                    from,
+                    to,
+                    tick,
+                    2,
+                    channel,
+                    index,
+                    AuditKind::Overlap,
+                );
+            }
+            Self::consider(
+                &mut best,
+                after,
+                from,
+                to,
+                interval.end(),
+                0,
+                channel,
+                index,
+                AuditKind::End,
+            );
+        }
+        best
+    }
 }

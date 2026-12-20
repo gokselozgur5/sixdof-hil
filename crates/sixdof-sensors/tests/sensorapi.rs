@@ -190,3 +190,29 @@ fn drive(q: &mut Quartet, tick: u64, state: &RigidBody6Dof) {
     q.baro.sample(clock, state, &mut rng).unwrap();
     q.pvt.sample(clock, state, &mut rng).unwrap();
 }
+
+fn assert_same_tick(trial: &mut Quartet, control: &mut Quartet, tick: u64) {
+    let clock = clock_at(tick);
+    let mut rng = 0u64;
+    let t = clock.time_ns;
+    assert_eq!(
+        trial.imu.sample(clock, &STATE, &mut rng).unwrap(),
+        control.imu.sample(clock, &STATE, &mut rng).unwrap(),
+        "imu {t}"
+    );
+    assert_eq!(
+        trial.mag.sample(clock, &STATE, &mut rng).unwrap(),
+        control.mag.sample(clock, &STATE, &mut rng).unwrap(),
+        "mag {t}"
+    );
+    assert_eq!(
+        trial.baro.sample(clock, &STATE, &mut rng).unwrap(),
+        control.baro.sample(clock, &STATE, &mut rng).unwrap(),
+        "baro {t}"
+    );
+    assert_eq!(
+        trial.pvt.sample(clock, &STATE, &mut rng).unwrap(),
+        control.pvt.sample(clock, &STATE, &mut rng).unwrap(),
+        "pvt {t}"
+    );
+}

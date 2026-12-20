@@ -148,3 +148,29 @@ impl MagSensor {
         }
     }
 }
+
+impl<Rng> SensorModel<Rng> for MagSensor {
+    type Sample = [f64; 3];
+
+    fn sample(
+        &mut self,
+        clock: SimClock,
+        state: &RigidBody6Dof,
+        _rng: &mut Rng,
+    ) -> Result<Option<Self::Sample>, SimError> {
+        if !clock_step(clock, self.last)? {
+            return Ok(None);
+        }
+        let reading = magnetic_reading(
+            state.quat_nb,
+            self.field_ned,
+            self.soft_iron,
+            self.hard_iron,
+        )
+        .map_err(map_mag)?;
+        let (next, due) = probe_schedule(&self.schedule, clock)?;
+        self.schedule = next;
+        self.last = clock;
+        Ok(due.then_some(reading))
+    }
+}

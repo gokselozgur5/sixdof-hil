@@ -128,6 +128,32 @@ fn observe_bytes(noise: IdealImuSample, gust: [f64; 3], delivered: Option<PvtSam
     bytes
 }
 
+fn continue_run(harness: &mut Harness, steps: u64) -> (Vec<Vec<u8>>, u32) {
+    let mut observations = Vec::new();
+    let mut digest_bytes = Vec::new();
+    for _ in 0..steps {
+        if let Some(observation) = harness.advance() {
+            let chunk = observe_bytes(
+                IdealImuSample {
+                    angular_rate_b: [0.0; 3],
+                    specific_force_b: [0.0; 3],
+                },
+                [0.0; 3],
+                Some(observation.sample),
+            );
+            digest_bytes.extend_from_slice(&chunk);
+            observations.push(chunk);
+        }
+        if at_sensor_boundary(&harness.scenario, harness.simulation.clock.time_ns) {
+            let (noise, gust) = harness.sample_boundary();
+            let chunk = observe_bytes(noise, gust, None);
+            digest_bytes.extend_from_slice(&chunk);
+            observations.push(chunk);
+        }
+    }
+    (observations, crc32c(&digest_bytes))
+}
+
 #[test]
 fn checkpoint_fixture_starts_on_a_sensor_boundary() {
     let mut harness = Harness::start();
@@ -165,4 +191,5 @@ fn saved_checkpoint_keeps_filter_queue_generator_and_pending_exchange() {
     assert_eq!(restored.adapter.pending(), Some(&10));
     let bytes = observe_bytes(noise, gust, None);
     assert_ne!(crc32c(&bytes), 0);
+    let _ = continue_run(&mut harness, 1);
 }

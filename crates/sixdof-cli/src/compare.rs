@@ -89,6 +89,7 @@ pub fn compare_trials(
     let candidate = index_reports(candidate, TrialSide::Candidate)?;
     let mut omitted = Vec::new();
     let mut seed_mismatches = Vec::new();
+    let mut outcome_changes = Vec::new();
     for (&index, report) in &baseline {
         match candidate.get(&index) {
             None => omitted.push(OmittedCase {
@@ -102,7 +103,19 @@ pub fn compare_trials(
                     candidate_seed: other.manifest.seed,
                 });
             }
-            Some(_) => {}
+            Some(other) => match (report.outcome, other.outcome) {
+                (Ok(_), Ok(_)) => {}
+                (baseline_outcome, candidate_outcome)
+                    if baseline_outcome != candidate_outcome =>
+                {
+                    outcome_changes.push(OutcomeChange {
+                        index,
+                        baseline: baseline_outcome,
+                        candidate: candidate_outcome,
+                    });
+                }
+                _ => {}
+            },
         }
     }
     for &index in candidate.keys() {
@@ -114,7 +127,7 @@ pub fn compare_trials(
         }
     }
     Ok(TrialComparison {
-        outcome_changes: Vec::new(),
+        outcome_changes,
         metric_deltas: Vec::new(),
         omitted,
         seed_mismatches,

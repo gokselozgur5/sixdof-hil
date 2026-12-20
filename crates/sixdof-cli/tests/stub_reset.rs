@@ -79,6 +79,13 @@ impl LocalStub {
     }
 }
 
+fn first_mismatch(left: &[u64], right: &[u64]) -> Option<usize> {
+    left.iter()
+        .zip(right)
+        .position(|(sample, other)| sample != other)
+        .or_else(|| (left.len() != right.len()).then_some(left.len().min(right.len())))
+}
+
 fn replay_initial(stub: &mut LocalStub, simulation: &mut Simulation) -> (Vec<u64>, Vec<u64>) {
     let mut released = Vec::new();
     let mut ticks = Vec::new();
@@ -188,4 +195,43 @@ fn late_prior_session_ack_is_refused_and_new_run_is_retained() {
     assert_eq!(stub.run, 2);
     assert_eq!(stub.adapter.tick(), 3);
     assert_eq!(simulation.clock.time_ns, EXPECTED_TIME_NS);
+}
+
+fn replay_commands(commands: [u64; 3]) -> Vec<u64> {
+    let mut simulation = fixture();
+    let mut stub = LocalStub::start(simulation.clock.tick);
+    stub.adapter.issue(INITIAL[0]).unwrap();
+    stub.adapter
+        .complete_step(&mut simulation, None)
+        .unwrap_err();
+    stub.restart();
+    let mut released = Vec::new();
+    for command in commands {
+        stub.adapter.issue(command).unwrap();
+        released.push(
+            stub.complete_step(
+                &mut simulation,
+                RunAck {
+                    run: stub.run,
+                    tick: stub.adapter.tick(),
+                },
+            )
+            .unwrap()
+            .unwrap(),
+        );
+    }
+    released
+}
+
+#[test]
+fn recovered_replay_keeps_the_smallest_mismatch() {
+    let recovered = replay_commands(INITIAL);
+    assert_eq!(recovered, INITIAL);
+    assert_eq!(first_mismatch(&recovered, &INITIAL), None);
+
+    let mut changed = INITIAL;
+    changed[2] = 40;
+    assert_eq!(first_mismatch(&replay_commands(changed), &INITIAL), Some(2));
+    changed[0] = 40;
+    assert_eq!(first_mismatch(&replay_commands(changed), &INITIAL), Some(0));
 }

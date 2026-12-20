@@ -32,3 +32,15 @@ pub enum BaselineError {
     /// A position or the recovered baseline is not finite.
     NonFinitePosition,
 }
+
+impl std::fmt::Display for BaselineError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::MissingFix => "dual-antenna observation is missing a fix",
+            Self::EpochMismatch => "dual-antenna measurement epochs do not match",
+            Self::NonFinitePosition => "dual-antenna position is not finite",
+        })
+    }
+}
+
+impl std::error::Error for BaselineError {}

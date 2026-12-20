@@ -37,7 +37,7 @@ fn mechanical_energy_j(state: &RigidBody6Dof) -> f64 {
         + 0.5 * STIFFNESS_N_PER_M * compression_m * compression_m
 }
 
-fn drop_once(damping_n_s_per_m: f64) -> (f64, f64, f64, f64) {
+fn drop_once(damping_n_s_per_m: f64) -> (f64, f64, f64, f64, f64, f64) {
     let gear = GearContact::new([0.0; 3], 0.0, STIFFNESS_N_PER_M, damping_n_s_per_m).unwrap();
     let mass =
         MassProperties::new(MASS_KG, [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]).unwrap();
@@ -52,6 +52,9 @@ fn drop_once(damping_n_s_per_m: f64) -> (f64, f64, f64, f64) {
     let mut work_j = 0.0;
     let initial_j = mechanical_energy_j(&state);
     let mut gain_j: f64 = 0.0;
+    let mut contacted = false;
+    let mut impact_m_s = 0.0;
+    let mut rebound_m_s = 0.0;
     for _ in 0..4_000 {
         let load = gear.load(&state).unwrap();
         let wrench = load.map_or(
@@ -65,14 +68,40 @@ fn drop_once(damping_n_s_per_m: f64) -> (f64, f64, f64, f64) {
         let compression_m = state.pos_ned[2].max(0.0);
         spring_j = spring_j.max(0.5 * STIFFNESS_N_PER_M * compression_m * compression_m);
         if load.is_some() {
+            if !contacted {
+                impact_m_s = state.vel_b[2];
+                contacted = true;
+            }
             work_j += damping_n_s_per_m * state.vel_b[2] * state.vel_b[2] * DT_S;
+        } else if contacted && rebound_m_s == 0.0 {
+            rebound_m_s = -state.vel_b[2];
         }
         gain_j = gain_j.max(mechanical_energy_j(&state) + work_j - initial_j);
         state
             .step(&mut clock, &mass, wrench, [0.0, 0.0, GRAVITY_M_S2])
             .unwrap();
     }
-    (max_down_m, spring_j, work_j, gain_j)
+    (
+        max_down_m,
+        spring_j,
+        work_j,
+        gain_j,
+        impact_m_s,
+        rebound_m_s,
+    )
+}
+
+#[test]
+fn drop_distinguishes_restitution_from_damping() {
+    let undamped = drop_once(0.0);
+    let damped = drop_once(20.0);
+    let impact = (2.0 * GRAVITY_M_S2 * DROP_M).sqrt();
+    assert!((undamped.4 - impact).abs() < 2e-3);
+    assert!((undamped.5 / undamped.4 - 1.0).abs() < 0.01);
+    assert!(damped.5 / damped.4 < 0.5);
+    assert!(damped.5 < undamped.5);
+    assert_eq!(undamped.2, 0.0);
+    assert!(damped.2 > 3.0);
 }
 
 #[test]

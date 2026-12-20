@@ -80,6 +80,24 @@ fn index_reports(
     Ok(indexed)
 }
 
+fn push_delta(
+    deltas: &mut Vec<MetricDelta>,
+    index: u64,
+    field: MetricField,
+    baseline: f64,
+    candidate: f64,
+) {
+    if baseline != candidate {
+        deltas.push(MetricDelta {
+            index,
+            field,
+            baseline,
+            candidate,
+            delta: candidate - baseline,
+        });
+    }
+}
+
 /// Compares two trial matrices by stable case index.
 pub fn compare_trials(
     baseline: &[CaseReport],
@@ -90,6 +108,7 @@ pub fn compare_trials(
     let mut omitted = Vec::new();
     let mut seed_mismatches = Vec::new();
     let mut outcome_changes = Vec::new();
+    let mut metric_deltas = Vec::new();
     for (&index, report) in &baseline {
         match candidate.get(&index) {
             None => omitted.push(OmittedCase {
@@ -104,7 +123,22 @@ pub fn compare_trials(
                 });
             }
             Some(other) => match (report.outcome, other.outcome) {
-                (Ok(_), Ok(_)) => {}
+                (Ok(baseline_state), Ok(candidate_state)) => {
+                    push_delta(
+                        &mut metric_deltas,
+                        index,
+                        MetricField::Tick,
+                        baseline_state.tick as f64,
+                        candidate_state.tick as f64,
+                    );
+                    push_delta(
+                        &mut metric_deltas,
+                        index,
+                        MetricField::TimeNs,
+                        baseline_state.time_ns as f64,
+                        candidate_state.time_ns as f64,
+                    );
+                }
                 (baseline_outcome, candidate_outcome)
                     if baseline_outcome != candidate_outcome =>
                 {
@@ -128,7 +162,7 @@ pub fn compare_trials(
     }
     Ok(TrialComparison {
         outcome_changes,
-        metric_deltas: Vec::new(),
+        metric_deltas,
         omitted,
         seed_mismatches,
     })

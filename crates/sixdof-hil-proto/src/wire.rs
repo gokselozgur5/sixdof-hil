@@ -52,6 +52,20 @@ impl core::fmt::Display for WireError {
 impl std::error::Error for WireError {}
 
 impl HilWireFrame<'_> {
+    /// Returns the worst-case encoded length for a payload of `payload_len` bytes.
+    ///
+    /// The bound covers the version 1 header, CRC-32C trailer, COBS overhead,
+    /// and the terminating zero delimiter. Callers can size the output buffer
+    /// before assembling the record.
+    ///
+    /// Returns [`SimError::BufferTooSmall`] if the length overflows `usize`.
+    pub fn max_encoded_len(payload_len: usize) -> Result<usize, SimError> {
+        let record_len = payload_len
+            .checked_add(HEADER_LEN + CRC_LEN)
+            .ok_or(SimError::BufferTooSmall)?;
+        cobs::max_encoded_len(record_len).map_err(|_| SimError::BufferTooSmall)
+    }
+
     /// Writes the header, payload, and little-endian CRC-32C as one COBS frame.
     ///
     /// Scratch must fit the header, payload, and four-byte checksum. Scratch

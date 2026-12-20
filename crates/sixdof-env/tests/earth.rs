@@ -83,3 +83,48 @@ fn seeded_grid_reconstructs_cartesian_positions() {
         worst.0
     );
 }
+
+fn longitude_delta_deg(a: f64, b: f64) -> f64 {
+    ((a - b + 180.0).rem_euclid(360.0) - 180.0).abs()
+}
+
+#[test]
+fn polar_direction_ambiguity_is_not_physical_distance() {
+    let mut worst_distance = (0.0, 0.0, 0.0, 0.0);
+    let mut worst_direction_deg = 0.0;
+    let mut state = SEED ^ 0x51;
+    for lat in [-90.0, -89.999, 89.999, 90.0] {
+        for lon in [-180.0, -90.0, 0.0, 23.0, 90.0, 179.999] {
+            let height = unit_interval(&mut state) * 2_000.0 - 500.0;
+            let (reference, recovered, reconstructed) = reconstruct(lat, lon, height);
+            let error_m = cartesian_m(reference, reconstructed);
+            if error_m > worst_distance.0 {
+                worst_distance = (error_m, lat, lon, height);
+            }
+            assert!(
+                error_m < CARTESIAN_LIMIT_M,
+                "first failing input lat={lat} lon={lon} height={height} error_m={error_m}"
+            );
+            let radial_m = reconstructed[0].hypot(reconstructed[1]);
+            let direction_deg = longitude_delta_deg(recovered[1], lon);
+            if lat.abs() == 90.0 {
+                worst_direction_deg = worst_direction_deg.max(direction_deg);
+                assert!(radial_m < CARTESIAN_LIMIT_M, "pole radial_m={radial_m}");
+            } else {
+                assert!(
+                    direction_deg < 1e-6,
+                    "off-pole direction lat={lat} lon={lon} delta_deg={direction_deg}"
+                );
+            }
+        }
+    }
+    assert!(
+        worst_distance.0 < CARTESIAN_LIMIT_M,
+        "worst point lat={} lon={} height={} error_m={} polar_direction_deg={}",
+        worst_distance.1,
+        worst_distance.2,
+        worst_distance.3,
+        worst_distance.0,
+        worst_direction_deg
+    );
+}

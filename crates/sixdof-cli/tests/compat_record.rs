@@ -1,9 +1,6 @@
 #![forbid(unsafe_code)]
 
-use sixdof_hil_proto::{
-    header::FrameKind,
-    wire::HilWireFrame,
-};
+use sixdof_hil_proto::{header::FrameKind, wire::HilWireFrame};
 
 struct ArchivedFrame {
     wire: &'static [u8],
@@ -30,6 +27,32 @@ const ARCHIVED_COMMANDS: [ArchivedFrame; 3] = [
     },
 ];
 
+// Version 1 commands carrying little-endian f64 pressure observations.
+const ARCHIVED_OBSERVATIONS: [ArchivedFrame; 3] = [
+    ArchivedFrame {
+        wire: &[
+            3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 9, 208, 188, 248, 64, 205, 175, 113, 173, 0,
+        ],
+        tick: 0,
+        observation: &101325.0_f64.to_le_bytes(),
+    },
+    ArchivedFrame {
+        wire: &[
+            4, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 9, 200, 188, 248, 64, 232, 112, 93, 64, 0,
+        ],
+        tick: 1,
+        observation: &101324.5_f64.to_le_bytes(),
+    },
+    ArchivedFrame {
+        wire: &[
+            4, 1, 1, 2, 1, 1, 1, 1, 1, 1, 13, 236, 81, 184, 30, 41, 241, 245, 64, 39, 103, 72, 137,
+            0,
+        ],
+        tick: 2,
+        observation: &89874.57_f64.to_le_bytes(),
+    },
+];
+
 fn decode_archived(frame: &ArchivedFrame) -> (u64, Vec<u8>) {
     let mut scratch = [0; 32];
     let decoded = HilWireFrame::decode_cobs_crc32c(frame.wire, frame.tick, &mut scratch)
@@ -41,6 +64,15 @@ fn decode_archived(frame: &ArchivedFrame) -> (u64, Vec<u8>) {
 #[test]
 fn archived_commands_match_independent_tick_and_observation() {
     for expected in &ARCHIVED_COMMANDS {
+        let (tick, observation) = decode_archived(expected);
+        assert_eq!(tick, expected.tick, "tick {}", expected.tick);
+        assert_eq!(observation, expected.observation, "tick {}", expected.tick);
+    }
+}
+
+#[test]
+fn archived_observations_match_independent_tick_and_payload() {
+    for expected in &ARCHIVED_OBSERVATIONS {
         let (tick, observation) = decode_archived(expected);
         assert_eq!(tick, expected.tick, "tick {}", expected.tick);
         assert_eq!(observation, expected.observation, "tick {}", expected.tick);

@@ -4,6 +4,7 @@ const STEPS: u64 = 2_000;
 const INERTIA: [[f64; 3]; 3] = [[4.0, 1.0, 0.5], [1.0, 3.0, 0.25], [0.5, 0.25, 5.0]];
 const OMEGA: [f64; 3] = [0.2, -0.3, 0.4];
 const IDENTITY: [f64; 4] = [1.0, 0.0, 0.0, 0.0];
+const BASIS: [f64; 4] = [0.5, 0.5, 0.5, 0.5];
 const INITIAL: RigidBody6Dof = RigidBody6Dof {
     pos_ned: [0.0; 3],
     vel_b: [0.0; 3],
@@ -55,6 +56,21 @@ fn advance(state: &mut RigidBody6Dof, clock: &mut SimClock, inertia: [[f64; 3]; 
     state.step(clock, &mass, ZERO, [0.0; 3]).unwrap();
 }
 
+fn conjugate([w, x, y, z]: [f64; 4]) -> [f64; 4] {
+    [w, -x, -y, -z]
+}
+
+fn transform_spin(omega: [f64; 3]) -> [f64; 3] {
+    rotate(conjugate(BASIS), omega)
+}
+
+fn transform_inertia(inertia: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
+    let axes = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    let columns =
+        axes.map(|axis| rotate(conjugate(BASIS), inertia_mul(inertia, rotate(BASIS, axis))));
+    std::array::from_fn(|i| std::array::from_fn(|j| columns[j][i]))
+}
+
 #[test]
 fn identity_attitude_keeps_body_momentum_in_ned() {
     let body = inertia_mul(INERTIA, OMEGA);
@@ -76,4 +92,15 @@ fn torque_free_tumble_conserves_independent_inertial_momentum() {
         }
     }
     assert_eq!(first_failed, None, "first failing input {first_failed:?}");
+}
+
+#[test]
+fn transformed_basis_matches_initial_inertial_momentum() {
+    let inertia = transform_inertia(INERTIA);
+    let omega = transform_spin(OMEGA);
+    let original = inertial_momentum(IDENTITY, OMEGA, INERTIA);
+    let mapped = inertial_momentum(BASIS, omega, inertia);
+    let gap = norm(std::array::from_fn(|i| mapped[i] - original[i]));
+    assert!(gap < 1e-12, "first failing input BASIS gap {gap}");
+    assert_ne!(inertia, INERTIA);
 }

@@ -28,7 +28,7 @@ impl std::fmt::Display for NmeaError {
 
 impl std::error::Error for NmeaError {}
 
-fn checked_body(sentence: &str) -> Result<&str, NmeaError> {
+pub(crate) fn checked_body(sentence: &str) -> Result<&str, NmeaError> {
     let line = sentence
         .strip_suffix("\r\n")
         .or_else(|| sentence.strip_suffix('\n'))

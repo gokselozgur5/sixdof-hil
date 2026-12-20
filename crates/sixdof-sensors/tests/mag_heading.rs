@@ -38,3 +38,20 @@ fn recovers_level_north_heading() {
         expected_heading(0.0, FIELD_NED),
     );
 }
+
+#[test]
+fn recovers_level_cardinal_headings() {
+    let half = std::f64::consts::FRAC_1_SQRT_2;
+    for (quat, yaw) in [
+        ([half, 0.0, 0.0, half], 0.5 * PI),
+        ([half, 0.0, 0.0, -half], -0.5 * PI),
+        ([0.0, 0.0, 0.0, 1.0], PI),
+    ] {
+        let (field_b, gravity_b) = body_sample(quat, FIELD_NED);
+        let heading = tilt_compensated_heading(field_b, gravity_b).unwrap();
+        assert_heading(heading, expected_heading(yaw, FIELD_NED));
+        if yaw == 0.5 * PI {
+            assert!(wrap_pi(field_b[1].atan2(field_b[0]) - yaw).abs() > 1.0);
+        }
+    }
+}

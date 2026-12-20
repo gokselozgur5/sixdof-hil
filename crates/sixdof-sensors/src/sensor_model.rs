@@ -180,6 +180,26 @@ fn finite3(values: [f64; 3]) -> bool {
     values.into_iter().all(f64::is_finite)
 }
 
+fn add_noisy_imu(
+    ideal: IdealImuSample,
+    white: IdealImuSample,
+    bias: IdealImuSample,
+) -> Result<IdealImuSample, SimError> {
+    let sample = IdealImuSample {
+        angular_rate_b: std::array::from_fn(|i| {
+            ideal.angular_rate_b[i] + white.angular_rate_b[i] + bias.angular_rate_b[i]
+        }),
+        specific_force_b: std::array::from_fn(|i| {
+            ideal.specific_force_b[i] + white.specific_force_b[i] + bias.specific_force_b[i]
+        }),
+    };
+    if finite3(sample.angular_rate_b) && finite3(sample.specific_force_b) {
+        Ok(sample)
+    } else {
+        Err(SimError::NonFiniteState)
+    }
+}
+
 pub struct ImuSensor {
     schedule: PeriodicSchedule,
     last: SimClock,

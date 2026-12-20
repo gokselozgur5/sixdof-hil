@@ -45,3 +45,23 @@ pub fn pack_trace_blocks(ticks: &[TraceTick]) -> Vec<TraceBlock> {
         })
         .collect()
 }
+
+/// First block and tick where two replay histories diverge.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TraceMismatch {
+    pub block: usize,
+    pub tick: u64,
+}
+
+fn first_slot_mismatch(left: &TraceBlock, right: &TraceBlock) -> Option<u64> {
+    let slots = left.len.max(right.len);
+    for slot in 0..slots {
+        match (left.ticks[slot], right.ticks[slot]) {
+            (Some(a), Some(b)) if a == b => {}
+            (Some(a), _) => return Some(a.tick),
+            (_, Some(b)) => return Some(b.tick),
+            (None, None) => {}
+        }
+    }
+    None
+}

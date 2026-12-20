@@ -276,3 +276,51 @@ fn invalid_baro_altitude_leaves_other_streams_unchanged() {
         assert_same_tick(&mut trial, &mut control, tick);
     }
 }
+
+#[test]
+fn invalid_mag_and_pvt_leave_other_streams_unchanged() {
+    let mut control = Quartet::new();
+    let mut trial = Quartet::new();
+    for tick in 1..=9 {
+        drive(&mut control, tick, &STATE);
+        drive(&mut trial, tick, &STATE);
+    }
+    let clock = clock_at(10);
+    let mut rng = 0u64;
+    let mut bad_mag = STATE;
+    bad_mag.quat_nb = [0.0; 4];
+    assert_eq!(
+        trial.mag.sample(clock, &bad_mag, &mut rng),
+        Err(SimError::QuaternionDegenerate)
+    );
+    let control_mag = control.mag.sample(clock, &STATE, &mut rng).unwrap();
+    assert_eq!(
+        trial.mag.sample(clock, &STATE, &mut rng).unwrap(),
+        control_mag
+    );
+    drive(&mut control, 10, &STATE);
+    trial.imu.sample(clock, &STATE, &mut rng).unwrap();
+    trial.baro.sample(clock, &STATE, &mut rng).unwrap();
+    trial.pvt.sample(clock, &STATE, &mut rng).unwrap();
+    for tick in 11..=99 {
+        drive(&mut control, tick, &STATE);
+        drive(&mut trial, tick, &STATE);
+    }
+    let clock = clock_at(100);
+    let mut bad_pvt = STATE;
+    bad_pvt.pos_ned[0] = f64::NAN;
+    assert_eq!(
+        trial.pvt.sample(clock, &bad_pvt, &mut rng),
+        Err(SimError::NonFiniteState)
+    );
+    let control_pvt = control.pvt.sample(clock, &STATE, &mut rng).unwrap();
+    assert_eq!(
+        trial.pvt.sample(clock, &STATE, &mut rng).unwrap(),
+        control_pvt
+    );
+    drive(&mut control, 100, &STATE);
+    trial.imu.sample(clock, &STATE, &mut rng).unwrap();
+    trial.mag.sample(clock, &STATE, &mut rng).unwrap();
+    trial.baro.sample(clock, &STATE, &mut rng).unwrap();
+    assert_same_tick(&mut trial, &mut control, 101);
+}

@@ -1,9 +1,11 @@
 use sixdof_env::AppliedLoad;
 use sixdof_vehicles::tilted_load;
+use std::f64::consts::FRAC_PI_2;
 
 const RIGHT_OFFSET_B: [f64; 3] = [2.0, 3.0, 5.0];
 const LEFT_OFFSET_B: [f64; 3] = [2.0, -3.0, 5.0];
 const THRUST_N: f64 = 12.0;
+const HALF_THRUST_N: f64 = THRUST_N * std::f64::consts::FRAC_1_SQRT_2;
 
 fn reflect_center_plane(load: AppliedLoad) -> AppliedLoad {
     AppliedLoad {
@@ -27,4 +29,23 @@ fn hover_pair_is_the_center_plane_reflection() {
     );
     assert_eq!(left, reflect_center_plane(right));
     assert_eq!(left.force_b, [0.0, 0.0, -THRUST_N]);
+}
+
+#[test]
+fn tilted_pair_is_the_center_plane_reflection() {
+    let fixtures = [
+        (FRAC_PI_2 / 2.0, [HALF_THRUST_N, 0.0, -HALF_THRUST_N]),
+        (FRAC_PI_2, [THRUST_N, 0.0, 0.0]),
+    ];
+    for (angle, force_b) in fixtures {
+        let right = tilted_load(RIGHT_OFFSET_B, THRUST_N, angle).unwrap();
+        let left = tilted_load(LEFT_OFFSET_B, THRUST_N, angle).unwrap();
+        for (actual, expected) in right.force_b.into_iter().zip(force_b) {
+            assert!((actual - expected).abs() < 1e-12);
+        }
+        assert_eq!(left, reflect_center_plane(right));
+        for (actual, expected) in left.force_b.into_iter().zip(force_b) {
+            assert!((actual - expected).abs() < 1e-12);
+        }
+    }
 }

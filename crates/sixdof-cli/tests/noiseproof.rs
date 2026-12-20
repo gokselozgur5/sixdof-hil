@@ -157,3 +157,42 @@ fn report_records_period_seed_clusters_and_fitted_slope() {
     assert_eq!(report.slopes[0].axis, "gyro forward");
     assert!(report.slopes[0].slope.is_finite());
 }
+
+const AXES: [&str; 6] = [
+    "gyro forward",
+    "gyro right",
+    "gyro down",
+    "accelerometer forward",
+    "accelerometer right",
+    "accelerometer down",
+];
+
+fn collect_axes(
+    sample_count: usize,
+    mut sample: impl FnMut() -> sixdof_sensors::IdealImuSample,
+) -> [(&'static str, Vec<f64>); 6] {
+    let mut traces = AXES.map(|axis| (axis, Vec::with_capacity(sample_count)));
+    for _ in 0..sample_count {
+        let value = sample();
+        let readings = value
+            .angular_rate_b
+            .into_iter()
+            .chain(value.specific_force_b);
+        for (trace, reading) in traces.iter_mut().zip(readings) {
+            trace.1.push(reading);
+        }
+    }
+    traces
+}
+
+#[test]
+fn collected_axes_replay_the_same_seeded_white_noise() {
+    let mut first = sixdof_sensors::ImuWhiteNoise::new(31, [0.01; 3], [0.1; 3]).unwrap();
+    let mut second = sixdof_sensors::ImuWhiteNoise::new(31, [0.01; 3], [0.1; 3]).unwrap();
+    let left = collect_axes(8, || first.sample(INTERVAL_NS).unwrap());
+    let right = collect_axes(8, || second.sample(INTERVAL_NS).unwrap());
+    assert_eq!(left, right);
+    assert_eq!(left[0].0, "gyro forward");
+    assert_eq!(left[5].0, "accelerometer down");
+    assert_eq!(left[0].1.len(), 8);
+}

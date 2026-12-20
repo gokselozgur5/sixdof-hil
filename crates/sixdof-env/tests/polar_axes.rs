@@ -77,3 +77,24 @@ fn polar_origins_match_independent_ecef() {
         }
     }
 }
+
+#[test]
+fn neighboring_longitudes_and_near_pole_displacements_match_the_frame() {
+    let origins = [
+        [90.0, 23.0, 10.0],
+        [-90.0, -141.5, -8.0],
+        [89.999, 0.0, 0.0],
+        [-89.999, 47.5, 12.0],
+    ];
+    for origin in origins {
+        let frame = LocalNed::from_geodetic(origin[0], origin[1], origin[2]).unwrap();
+        let origin_ecef = independent_ecef(origin[0], origin[1], origin[2]);
+        let axes = orthonormal_ned(origin[0], origin[1]);
+        for lon_delta in [0.0, 1.0e-9, 1.0e-6, 0.25] {
+            let sample = [origin[0], origin[1] + lon_delta, origin[2] + 0.5];
+            let sample_ecef = independent_ecef(sample[0], sample[1], sample[2]);
+            let expected = project(origin_ecef, axes, sample_ecef);
+            assert_ned(frame.ecef_to_ned(sample_ecef).unwrap(), expected);
+        }
+    }
+}

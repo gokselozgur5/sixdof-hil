@@ -20,3 +20,21 @@ pub struct GeodeticJacobian {
     /// Rank of the Jacobian. Two at the geographic poles, otherwise three.
     pub rank: u8,
 }
+
+fn wrap_longitude_deg(lon_deg: f64) -> f64 {
+    match lon_deg % 360.0 {
+        value if value >= 180.0 => value - 360.0,
+        value if value < -180.0 => value + 360.0,
+        value => value,
+    }
+}
+
+fn validate_geodetic(lat_deg: f64, lon_deg: f64, height_m: f64) -> Result<(), EcefRatesError> {
+    if ![lat_deg, lon_deg, height_m].into_iter().all(f64::is_finite) {
+        return Err(EcefRatesError::NonFiniteInput);
+    }
+    if !(-90.0..=90.0).contains(&lat_deg) {
+        return Err(EcefRatesError::InvalidLatitude);
+    }
+    Ok(())
+}

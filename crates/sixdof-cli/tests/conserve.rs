@@ -185,7 +185,8 @@ fn reference_run_reports_drifts_within_specified_thresholds() {
     let scenario = Scenario::from_toml(SCENARIO).unwrap();
     let (samples, clock) = record_tumble(1_000_000);
     let duration_ns = 1_000_000 * scenario.clock.dt_ns;
-    let certificate = certify(42, duration_ns, &samples);
+    let certificate = certify(scenario.seed, duration_ns, &samples);
+    assert_eq!(certificate.seed, scenario.seed);
     assert_eq!(samples.len(), 1_000_001);
     assert_eq!(clock.tick, 1_000_000);
     assert_eq!(clock.time_ns, 1_000_000_000_000);

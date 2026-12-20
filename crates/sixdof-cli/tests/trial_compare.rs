@@ -34,7 +34,7 @@ fn reports_changed_outcomes_and_metric_deltas_across_reordered_cases() {
     let candidate = [
         report(2, 33, 2_450_000_000, 2.5),
         report(0, 11, 2_250_000_000, 0.0),
-        failed,
+        failed.clone(),
     ];
     let comparison = compare_trials(&baseline, &candidate).unwrap();
     assert_eq!(comparison.outcome_changes[0].index, 1);

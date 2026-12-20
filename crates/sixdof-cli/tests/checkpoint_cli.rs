@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 use sixdof_cli::{at_sensor_boundary, ControllerAdapter, Scenario, Simulation};
+use sixdof_dynamics::SimClock;
 use sixdof_env::DrydenGust;
 use sixdof_sensors::{ideal_pvt, IdealImuSample, ImuWhiteNoise, PvtQueue, PvtSample};
 
@@ -76,6 +77,34 @@ impl Harness {
         let gust = self.filter.step(DT_NS).expect("gust step");
         (noise, gust)
     }
+
+    fn advance(&mut self) -> Option<sixdof_sensors::PvtObservation> {
+        self.simulation.step().expect("plant step");
+        let ready = self.queue.pop_ready(self.simulation.clock);
+        if ready.is_some() {
+            self.latency.pending.remove(0);
+        }
+        ready
+    }
+}
+
+fn restore_queue(snapshot: &LatencySnapshot) -> PvtQueue<4> {
+    let mut queue = PvtQueue::new();
+    for pending in &snapshot.pending {
+        let clock = SimClock {
+            tick: 0,
+            time_ns: pending.measurement_ns,
+            dt_ns: DT_NS,
+        };
+        queue
+            .push(
+                clock,
+                pending.sample,
+                pending.deadline_ns - pending.measurement_ns,
+            )
+            .expect("restore queued sample");
+    }
+    queue
 }
 
 #[test]
@@ -90,4 +119,7 @@ fn checkpoint_fixture_starts_on_a_sensor_boundary() {
     assert!(harness.latency.pending.is_empty());
     assert_eq!(harness.queue.pop_ready(harness.simulation.clock), None);
     let _ = harness.sample_boundary();
+    harness.advance();
+    let mut restored = restore_queue(&harness.latency);
+    assert_eq!(restored.pop_ready(harness.simulation.clock), None);
 }

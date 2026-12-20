@@ -42,6 +42,16 @@ impl TickInterval {
     pub fn contains(self, tick: u64) -> bool {
         self.start <= tick && tick < self.end
     }
+
+    /// Returns the inclusive start tick.
+    pub fn start(self) -> u64 {
+        self.start
+    }
+
+    /// Returns the exclusive end tick.
+    pub fn end(self) -> u64 {
+        self.end
+    }
 }
 
 /// Replaces an observation during a checked tick interval.

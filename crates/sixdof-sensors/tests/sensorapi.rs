@@ -216,3 +216,33 @@ fn assert_same_tick(trial: &mut Quartet, control: &mut Quartet, tick: u64) {
         "pvt {t}"
     );
 }
+
+#[test]
+fn invalid_imu_quaternion_leaves_other_streams_unchanged() {
+    let mut control = Quartet::new();
+    let mut trial = Quartet::new();
+    for tick in 1..=4 {
+        drive(&mut control, tick, &STATE);
+        drive(&mut trial, tick, &STATE);
+    }
+    let mut bad = STATE;
+    bad.quat_nb = [0.0; 4];
+    let clock = clock_at(5);
+    let mut rng = 0u64;
+    assert_eq!(
+        trial.imu.sample(clock, &bad, &mut rng),
+        Err(SimError::QuaternionDegenerate)
+    );
+    let control_imu = control.imu.sample(clock, &STATE, &mut rng).unwrap();
+    assert_eq!(
+        trial.imu.sample(clock, &STATE, &mut rng).unwrap(),
+        control_imu
+    );
+    drive(&mut control, 5, &STATE);
+    trial.mag.sample(clock, &STATE, &mut rng).unwrap();
+    trial.baro.sample(clock, &STATE, &mut rng).unwrap();
+    trial.pvt.sample(clock, &STATE, &mut rng).unwrap();
+    for tick in 6..=20 {
+        assert_same_tick(&mut trial, &mut control, tick);
+    }
+}

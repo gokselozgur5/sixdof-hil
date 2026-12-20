@@ -1,4 +1,4 @@
-use crate::{simulated_pressure, PeriodicSchedule};
+use crate::{ideal_pvt, simulated_pressure, PeriodicSchedule, PvtSample};
 use sixdof_dynamics::{RigidBody6Dof, SimClock, SimError};
 use std::num::NonZeroU64;
 
@@ -72,5 +72,40 @@ impl<Rng> SensorModel<Rng> for BaroSensor {
         self.schedule = next;
         self.last = clock;
         Ok(due.then_some(pressure))
+    }
+}
+
+/// Zero-latency PVT wrapper that samples ideal position and velocity.
+pub struct PvtSensor {
+    schedule: PeriodicSchedule,
+    last: SimClock,
+}
+
+impl PvtSensor {
+    pub fn new(period_ns: NonZeroU64, first_ns: u64, start: SimClock) -> Self {
+        Self {
+            schedule: PeriodicSchedule::new(period_ns, first_ns, start),
+            last: start,
+        }
+    }
+}
+
+impl<Rng> SensorModel<Rng> for PvtSensor {
+    type Sample = PvtSample;
+
+    fn sample(
+        &mut self,
+        clock: SimClock,
+        state: &RigidBody6Dof,
+        _rng: &mut Rng,
+    ) -> Result<Option<Self::Sample>, SimError> {
+        if !clock_step(clock, self.last)? {
+            return Ok(None);
+        }
+        let sample = ideal_pvt(state)?;
+        let (next, due) = probe_schedule(&self.schedule, clock)?;
+        self.schedule = next;
+        self.last = clock;
+        Ok(due.then_some(sample))
     }
 }

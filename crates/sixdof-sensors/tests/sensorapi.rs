@@ -121,3 +121,46 @@ fn mag_emits_without_baro_at_ten_milliseconds() {
         }
     }
 }
+
+fn replay() -> (
+    Vec<u64>,
+    Vec<u64>,
+    Vec<u64>,
+    Vec<u64>,
+    Vec<sixdof_sensors::IdealImuSample>,
+) {
+    let mut q = Quartet::new();
+    let mut imu_t = Vec::new();
+    let mut mag_t = Vec::new();
+    let mut baro_t = Vec::new();
+    let mut pvt_t = Vec::new();
+    let mut imu_s = Vec::new();
+    let pressure = simulated_pressure(100.0).unwrap();
+    let field = magnetic_reading(STATE.quat_nb, FIELD_NED, IDENTITY_IRON, ZERO_HARD_IRON).unwrap();
+    let pvt = ideal_pvt(&STATE).unwrap();
+    for tick in 1..=TICKS {
+        let clock = clock_at(tick);
+        let mut rng = 0u64;
+        if let Some(sample) = q.imu.sample(clock, &STATE, &mut rng).unwrap() {
+            imu_t.push(clock.time_ns);
+            imu_s.push(sample);
+        }
+        if let Some(sample) = q.mag.sample(clock, &STATE, &mut rng).unwrap() {
+            assert_eq!(sample, field, "mag first failing time {}", clock.time_ns);
+            mag_t.push(clock.time_ns);
+        }
+        if let Some(sample) = q.baro.sample(clock, &STATE, &mut rng).unwrap() {
+            assert_eq!(
+                sample, pressure,
+                "baro first failing time {}",
+                clock.time_ns
+            );
+            baro_t.push(clock.time_ns);
+        }
+        if let Some(sample) = q.pvt.sample(clock, &STATE, &mut rng).unwrap() {
+            assert_eq!(sample, pvt, "pvt first failing time {}", clock.time_ns);
+            pvt_t.push(clock.time_ns);
+        }
+    }
+    (imu_t, mag_t, baro_t, pvt_t, imu_s)
+}

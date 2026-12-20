@@ -2,6 +2,10 @@
 
 use sixdof_cli::{CaseManifest, Scenario, Simulation};
 use sixdof_dynamics::SimClock;
+use sixdof_faults::{
+    NavigationReplay, ObservationRule, QualityChange, QualityReplay, ReplayGap, ReplayObservation,
+    TickInterval,
+};
 use sixdof_sensors::{PvtObservation, PvtSample};
 
 const STEP_NS: u64 = 100_000_000;
@@ -75,6 +79,41 @@ const MATRIX: [FaultCase; 4] = [
     },
 ];
 
+fn quality_series(degraded: bool) -> Vec<QualityChange> {
+    if degraded {
+        vec![
+            QualityChange {
+                tick: 0,
+                quality: 45.0,
+            },
+            QualityChange {
+                tick: 2,
+                quality: 28.0,
+            },
+            QualityChange {
+                tick: 6,
+                quality: 45.0,
+            },
+        ]
+    } else {
+        vec![QualityChange {
+            tick: 0,
+            quality: 45.0,
+        }]
+    }
+}
+
+fn dropout_rules(dropout: bool) -> Vec<ObservationRule<ReplayGap>> {
+    if dropout {
+        vec![ObservationRule {
+            interval: TickInterval::new(3, 6).unwrap(),
+            replacement: ReplayGap::Unavailable,
+        }]
+    } else {
+        Vec::new()
+    }
+}
+
 #[test]
 fn fault_matrix_fixture_starts_at_the_known_clock() {
     let simulation = fixture();
@@ -87,4 +126,14 @@ fn fault_matrix_fixture_starts_at_the_known_clock() {
     assert_eq!(clock_at(0).time_ns, START_NS);
     assert_eq!(MATRIX.len(), 4);
     assert!(MATRIX[3].dropout && MATRIX[3].degraded);
+    let degraded = quality_series(true);
+    let quality = QualityReplay::new(&degraded).unwrap();
+    assert_eq!(quality.quality_at(clock_at(2)), Some(28.0));
+    let rules = dropout_rules(true);
+    let mut navigation = NavigationReplay::new(&rules);
+    let source = recording();
+    assert_eq!(
+        navigation.observe(clock_at(3), Some(&source[3])).unwrap(),
+        ReplayObservation::Unavailable
+    );
 }

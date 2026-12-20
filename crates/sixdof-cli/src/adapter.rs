@@ -1,4 +1,4 @@
-use sixdof_hil_proto::lockstep::Lockstep;
+use sixdof_hil_proto::lockstep::{Lockstep, LockstepError};
 
 /// Failure while exchanging a controller command with the lockstep interface.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,5 +56,35 @@ impl<C> ControllerAdapter<C> {
     /// Borrows the pending command, if any.
     pub fn pending(&self) -> Option<&C> {
         self.exchange.pending()
+    }
+
+    fn fail(&self, failure: AdapterFailure) -> AdapterError {
+        AdapterError {
+            last_completed_tick: self.tick(),
+            failure,
+        }
+    }
+
+    fn map_lockstep(&self, error: LockstepError) -> AdapterError {
+        let failure = match error {
+            LockstepError::CommandPending => AdapterFailure::CommandPending,
+            LockstepError::FutureAck { expected, received } => {
+                AdapterFailure::FutureAck { expected, received }
+            }
+            LockstepError::NoPendingCommand => AdapterFailure::NoPendingCommand,
+            LockstepError::TickOverflow => AdapterFailure::TickOverflow,
+        };
+        self.fail(failure)
+    }
+
+    /// Queues a fixture command for the current tick.
+    pub fn issue(&mut self, command: C) -> Result<(), AdapterError> {
+        if self.closed {
+            return Err(self.fail(AdapterFailure::Closed));
+        }
+        match self.exchange.queue(command) {
+            Ok(()) => Ok(()),
+            Err(error) => Err(self.map_lockstep(error)),
+        }
     }
 }

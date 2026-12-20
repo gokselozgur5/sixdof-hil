@@ -1,4 +1,6 @@
-use crate::{MetricField, RunFailure};
+use std::collections::BTreeMap;
+
+use crate::{CaseManifest, CaseReport, MetricField, RunFailure};
 
 /// Outcome class used when grouping trials by reason and seed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -69,4 +71,32 @@ pub struct TrialSummary {
     pub missing_count: u64,
     pub by_reason_and_seed: Vec<ReasonSeedCount>,
     pub metrics: Vec<MetricSummary>,
+}
+
+fn index_reports(reports: &[CaseReport]) -> Result<BTreeMap<u64, &CaseReport>, SummarizeError> {
+    let mut indexed = BTreeMap::new();
+    for report in reports {
+        let index = report.manifest.index;
+        if indexed.insert(index, report).is_some() {
+            return Err(SummarizeError::DuplicateIndex { index });
+        }
+    }
+    Ok(indexed)
+}
+
+fn index_missing(
+    missing: &[CaseManifest],
+    reports: &BTreeMap<u64, &CaseReport>,
+) -> Result<BTreeMap<u64, CaseManifest>, SummarizeError> {
+    let mut indexed = BTreeMap::new();
+    for manifest in missing {
+        let index = manifest.index;
+        if reports.contains_key(&index) {
+            return Err(SummarizeError::Overlap { index });
+        }
+        if indexed.insert(index, *manifest).is_some() {
+            return Err(SummarizeError::DuplicateIndex { index });
+        }
+    }
+    Ok(indexed)
 }

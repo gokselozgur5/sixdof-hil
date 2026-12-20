@@ -106,3 +106,9 @@ impl<const N: usize> LatencyOrderQueue<N> {
         })
     }
 }
+
+impl<const N: usize> Default for LatencyOrderQueue<N> {
+    fn default() -> Self {
+        Self::new()
+    }
+}

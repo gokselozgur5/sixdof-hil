@@ -92,7 +92,7 @@ fn fit_axis_slope(trace: &[f64], clusters: &[usize], period_ns: u64) -> Result<f
     let mut points = Vec::with_capacity(clusters.len());
     for &cluster in clusters {
         let deviation = overlapping_deviation(trace, cluster)?;
-        if !(deviation > 0.0) {
+        if deviation.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
             return Err(AllanError::NonFiniteDeviation(cluster));
         }
         points.push((cluster_time_s(cluster, period_ns).ln(), deviation.ln()));

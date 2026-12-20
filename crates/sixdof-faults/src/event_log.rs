@@ -94,4 +94,20 @@ impl<'a, const CAP: usize> AnnotationReplay<'a, CAP> {
         self.last_tick = Some(clock.tick);
         Ok(reading)
     }
+
+    fn first_overlap_tick(&self, index: usize) -> Option<u64> {
+        let interval = self.annotations[index].interval;
+        let mut first = None;
+        for (other_index, other) in self.annotations.iter().enumerate() {
+            if other_index == index {
+                continue;
+            }
+            let start = interval.start().max(other.interval.start());
+            let end = interval.end().min(other.interval.end());
+            if start < end {
+                first = Some(first.map_or(start, |tick: u64| tick.min(start)));
+            }
+        }
+        first
+    }
 }

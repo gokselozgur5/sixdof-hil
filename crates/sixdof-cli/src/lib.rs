@@ -4,6 +4,7 @@
 
 mod adapter;
 mod batch;
+mod checkpoint;
 mod compare;
 mod config;
 mod runner;

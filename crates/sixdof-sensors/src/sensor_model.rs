@@ -1,4 +1,6 @@
-use crate::{ideal_pvt, simulated_pressure, PeriodicSchedule, PvtSample};
+use crate::{
+    ideal_pvt, magnetic_reading, simulated_pressure, MagnetometerError, PeriodicSchedule, PvtSample,
+};
 use sixdof_dynamics::{RigidBody6Dof, SimClock, SimError};
 use std::num::NonZeroU64;
 
@@ -107,5 +109,42 @@ impl<Rng> SensorModel<Rng> for PvtSensor {
         self.schedule = next;
         self.last = clock;
         Ok(due.then_some(sample))
+    }
+}
+
+fn map_mag(error: MagnetometerError) -> SimError {
+    match error {
+        MagnetometerError::Rotation(error) => error,
+        MagnetometerError::NonFiniteCalibration | MagnetometerError::NonFiniteReading => {
+            SimError::NonFiniteState
+        }
+    }
+}
+
+/// Magnetometer wrapper that samples a body-frame field on a periodic schedule.
+pub struct MagSensor {
+    schedule: PeriodicSchedule,
+    last: SimClock,
+    field_ned: [f64; 3],
+    soft_iron: [[f64; 3]; 3],
+    hard_iron: [f64; 3],
+}
+
+impl MagSensor {
+    pub fn new(
+        period_ns: NonZeroU64,
+        first_ns: u64,
+        start: SimClock,
+        field_ned: [f64; 3],
+        soft_iron: [[f64; 3]; 3],
+        hard_iron: [f64; 3],
+    ) -> Self {
+        Self {
+            schedule: PeriodicSchedule::new(period_ns, first_ns, start),
+            last: start,
+            field_ned,
+            soft_iron,
+            hard_iron,
+        }
     }
 }

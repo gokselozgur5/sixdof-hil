@@ -224,12 +224,9 @@ fn white_noise_report_records_period_seed_clusters_and_axis_slopes() {
     assert_eq!(report.slopes.len(), AXES.len());
     for (axis, slope) in AXES.into_iter().zip(&report.slopes) {
         assert_eq!(slope.axis, axis);
-        assert!(
-            (slope.slope + 0.5).abs() <= 0.025,
-            "{axis} slope {}",
-            slope.slope
-        );
     }
+    require_length(SAMPLE_COUNT, SAMPLE_COUNT).unwrap();
+    audit_slopes(&report, -0.5).unwrap();
 }
 
 const WALK_SEED: u64 = 32;
@@ -257,12 +254,9 @@ fn bias_walk_report_records_period_seed_clusters_and_axis_slopes() {
     assert_eq!(report.slopes.len(), AXES.len());
     for (axis, slope) in AXES.into_iter().zip(&report.slopes) {
         assert_eq!(slope.axis, axis);
-        assert!(
-            (slope.slope - 0.5).abs() <= 0.025,
-            "{axis} slope {}",
-            slope.slope
-        );
     }
+    require_length(SAMPLE_COUNT, SAMPLE_COUNT).unwrap();
+    audit_slopes(&report, 0.5).unwrap();
 }
 
 #[derive(Debug, PartialEq)]

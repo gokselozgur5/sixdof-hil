@@ -2,7 +2,9 @@
 
 use sixdof_dynamics::{MassProperties, RigidBody6Dof, SimClock, SimError, Wrench};
 use sixdof_hil_proto::{
+    ack::Ack,
     header::{FrameKind, Header},
+    lockstep::Lockstep,
     wire::{HilWireFrame, WireError},
 };
 use std::hint::black_box;
@@ -39,6 +41,40 @@ fn local_frame_rejects_a_different_tick() {
         round_trip(frame, 8),
         Err(WireError::Simulation(SimError::OutOfOrderTick))
     );
+}
+
+fn exchange(link: &mut Lockstep<[u8; 8]>, payload: [u8; 8], tick: u64) {
+    link.queue(payload).expect("previous command acknowledged");
+    let command = round_trip(
+        HilWireFrame {
+            header: Header {
+                kind: FrameKind::Command,
+                tick: link.tick(),
+            },
+            payload: link.pending().expect("queued command"),
+        },
+        tick,
+    )
+    .expect("valid command frame");
+    let ack = round_trip(
+        HilWireFrame {
+            header: Header {
+                kind: FrameKind::Acknowledgment,
+                tick: command.tick,
+            },
+            payload: &[],
+        },
+        link.tick(),
+    )
+    .expect("valid acknowledgment frame");
+    assert_eq!(link.acknowledge(Ack { tick: ack.tick }), Ok(Some(payload)));
+}
+
+#[test]
+fn local_exchange_releases_one_command_per_tick() {
+    let mut link = Lockstep::new(0);
+    exchange(&mut link, 1.0_f64.to_le_bytes(), 0);
+    assert_eq!((link.tick(), link.pending()), (1, None));
 }
 
 const DT_NS: u64 = 1_000_000;

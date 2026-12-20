@@ -174,3 +174,43 @@ fn mixed_rate_deadlines_restore_together_at_tick_six() {
         ]
     );
 }
+
+fn truth_bytes(source: &[PvtObservation]) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    for record in source {
+        for time in [
+            record.measurement_ns,
+            record.deadline_ns,
+            record.delivery_ns,
+        ] {
+            bytes.extend(time.to_le_bytes());
+        }
+        for component in record
+            .sample
+            .position_ned
+            .into_iter()
+            .chain(record.sample.velocity_ned)
+        {
+            bytes.extend(component.to_le_bytes());
+        }
+    }
+    bytes
+}
+
+#[test]
+fn overlapping_replay_leaves_the_ground_truth_trajectory_unchanged() {
+    let source = recording();
+    let before = truth_bytes(&source);
+    let changes = quality_series();
+    let quality = QualityReplay::new(&changes).unwrap();
+    let rules = outage_rules();
+    let mut navigation = NavigationReplay::new(&rules);
+    for tick in 1..=8 {
+        let record = source[(tick - 1) as usize];
+        let (kept, reported) = quality.annotate(clock(tick), record);
+        assert_eq!(kept, record);
+        assert_eq!(reported, expected_quality(tick));
+        navigation.observe(clock(tick), Some(&record)).unwrap();
+    }
+    assert_eq!(truth_bytes(&source), before);
+}

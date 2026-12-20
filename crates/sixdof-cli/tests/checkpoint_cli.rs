@@ -1,7 +1,8 @@
 #![forbid(unsafe_code)]
 
 use sixdof_cli::{
-    at_sensor_boundary, restore_checkpoint, save_checkpoint, ControllerAdapter, Scenario, Simulation,
+    at_sensor_boundary, restore_checkpoint, save_checkpoint, ControllerAdapter, Scenario,
+    ScenarioCheckpoint, Simulation,
 };
 use sixdof_hil_proto::crc::crc32c;
 use sixdof_dynamics::SimClock;
@@ -154,6 +155,21 @@ fn continue_run(harness: &mut Harness, steps: u64) -> (Vec<Vec<u8>>, u32) {
     (observations, crc32c(&digest_bytes))
 }
 
+fn harness_from_checkpoint(
+    checkpoint: ScenarioCheckpoint<DrydenGust, LatencySnapshot, ImuWhiteNoise, u64>,
+) -> Harness {
+    let restored = restore_checkpoint(checkpoint).expect("compatible revision");
+    Harness {
+        scenario: Scenario::from_toml(SCENARIO).expect("valid checkpoint scenario"),
+        queue: restore_queue(&restored.latency),
+        simulation: restored.simulation,
+        filter: restored.filter,
+        generator: restored.generator,
+        latency: restored.latency,
+        adapter: restored.adapter,
+    }
+}
+
 #[test]
 fn checkpoint_fixture_starts_on_a_sensor_boundary() {
     let mut harness = Harness::start();
@@ -192,4 +208,25 @@ fn saved_checkpoint_keeps_filter_queue_generator_and_pending_exchange() {
     let bytes = observe_bytes(noise, gust, None);
     assert_ne!(crc32c(&bytes), 0);
     let _ = continue_run(&mut harness, 1);
+}
+
+#[test]
+fn restored_checkpoint_recovers_next_observations_and_digest() {
+    let mut baseline = Harness::start();
+    baseline.sample_boundary();
+    baseline.adapter.issue(10).expect("queue command");
+    let checkpoint = save_checkpoint(
+        &baseline.scenario,
+        &baseline.simulation,
+        baseline.filter.clone(),
+        baseline.latency.clone(),
+        baseline.generator.clone(),
+        &baseline.adapter,
+    )
+    .expect("save at sensor boundary");
+    let expected = continue_run(&mut baseline, 6);
+    let mut restored = harness_from_checkpoint(checkpoint);
+    assert_eq!(restored.adapter.pending(), Some(&10));
+    assert_eq!(continue_run(&mut restored, 6), expected);
+    assert_eq!(restored.simulation.clock, baseline.simulation.clock);
 }

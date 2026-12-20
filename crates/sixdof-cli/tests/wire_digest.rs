@@ -59,3 +59,35 @@ fn state_record(simulation: &Simulation) -> [u8; STATE_RECORD_LEN] {
     }
     record
 }
+
+fn replay(commands: &[u8]) -> Vec<TraceTick> {
+    let scenario = Scenario::from_toml(SCENARIO).expect("valid replay scenario");
+    let mut simulation = Simulation::free_fall(&scenario).expect("valid initial state");
+    let mass = MassProperties::new(1.0, [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])
+        .expect("valid unit mass and inertia");
+    let mut history = Vec::new();
+    for (input_tick, &force) in commands.iter().enumerate() {
+        let wire = encode_command(simulation.clock.tick, force)
+            .unwrap_or_else(|error| panic!("input tick {input_tick}, wire: {error:?}"));
+        simulation
+            .body
+            .step(
+                &mut simulation.clock,
+                &mass,
+                Wrench {
+                    force_b: [f64::from(force), 0.0, 0.0],
+                    torque_b: [0.0; 3],
+                },
+                [0.0; 3],
+            )
+            .unwrap_or_else(|error| panic!("input tick {input_tick}: {error:?}"));
+        let mut record = [0; TICK_RECORD_LEN];
+        record[..STATE_RECORD_LEN].copy_from_slice(&state_record(&simulation));
+        record[STATE_RECORD_LEN..].copy_from_slice(&wire);
+        history.push(TraceTick {
+            tick: simulation.clock.tick,
+            record,
+        });
+    }
+    history
+}

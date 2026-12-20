@@ -267,7 +267,34 @@ fn bias_walk_report_records_period_seed_clusters_and_axis_slopes() {
 
 #[derive(Debug, PartialEq)]
 enum NoiseFault {
-    InsufficientLength { samples: usize, required: usize },
+    InsufficientLength {
+        samples: usize,
+        required: usize,
+    },
+    SlopeOutOfTolerance {
+        axis: &'static str,
+        interval_s: (f64, f64),
+        slope: f64,
+        expected: f64,
+    },
+}
+
+fn audit_slopes(report: &NoiseReport, expected: f64) -> Result<(), NoiseFault> {
+    let interval_s = (
+        report.cluster_times_s[0],
+        *report.cluster_times_s.last().unwrap(),
+    );
+    for slope in &report.slopes {
+        if (slope.slope - expected).abs() > 0.05 * expected.abs() {
+            return Err(NoiseFault::SlopeOutOfTolerance {
+                axis: slope.axis,
+                interval_s,
+                slope: slope.slope,
+                expected,
+            });
+        }
+    }
+    Ok(())
 }
 
 fn require_length(samples: usize, required: usize) -> Result<(), NoiseFault> {
@@ -296,5 +323,21 @@ fn insufficient_trace_length_is_rejected() {
             samples: 16,
             required: SAMPLE_COUNT,
         })
+    );
+}
+
+#[test]
+fn tolerance_failure_includes_the_failing_fit_interval() {
+    let traces = [("gyro forward", vec![1.0, 2.0, 3.0, 6.0, 11.0, 18.0])];
+    let report = noise_report(7, INTERVAL_NS, &[1, 2], &traces).unwrap();
+    let fault = audit_slopes(&report, -0.5).unwrap_err();
+    assert_eq!(
+        fault,
+        NoiseFault::SlopeOutOfTolerance {
+            axis: "gyro forward",
+            interval_s: (0.001, 0.002),
+            slope: report.slopes[0].slope,
+            expected: -0.5,
+        }
     );
 }

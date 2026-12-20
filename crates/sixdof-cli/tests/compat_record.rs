@@ -2,6 +2,7 @@
 
 use sixdof_hil_proto::{header::FrameKind, wire::HilWireFrame};
 
+#[derive(Clone, Copy)]
 struct ArchivedFrame {
     wire: &'static [u8],
     tick: u64,
@@ -61,20 +62,37 @@ fn decode_archived(frame: &ArchivedFrame) -> (u64, Vec<u8>) {
     (decoded.header.tick, decoded.payload.to_vec())
 }
 
+#[derive(Debug, PartialEq, Eq)]
+struct Mismatch {
+    tick: u64,
+    field: &'static str,
+}
+
+fn first_mismatch(frames: &[ArchivedFrame]) -> Option<Mismatch> {
+    for expected in frames {
+        let (tick, observation) = decode_archived(expected);
+        if tick != expected.tick {
+            return Some(Mismatch {
+                tick: expected.tick,
+                field: "tick",
+            });
+        }
+        if observation != expected.observation {
+            return Some(Mismatch {
+                tick: expected.tick,
+                field: "observation",
+            });
+        }
+    }
+    None
+}
+
 #[test]
 fn archived_commands_match_independent_tick_and_observation() {
-    for expected in &ARCHIVED_COMMANDS {
-        let (tick, observation) = decode_archived(expected);
-        assert_eq!(tick, expected.tick, "tick {}", expected.tick);
-        assert_eq!(observation, expected.observation, "tick {}", expected.tick);
-    }
+    assert_eq!(first_mismatch(&ARCHIVED_COMMANDS), None);
 }
 
 #[test]
 fn archived_observations_match_independent_tick_and_payload() {
-    for expected in &ARCHIVED_OBSERVATIONS {
-        let (tick, observation) = decode_archived(expected);
-        assert_eq!(tick, expected.tick, "tick {}", expected.tick);
-        assert_eq!(observation, expected.observation, "tick {}", expected.tick);
-    }
+    assert_eq!(first_mismatch(&ARCHIVED_OBSERVATIONS), None);
 }

@@ -7,6 +7,7 @@ mod batch;
 mod checkpoint;
 mod compare;
 mod config;
+mod replay;
 mod runner;
 mod simulation;
 mod sweep;

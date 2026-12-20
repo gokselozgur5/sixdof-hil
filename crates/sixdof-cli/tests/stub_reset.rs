@@ -44,6 +44,11 @@ impl LocalStub {
             adapter: ControllerAdapter::new(tick),
         }
     }
+
+    fn restart(&mut self) {
+        self.run += 1;
+        self.adapter = ControllerAdapter::new(0);
+    }
 }
 
 fn replay_initial(stub: &mut LocalStub, simulation: &mut Simulation) -> (Vec<u64>, Vec<u64>) {
@@ -96,4 +101,24 @@ fn interrupt_leaves_the_pending_command_and_clock() {
     assert_eq!(adapter.tick(), 0);
     assert_eq!(simulation.clock.tick, 0);
     assert_eq!(simulation.clock.time_ns, START_NS);
+}
+
+#[test]
+fn restart_after_interrupt_replays_the_known_initial_sequence() {
+    let mut simulation = fixture();
+    let mut stub = LocalStub::start(simulation.clock.tick);
+    stub.adapter.issue(INITIAL[0]).unwrap();
+    stub.adapter
+        .complete_step(&mut simulation, None)
+        .unwrap_err();
+    stub.restart();
+    assert_eq!(stub.run, 2);
+    assert_eq!(stub.adapter.pending(), None);
+    assert_eq!(stub.adapter.tick(), 0);
+
+    let (released, ticks) = replay_initial(&mut stub, &mut simulation);
+    assert_eq!(released, INITIAL);
+    assert_eq!(ticks, EXPECTED_TICKS);
+    assert_eq!(stub.run, 2);
+    assert_eq!(simulation.clock.time_ns, EXPECTED_TIME_NS);
 }

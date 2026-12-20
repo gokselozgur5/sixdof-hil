@@ -4,6 +4,7 @@
 
 mod air;
 mod ecef;
+mod ecef_rates;
 mod geodesy;
 mod geodetic;
 mod gravity;

@@ -188,6 +188,45 @@ fn first_mismatch(actual: &[u64], expected: &[u64]) -> Option<usize> {
         .or_else(|| (actual.len() != expected.len()).then_some(actual.len().min(expected.len())))
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct ScenarioStatus {
+    index: u64,
+    seed: u64,
+    ticks: u64,
+    commands: Vec<u64>,
+    failed_tick: Option<u64>,
+}
+
+fn successful_status(index: u64, case: FaultCase) -> ScenarioStatus {
+    let case_manifest = manifest(index);
+    let expected = expected_commands(case);
+    let (commands, simulation, responses) = live_commands(case);
+    assert_eq!(
+        first_mismatch(&commands, &expected),
+        None,
+        "case {index} seed {}",
+        case_manifest.seed
+    );
+    assert_eq!(simulation.clock.tick, STEPS);
+    assert_eq!(responses, STEPS);
+    ScenarioStatus {
+        index,
+        seed: case_manifest.seed,
+        ticks: simulation.clock.tick,
+        commands,
+        failed_tick: None,
+    }
+}
+
+fn matrix_summary() -> Vec<ScenarioStatus> {
+    MATRIX
+        .iter()
+        .copied()
+        .enumerate()
+        .map(|(index, case)| successful_status(index as u64, case))
+        .collect()
+}
+
 #[test]
 fn fault_matrix_fixture_starts_at_the_known_clock() {
     let simulation = fixture();
@@ -231,4 +270,5 @@ fn fault_matrix_fixture_starts_at_the_known_clock() {
         first_mismatch(&live_commands(MATRIX[0]).0, &changed),
         Some(0)
     );
+    assert_eq!(matrix_summary().len(), MATRIX.len());
 }

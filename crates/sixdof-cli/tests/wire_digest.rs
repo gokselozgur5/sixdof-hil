@@ -31,3 +31,31 @@ fn encode_command(tick: u64, force: u8) -> Result<[u8; WIRE_FRAME_LEN], SimError
     assert_eq!(len, WIRE_FRAME_LEN);
     Ok(wire)
 }
+
+fn state_record(simulation: &Simulation) -> [u8; STATE_RECORD_LEN] {
+    let clock = simulation.clock;
+    let body = simulation.body;
+    let fields = [
+        clock.tick.to_le_bytes(),
+        clock.time_ns.to_le_bytes(),
+        clock.dt_ns.to_le_bytes(),
+        body.pos_ned[0].to_le_bytes(),
+        body.pos_ned[1].to_le_bytes(),
+        body.pos_ned[2].to_le_bytes(),
+        body.vel_b[0].to_le_bytes(),
+        body.vel_b[1].to_le_bytes(),
+        body.vel_b[2].to_le_bytes(),
+        body.quat_nb[0].to_le_bytes(),
+        body.quat_nb[1].to_le_bytes(),
+        body.quat_nb[2].to_le_bytes(),
+        body.quat_nb[3].to_le_bytes(),
+        body.omega_b[0].to_le_bytes(),
+        body.omega_b[1].to_le_bytes(),
+        body.omega_b[2].to_le_bytes(),
+    ];
+    let mut record = [0; STATE_RECORD_LEN];
+    for (index, field) in fields.into_iter().enumerate() {
+        record[index * 8..(index + 1) * 8].copy_from_slice(&field);
+    }
+    record
+}

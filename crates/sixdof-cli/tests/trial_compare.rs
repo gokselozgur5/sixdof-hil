@@ -1,0 +1,46 @@
+use sixdof_cli::{compare_trials, CaseManifest, CaseReport, CaseState, MetricField};
+
+fn report(index: u64, seed: u64, time_ns: u64, north: f64) -> CaseReport {
+    CaseReport {
+        manifest: CaseManifest {
+            index,
+            seed,
+            duration_ns: 200_000_000,
+        },
+        outcome: Ok(CaseState {
+            tick: 2,
+            time_ns,
+            position_ned: [north, 0.0, 1.0],
+            velocity_body: [0.5, 0.0, 0.0],
+        }),
+    }
+}
+
+#[test]
+fn reports_changed_outcomes_and_metric_deltas_across_reordered_cases() {
+    let baseline = [
+        report(0, 11, 2_200_000_000, 0.0),
+        report(1, 22, 2_300_000_000, 1.0),
+        report(2, 33, 2_400_000_000, 2.0),
+    ];
+    let candidate = [
+        report(2, 33, 2_450_000_000, 2.5),
+        report(0, 11, 2_250_000_000, 0.0),
+        report(1, 22, 2_300_000_000, 1.0),
+    ];
+    let comparison = compare_trials(&baseline, &candidate).unwrap();
+    assert!(comparison.outcome_changes.is_empty());
+    let fields: Vec<_> = comparison
+        .metric_deltas
+        .iter()
+        .map(|delta| (delta.index, delta.field, delta.delta))
+        .collect();
+    assert_eq!(
+        fields,
+        [
+            (0, MetricField::TimeNs, 50_000_000.0),
+            (2, MetricField::TimeNs, 50_000_000.0),
+            (2, MetricField::PositionNed(0), 0.5),
+        ]
+    );
+}

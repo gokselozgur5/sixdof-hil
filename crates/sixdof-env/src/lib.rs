@@ -19,6 +19,7 @@ mod wrench;
 
 pub use air::{air_density, speed_of_sound, AirPropertiesError};
 pub use ecef::{geodetic_to_ecef, EcefError};
+pub use ecef_rates::{geodetic_jacobian, geodetic_rates_to_ecef, EcefRatesError, GeodeticJacobian};
 pub use geodetic::{ecef_to_geodetic, GeodeticError};
 pub use gravity::uniform_gravity_force;
 pub use gust::{DrydenGust, GustError};

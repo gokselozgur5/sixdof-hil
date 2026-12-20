@@ -5,6 +5,7 @@
 mod air;
 mod ecef;
 mod ecef_rates;
+mod field;
 mod geodesy;
 mod geodetic;
 mod gravity;
@@ -22,6 +23,7 @@ mod wrench;
 pub use air::{air_density, speed_of_sound, AirPropertiesError};
 pub use ecef::{geodetic_to_ecef, EcefError};
 pub use ecef_rates::{geodetic_jacobian, geodetic_rates_to_ecef, EcefRatesError, GeodeticJacobian};
+pub use field::{FieldError, GeomagneticField};
 pub use geodetic::{ecef_to_geodetic, GeodeticError};
 pub use gravity::uniform_gravity_force;
 pub use gust::{DrydenGust, GustError};

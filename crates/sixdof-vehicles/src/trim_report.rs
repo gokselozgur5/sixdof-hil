@@ -85,4 +85,26 @@ impl TrimReport {
             moment_n_m,
         })
     }
+
+    /// Returns the signed residual with the largest magnitude.
+    ///
+    /// Ties keep the first axis in force then moment order. The third value
+    /// is the physical unit of that axis.
+    pub fn largest_component(&self) -> (TrimAxis, f64, &'static str) {
+        let axes = [
+            (TrimAxis::ForceX, self.force_n[0]),
+            (TrimAxis::ForceY, self.force_n[1]),
+            (TrimAxis::ForceZ, self.force_n[2]),
+            (TrimAxis::MomentX, self.moment_n_m[0]),
+            (TrimAxis::MomentY, self.moment_n_m[1]),
+            (TrimAxis::MomentZ, self.moment_n_m[2]),
+        ];
+        let mut best = axes[0];
+        for candidate in axes.into_iter().skip(1) {
+            if candidate.1.abs() > best.1.abs() {
+                best = candidate;
+            }
+        }
+        (best.0, best.1, best.0.unit())
+    }
 }

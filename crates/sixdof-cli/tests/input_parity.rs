@@ -76,12 +76,14 @@ fn apply(simulation: &mut Simulation, force: u8) {
         .expect("direct stub step");
 }
 
-fn replay_direct(commands: [u8; 3]) -> Vec<(u64, [u8; 128])> {
+fn replay(mut command_at: impl FnMut(u64) -> u8) -> Vec<(u64, [u8; 128])> {
     let mut simulation = fixture();
     let mut adapter = ControllerAdapter::new(simulation.clock.tick);
     let mut samples = Vec::new();
-    for force in commands {
-        adapter.issue(force).expect("direct command");
+    for _ in 0..COMMANDS.len() {
+        adapter
+            .issue(command_at(simulation.clock.tick))
+            .expect("command");
         let released = adapter
             .accept(Ack {
                 tick: adapter.tick(),
@@ -93,6 +95,15 @@ fn replay_direct(commands: [u8; 3]) -> Vec<(u64, [u8; 128])> {
         samples.push((simulation.clock.tick, digest(&simulation)));
     }
     samples
+}
+
+fn replay_direct(commands: [u8; 3]) -> Vec<(u64, [u8; 128])> {
+    let mut index = 0;
+    replay(|_| {
+        let force = commands[index];
+        index += 1;
+        force
+    })
 }
 
 fn encode_force(tick: u64, force: u8) -> [u8; 17] {
@@ -127,23 +138,12 @@ fn decode_force(wire: &[u8], tick: u64) -> u8 {
 }
 
 fn replay_codec(wires: [[u8; 17]; 3]) -> Vec<(u64, [u8; 128])> {
-    let mut simulation = fixture();
-    let mut adapter = ControllerAdapter::new(simulation.clock.tick);
-    let mut samples = Vec::new();
-    for wire in wires {
-        let force = decode_force(&wire, simulation.clock.tick);
-        adapter.issue(force).expect("decoded command");
-        let released = adapter
-            .accept(Ack {
-                tick: adapter.tick(),
-            })
-            .expect("matching acknowledgment")
-            .expect("released command");
-        apply(&mut simulation, released);
-        assert_eq!(adapter.tick(), simulation.clock.tick);
-        samples.push((simulation.clock.tick, digest(&simulation)));
-    }
-    samples
+    let mut index = 0;
+    replay(|tick| {
+        let force = decode_force(&wires[index], tick);
+        index += 1;
+        force
+    })
 }
 
 #[test]

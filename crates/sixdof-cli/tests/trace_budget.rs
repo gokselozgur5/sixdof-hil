@@ -189,6 +189,45 @@ fn memory_trace_keeps_capacity_and_counts_omitted_records() {
     assert_eq!(trace.records[0], Some(record));
 }
 
+fn record_tick<const N: usize>(
+    plant: &Plant,
+    pressure_pa: f64,
+    trace: &mut Option<&mut MemoryTrace<N>>,
+) {
+    if let Some(trace) = trace {
+        trace.push(TraceRecord {
+            tick: plant.clock.tick,
+            time_ns: plant.clock.time_ns,
+            pos_ned: plant.body.pos_ned,
+            pressure_pa,
+        });
+    }
+}
+
+fn run_samples<const N: usize>(trace: Option<&mut MemoryTrace<N>>) -> (Plant, Lockstep<[u8; 8]>) {
+    let (mut plant, mut gust, mut link) = warmed_harness();
+    let mut trace = trace;
+    for _ in WARMUP..WARMUP + SAMPLES {
+        let (pressure, _) = black_box(tick(&mut plant, &mut gust, &mut link));
+        record_tick(&plant, pressure, &mut trace);
+    }
+    (plant, link)
+}
+
+#[test]
+fn traced_and_untraced_runs_produce_identical_states() {
+    let (plain, plain_link) = run_samples::<{ SAMPLES as usize }>(None);
+    let mut trace = MemoryTrace::<{ SAMPLES as usize }>::new();
+    let (traced, traced_link) = run_samples(Some(&mut trace));
+    assert_eq!(plain.clock, traced.clock);
+    assert_eq!(plain.body, traced.body);
+    assert_eq!(
+        (plain_link.tick(), traced_link.tick()),
+        (traced.clock.tick, traced.clock.tick)
+    );
+    assert_eq!((trace.len, trace.omitted), (SAMPLES as usize, 0));
+}
+
 const DT_NS: u64 = 1_000_000;
 const GRAVITY_NED: [f64; 3] = [0.0, 0.0, 9.81];
 

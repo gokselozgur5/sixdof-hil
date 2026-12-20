@@ -24,6 +24,21 @@ pub struct AuditRecord {
     pub kind: AuditKind,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct EventKey {
+    tick: u64,
+    rank: u8,
+    channel: usize,
+    index: usize,
+}
+
+#[derive(Clone, Copy)]
+struct Scan {
+    from: u64,
+    to: u64,
+    after: Option<EventKey>,
+}
+
 /// Fixed-capacity audit storage that counts dropped records.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct EventLog<const CAP: usize> {

@@ -35,7 +35,11 @@ fn compares_delivery_stamps_for_nonuniform_latency() {
     assert_eq!(
         [
             (first.measurement_ns, first.deadline_ns, first.delivery_ns),
-            (second.measurement_ns, second.deadline_ns, second.delivery_ns),
+            (
+                second.measurement_ns,
+                second.deadline_ns,
+                second.delivery_ns
+            ),
             (third.measurement_ns, third.deadline_ns, third.delivery_ns),
         ],
         [(20, 22, 22), (10, 25, 25), (30, 40, 40)]

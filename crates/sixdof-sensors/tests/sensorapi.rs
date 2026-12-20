@@ -1,7 +1,7 @@
 use sixdof_dynamics::{RigidBody6Dof, SimClock, SimError};
 use sixdof_sensors::{
-    ideal_imu, ideal_pvt, magnetic_reading, simulated_pressure, BaroSensor, ImuSensor, MagSensor,
-    PvtSensor, SensorModel,
+    ideal_imu, ideal_pvt, magnetic_reading, simulated_pressure, BaroSensor, IdealImuSample,
+    ImuSensor, MagSensor, PvtSensor, SensorModel,
 };
 use std::num::NonZeroU64;
 
@@ -122,13 +122,16 @@ fn mag_emits_without_baro_at_ten_milliseconds() {
     }
 }
 
-fn replay() -> (
-    Vec<u64>,
-    Vec<u64>,
-    Vec<u64>,
-    Vec<u64>,
-    Vec<sixdof_sensors::IdealImuSample>,
-) {
+#[derive(Debug, PartialEq)]
+struct Replay {
+    imu_t: Vec<u64>,
+    mag_t: Vec<u64>,
+    baro_t: Vec<u64>,
+    pvt_t: Vec<u64>,
+    imu_s: Vec<IdealImuSample>,
+}
+
+fn replay() -> Replay {
     let mut q = Quartet::new();
     let mut imu_t = Vec::new();
     let mut mag_t = Vec::new();
@@ -162,24 +165,30 @@ fn replay() -> (
             pvt_t.push(clock.time_ns);
         }
     }
-    (imu_t, mag_t, baro_t, pvt_t, imu_s)
+    Replay {
+        imu_t,
+        mag_t,
+        baro_t,
+        pvt_t,
+        imu_s,
+    }
 }
 
 #[test]
 fn identical_streams_replay_mixed_rate_output_times() {
     let first = replay();
     let second = replay();
-    assert_eq!(first.0, expected_times(DT, DT), "imu times");
-    assert_eq!(first.1, expected_times(10 * DT, 10 * DT), "mag times");
-    assert_eq!(first.2, expected_times(20 * DT, 20 * DT), "baro times");
-    assert_eq!(first.3, expected_times(100 * DT, 100 * DT), "pvt times");
-    assert_eq!(first.0.len(), 200);
-    assert_eq!(first.1.len(), 20);
-    assert_eq!(first.2.len(), 10);
-    assert_eq!(first.3.len(), 2);
+    assert_eq!(first.imu_t, expected_times(DT, DT), "imu times");
+    assert_eq!(first.mag_t, expected_times(10 * DT, 10 * DT), "mag times");
+    assert_eq!(first.baro_t, expected_times(20 * DT, 20 * DT), "baro times");
+    assert_eq!(first.pvt_t, expected_times(100 * DT, 100 * DT), "pvt times");
+    assert_eq!(first.imu_t.len(), 200);
+    assert_eq!(first.mag_t.len(), 20);
+    assert_eq!(first.baro_t.len(), 10);
+    assert_eq!(first.pvt_t.len(), 2);
     assert_eq!(first, second);
     let ideal = ideal_imu(&STATE, ACCEL_NED, GRAVITY_NED).unwrap();
-    assert_ne!(first.4[0], ideal, "imu noise must be enabled");
+    assert_ne!(first.imu_s[0], ideal, "imu noise must be enabled");
 }
 
 fn drive(q: &mut Quartet, tick: u64, state: &RigidBody6Dof) {

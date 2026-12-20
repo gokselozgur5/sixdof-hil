@@ -18,3 +18,30 @@ pub struct TraceTick {
     pub tick: u64,
     pub record: [u8; TICK_RECORD_LEN],
 }
+
+/// One fixed-capacity block of consecutive replay ticks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TraceBlock {
+    pub index: usize,
+    pub ticks: [Option<TraceTick>; TRACE_BLOCK_TICKS],
+    pub len: usize,
+}
+
+/// Packs a tick history into consecutive fixed-size blocks.
+pub fn pack_trace_blocks(ticks: &[TraceTick]) -> Vec<TraceBlock> {
+    ticks
+        .chunks(TRACE_BLOCK_TICKS)
+        .enumerate()
+        .map(|(index, chunk)| {
+            let mut block_ticks = [None; TRACE_BLOCK_TICKS];
+            for (slot, tick) in chunk.iter().copied().enumerate() {
+                block_ticks[slot] = Some(tick);
+            }
+            TraceBlock {
+                index,
+                ticks: block_ticks,
+                len: chunk.len(),
+            }
+        })
+        .collect()
+}

@@ -81,3 +81,30 @@ fn invalid_clusters_and_nonfinite_samples_are_reported() {
     );
     assert_eq!(overlapping_deviation(&[1.0; 4], 2), Ok(0.0));
 }
+
+const INTERVAL_NS: u64 = 1_000_000;
+
+fn cluster_time_s(cluster: usize, period_ns: u64) -> f64 {
+    cluster as f64 * period_ns as f64 * 1e-9
+}
+
+fn fit_axis_slope(trace: &[f64], clusters: &[usize], period_ns: u64) -> Result<f64, AllanError> {
+    let mut points = Vec::with_capacity(clusters.len());
+    for &cluster in clusters {
+        let deviation = overlapping_deviation(trace, cluster)?;
+        if !(deviation > 0.0) {
+            return Err(AllanError::NonFiniteDeviation(cluster));
+        }
+        points.push((cluster_time_s(cluster, period_ns).ln(), deviation.ln()));
+    }
+    Ok(log_log_slope(&points))
+}
+
+#[test]
+fn fitted_slope_uses_cluster_times_from_the_sample_period() {
+    let trace = [1.0, 2.0, 3.0, 6.0, 11.0, 18.0];
+    let slope = fit_axis_slope(&trace, &[1, 2], INTERVAL_NS).unwrap();
+    assert!(slope.is_finite());
+    assert_eq!(cluster_time_s(1, INTERVAL_NS), 0.001);
+    assert_eq!(cluster_time_s(2, INTERVAL_NS), 0.002);
+}

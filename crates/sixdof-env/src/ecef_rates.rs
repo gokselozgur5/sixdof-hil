@@ -110,9 +110,9 @@ pub fn geodetic_rates_to_ecef(
         return Err(EcefRatesError::NonFiniteInput);
     }
     let jacobian = geodetic_jacobian(lat_deg, lon_deg, height_m)?;
-    let ecef_m_s = jacobian.ecef_m_per_unit.map(|row| {
-        row[0] * rates[0] + row[1] * rates[1] + row[2] * rates[2]
-    });
+    let ecef_m_s = jacobian
+        .ecef_m_per_unit
+        .map(|row| row[0] * rates[0] + row[1] * rates[1] + row[2] * rates[2]);
     if !ecef_m_s.into_iter().all(f64::is_finite) {
         return Err(EcefRatesError::UnrepresentableOutput);
     }

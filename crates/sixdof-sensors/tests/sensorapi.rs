@@ -181,3 +181,12 @@ fn identical_streams_replay_mixed_rate_output_times() {
     let ideal = ideal_imu(&STATE, ACCEL_NED, GRAVITY_NED).unwrap();
     assert_ne!(first.4[0], ideal, "imu noise must be enabled");
 }
+
+fn drive(q: &mut Quartet, tick: u64, state: &RigidBody6Dof) {
+    let clock = clock_at(tick);
+    let mut rng = 0u64;
+    q.imu.sample(clock, state, &mut rng).unwrap();
+    q.mag.sample(clock, state, &mut rng).unwrap();
+    q.baro.sample(clock, state, &mut rng).unwrap();
+    q.pvt.sample(clock, state, &mut rng).unwrap();
+}

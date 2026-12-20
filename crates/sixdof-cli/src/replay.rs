@@ -2,6 +2,8 @@
 
 use sixdof_hil_proto::ack::Ack;
 
+use crate::{ControllerAdapter, Simulation};
+
 /// One accepted local controller decision.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LocalDecision<C> {
@@ -78,7 +80,7 @@ fn replay_error(tick: u64, failure: ReplayFailure) -> ReplayError {
     }
 }
 
-fn duration_end(simulation: &crate::Simulation, duration_ns: u64) -> Result<u64, ReplayError> {
+fn duration_end(simulation: &Simulation, duration_ns: u64) -> Result<u64, ReplayError> {
     let clock = simulation.clock;
     if duration_ns.checked_rem(clock.dt_ns) != Some(0) {
         return Err(replay_error(clock.tick, ReplayFailure::UnalignedDuration));
@@ -88,4 +90,37 @@ fn duration_end(simulation: &crate::Simulation, duration_ns: u64) -> Result<u64,
         .checked_add(duration_ns)
         .filter(|_| clock.tick.checked_add(duration_ns / clock.dt_ns).is_some())
         .ok_or_else(|| replay_error(clock.tick, ReplayFailure::ClockOverflow))
+}
+
+/// Runs a local controller and records each accepted decision.
+pub fn record_local<C: Clone>(
+    simulation: &mut Simulation,
+    adapter: &mut ControllerAdapter<C>,
+    duration_ns: u64,
+    mut decide: impl FnMut(u64) -> C,
+    mut acknowledge: impl FnMut(u64) -> Option<Ack>,
+) -> Result<LocalTranscript<C>, ReplayError> {
+    let end = duration_end(simulation, duration_ns)?;
+    let mut transcript = LocalTranscript::new();
+    while simulation.clock.time_ns < end {
+        let tick = simulation.clock.tick;
+        let time_ns = simulation.clock.time_ns;
+        let input = decide(tick);
+        adapter
+            .issue(input.clone())
+            .map_err(|error| replay_error(tick, ReplayFailure::Adapter(error)))?;
+        let ack = acknowledge(tick);
+        let released = adapter
+            .complete_step(simulation, ack)
+            .map_err(|error| replay_error(tick, ReplayFailure::Adapter(error)))?;
+        if let (Some(input), Some(ack)) = (released, ack) {
+            transcript.push(LocalDecision {
+                tick,
+                time_ns,
+                input,
+                ack,
+            });
+        }
+    }
+    Ok(transcript)
 }

@@ -31,7 +31,8 @@ pub use replay::{
 pub use runner::{run, step_acknowledged, RunError, RunFailure};
 pub use simulation::{Simulation, SimulationSnapshot};
 pub use summarize::{
-    LinkedExtremum, MetricSummary, OutcomeReason, ReasonSeedCount, SummarizeError, TrialSummary,
+    summarize_trials, LinkedExtremum, MetricSummary, OutcomeReason, ReasonSeedCount,
+    SummarizeError, TrialSummary,
 };
 
 pub use sweep::{replay_case, CaseManifest, CaseState};

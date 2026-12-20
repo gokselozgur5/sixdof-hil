@@ -1,4 +1,4 @@
-use sixdof_dynamics::SimError;
+use sixdof_dynamics::{SimClock, SimError};
 
 /// A recorded quality annotation at one simulation tick.
 ///
@@ -32,5 +32,23 @@ impl<'a> QualityGapReplay<'a> {
             previous = Some(annotation.tick);
         }
         Ok(Self { annotations })
+    }
+
+    /// Returns the quality of the latest annotation that is not after `clock`.
+    ///
+    /// A valid value is held until the next annotation. A gap stays unknown
+    /// until the next valid record. Returns `None` before the first annotation.
+    pub fn quality_at(&self, clock: SimClock) -> Option<f64> {
+        self.annotations
+            .iter()
+            .rfind(|annotation| annotation.tick <= clock.tick)
+            .and_then(|annotation| annotation.quality)
+    }
+
+    /// Attaches the replayed quality to a copy of `observation`.
+    ///
+    /// The source observation log is left unchanged.
+    pub fn annotate<T: Copy>(&self, clock: SimClock, observation: T) -> (T, Option<f64>) {
+        (observation, self.quality_at(clock))
     }
 }

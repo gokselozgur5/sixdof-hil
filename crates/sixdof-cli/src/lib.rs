@@ -14,13 +14,17 @@ mod wire_digest;
 
 pub use adapter::{AdapterError, AdapterFailure, ControllerAdapter};
 pub use batch::{run_batch, CaseReport};
+pub use checkpoint::{
+    at_sensor_boundary, restore_checkpoint, save_checkpoint, CheckpointError, ExchangeSnapshot,
+    RestoredScenario, ScenarioCheckpoint, CHECKPOINT_MODEL_REVISION,
+};
 pub use compare::{
     compare_trials, CompareError, MetricDelta, MetricField, OmittedCase, OutcomeChange,
     SeedMismatch, TrialComparison, TrialSide,
 };
 pub use config::{ConfigError, Scenario, SensorConfig};
 pub use runner::{run, step_acknowledged, RunError, RunFailure};
-pub use simulation::Simulation;
+pub use simulation::{Simulation, SimulationSnapshot};
 
 pub use sweep::{replay_case, CaseManifest, CaseState};
 pub use wire_digest::{

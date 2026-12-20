@@ -96,3 +96,18 @@ fn archived_commands_match_independent_tick_and_observation() {
 fn archived_observations_match_independent_tick_and_payload() {
     assert_eq!(first_mismatch(&ARCHIVED_OBSERVATIONS), None);
 }
+
+#[test]
+fn one_observation_byte_reports_the_smallest_mismatching_input() {
+    let smallest = [ArchivedFrame {
+        observation: &[1],
+        ..ARCHIVED_COMMANDS[0]
+    }];
+    assert_eq!(
+        first_mismatch(&smallest),
+        Some(Mismatch {
+            tick: 0,
+            field: "observation",
+        })
+    );
+}

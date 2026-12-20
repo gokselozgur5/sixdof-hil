@@ -10,6 +10,7 @@ mod config;
 mod replay;
 mod runner;
 mod simulation;
+mod summarize;
 mod sweep;
 mod wire_digest;
 
@@ -29,6 +30,7 @@ pub use replay::{
 };
 pub use runner::{run, step_acknowledged, RunError, RunFailure};
 pub use simulation::{Simulation, SimulationSnapshot};
+pub use summarize::{OutcomeReason, ReasonSeedCount, SummarizeError};
 
 pub use sweep::{replay_case, CaseManifest, CaseState};
 pub use wire_digest::{

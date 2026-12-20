@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+use sixdof_cli::{Scenario, Simulation};
 use sixdof_hil_proto::{
     header::FrameKind,
     wire::{HilWireFrame, WireError},
@@ -142,5 +143,42 @@ fn incompatible_schema_revisions_are_reported_before_kind_or_tick() {
             Err(WireError::UnsupportedVersion(version)),
             "version {version}"
         );
+    }
+}
+
+fn free_fall() -> Simulation {
+    let scenario = Scenario::from_toml(
+        r#"
+seed = 42
+start_time = { value = 2, unit = "s" }
+time_step = { value = 1, unit = "s" }
+sensors = [{ id = "imu", period = { value = 1, unit = "s" } }]
+"#,
+    )
+    .expect("valid scenario");
+    Simulation::free_fall(&scenario).expect("valid initial state")
+}
+
+fn apply_decoded_command(simulation: &mut Simulation, wire: &[u8]) -> Result<(), WireError> {
+    let mut scratch = [0; 32];
+    HilWireFrame::decode_cobs_crc32c(wire, simulation.clock.tick, &mut scratch)?;
+    simulation.step().expect("decoded command step");
+    Ok(())
+}
+
+#[test]
+fn incompatible_schema_revisions_leave_simulation_state_unchanged() {
+    let mut simulation = free_fall();
+    let clock = simulation.clock;
+    let body = simulation.body;
+
+    for (wire, version) in INCOMPATIBLE_REVISIONS {
+        assert_eq!(
+            apply_decoded_command(&mut simulation, wire),
+            Err(WireError::UnsupportedVersion(version)),
+            "version {version}"
+        );
+        assert_eq!(simulation.clock, clock, "version {version}");
+        assert_eq!(simulation.body, body, "version {version}");
     }
 }

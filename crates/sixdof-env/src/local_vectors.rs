@@ -22,16 +22,27 @@ fn map_ned_error(error: NedError) -> LocalVectorError {
 
 fn ned_axes_in_ecef(frame: &LocalNed) -> Result<[[f64; 3]; 3], LocalVectorError> {
     let origin = frame.ned_to_ecef([0.0, 0.0, 0.0]).map_err(map_ned_error)?;
+    let zero = frame.ecef_to_ned(origin).map_err(map_ned_error)?;
     let units = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
-    let mut axes = [[0.0; 3]; 3];
-    for (axis, unit) in axes.iter_mut().zip(units) {
-        let tip = frame.ned_to_ecef(unit).map_err(map_ned_error)?;
-        *axis = [tip[0] - origin[0], tip[1] - origin[1], tip[2] - origin[2]];
-        if !axis.iter().copied().all(f64::is_finite) {
-            return Err(LocalVectorError::UnrepresentableOutput);
+    let mut rotation = [[0.0; 3]; 3];
+    for (column, unit) in units.into_iter().enumerate() {
+        let point = [
+            origin[0] + unit[0],
+            origin[1] + unit[1],
+            origin[2] + unit[2],
+        ];
+        let ned = frame.ecef_to_ned(point).map_err(map_ned_error)?;
+        for row in 0..3 {
+            rotation[row][column] = ned[row] - zero[row];
         }
     }
-    Ok(axes)
+    if !rotation
+        .into_iter()
+        .all(|row| row.into_iter().all(f64::is_finite))
+    {
+        return Err(LocalVectorError::UnrepresentableOutput);
+    }
+    Ok(rotation)
 }
 
 fn rotate_vector(axes: [[f64; 3]; 3], vector: [f64; 3]) -> [f64; 3] {

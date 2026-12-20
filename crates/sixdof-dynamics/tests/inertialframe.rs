@@ -139,3 +139,47 @@ fn transformed_basis_matches_the_original_inertial_trajectory() {
     }
     assert_eq!(first_failed, None, "first failing input {first_failed:?}");
 }
+
+#[test]
+fn untransformed_inertia_breaks_inertial_equivalence() {
+    let (mut original, mut original_clock) = (INITIAL, CLOCK);
+    let mut wrong = RigidBody6Dof {
+        quat_nb: BASIS,
+        omega_b: transform_spin(OMEGA),
+        ..INITIAL
+    };
+    let mut wrong_clock = CLOCK;
+    let original_norm = norm(inertial_momentum(IDENTITY, OMEGA, INERTIA));
+    let wrong_norm = norm(inertial_momentum(BASIS, wrong.omega_b, INERTIA));
+    let mut first_gap = inertial_gap(original, INERTIA, wrong, INERTIA);
+    let mut first_tick = 0;
+    let mut max_norm_drift = 0.0_f64;
+    for tick in 1..=STEPS {
+        advance(&mut original, &mut original_clock, INERTIA);
+        advance(&mut wrong, &mut wrong_clock, INERTIA);
+        let gap = inertial_gap(original, INERTIA, wrong, INERTIA);
+        if first_gap < 1e-3 && gap >= 1e-3 {
+            first_gap = gap;
+            first_tick = tick;
+        }
+        let original_drift = (norm(inertial_momentum(
+            original.quat_nb,
+            original.omega_b,
+            INERTIA,
+        )) - original_norm)
+            .abs()
+            / original_norm;
+        let wrong_drift =
+            (norm(inertial_momentum(wrong.quat_nb, wrong.omega_b, INERTIA)) - wrong_norm).abs()
+                / wrong_norm;
+        max_norm_drift = max_norm_drift.max(original_drift).max(wrong_drift);
+    }
+    assert!(
+        first_gap >= 1e-3,
+        "first failing input tick {first_tick} gap {first_gap}"
+    );
+    assert!(
+        max_norm_drift < 1e-9,
+        "momentum norm drifted by {max_norm_drift}"
+    );
+}

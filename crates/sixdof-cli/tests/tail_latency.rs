@@ -8,7 +8,7 @@ use sixdof_hil_proto::{
     lockstep::Lockstep,
     wire::{HilWireFrame, WireError},
 };
-use sixdof_sensors::{ideal_imu, IdealImuSample};
+use sixdof_sensors::{ideal_imu, ideal_pvt, simulated_pressure, IdealImuSample};
 use std::hint::black_box;
 
 const FRAME_CAPACITY: usize = 32;
@@ -87,6 +87,12 @@ fn tick(plant: &mut Plant, gust: &mut DrydenGust, link: &mut Lockstep<[u8; 8]>) 
         .expect("ISA range");
     black_box(air_density(atmosphere).expect("valid air density"));
     let imu = ideal_imu(&plant.body, GRAVITY_NED, GRAVITY_NED).expect("valid imu");
+    if sensor_due(clock.tick, BARO_PERIOD_TICKS) {
+        black_box(simulated_pressure(altitude_m).expect("altitude within ISA"));
+    }
+    if sensor_due(clock.tick, GNSS_PERIOD_TICKS) {
+        black_box(ideal_pvt(&plant.body).expect("valid pvt"));
+    }
     exchange(link, clock.tick.to_le_bytes(), clock.tick);
     let [north, east, _] = gust.step(clock.dt_ns).expect("fixed gust time step");
     plant.step([north, east, 0.0]).expect("valid plant step");

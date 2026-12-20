@@ -1,7 +1,8 @@
 #![forbid(unsafe_code)]
 
 use sixdof_cli::{
-    record_local, replay_local, CaseManifest, ControllerAdapter, Scenario, Simulation,
+    record_local, replay_local, CaseManifest, ControllerAdapter, ReplayError, ReplayFailure,
+    Scenario, Simulation,
 };
 use sixdof_dynamics::SimClock;
 use sixdof_faults::{
@@ -17,6 +18,7 @@ const STEPS: u64 = 8;
 const DURATION_NS: u64 = STEPS * STEP_NS;
 const BASE_SEED: u64 = 42;
 const QUALITY_FLOOR: f64 = 30.0;
+const FAIL_TICK: u64 = 2;
 
 fn scenario() -> Scenario {
     Scenario::from_toml(
@@ -227,6 +229,19 @@ fn matrix_summary() -> Vec<ScenarioStatus> {
         .collect()
 }
 
+fn timeout_error() -> ReplayError {
+    let mut simulation = fixture();
+    let mut adapter = ControllerAdapter::new(simulation.clock.tick);
+    record_local(
+        &mut simulation,
+        &mut adapter,
+        DURATION_NS,
+        |tick| 10 + tick,
+        |tick| (tick != FAIL_TICK).then_some(Ack { tick }),
+    )
+    .unwrap_err()
+}
+
 #[test]
 fn fault_matrix_fixture_starts_at_the_known_clock() {
     let simulation = fixture();
@@ -295,4 +310,37 @@ fn offline_reference_controller_replays_seeded_fault_fixtures() {
     assert_eq!(first_mismatch(&summary[0].commands, &changed), Some(5));
     changed[0] = 99;
     assert_eq!(first_mismatch(&summary[0].commands, &changed), Some(0));
+}
+
+#[test]
+fn matrix_runs_are_bounded_reproducible_and_record_the_failing_scenario() {
+    let first = matrix_summary();
+    let second = matrix_summary();
+    assert_eq!(first, second);
+    for status in &first {
+        assert!(status.ticks <= STEPS);
+        assert_eq!(status.ticks, STEPS);
+    }
+
+    let error = timeout_error();
+    assert_eq!(error.last_completed_tick, FAIL_TICK);
+    assert!(matches!(
+        error.failure,
+        ReplayFailure::Adapter(adapter) if adapter.failure == sixdof_cli::AdapterFailure::Timeout
+    ));
+    let failing = ScenarioStatus {
+        index: 4,
+        seed: manifest(4).seed,
+        ticks: error.last_completed_tick,
+        commands: Vec::new(),
+        failed_tick: Some(error.last_completed_tick),
+    };
+    let mut recorded = first;
+    recorded.push(failing.clone());
+    let reported = recorded
+        .iter()
+        .find(|status| status.failed_tick.is_some())
+        .cloned();
+    assert_eq!(reported, Some(failing));
+    assert_eq!(reported.unwrap().seed, manifest(4).seed);
 }

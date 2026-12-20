@@ -164,3 +164,45 @@ fn keeps_a_shallow_magnetic_field_observable() {
     let heading = tilt_compensated_heading(field_b, gravity_b).unwrap();
     assert_heading(heading, expected_heading(yaw, SHALLOW_NED));
 }
+
+#[test]
+fn rejects_nonfinite_and_degenerate_heading_inputs() {
+    let field = [2.0, 0.0, 5.0];
+    let gravity = [0.0, 0.0, 9.81];
+    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        for axis in 0..3 {
+            let mut bad_field = field;
+            let mut bad_gravity = gravity;
+            bad_field[axis] = bad;
+            bad_gravity[axis] = bad;
+            assert_eq!(
+                tilt_compensated_heading(bad_field, gravity),
+                Err(MagHeadingError::NonFiniteInput)
+            );
+            assert_eq!(
+                tilt_compensated_heading(field, bad_gravity),
+                Err(MagHeadingError::NonFiniteInput)
+            );
+        }
+    }
+    assert_eq!(
+        tilt_compensated_heading([0.0; 3], gravity),
+        Err(MagHeadingError::DegenerateField)
+    );
+    assert_eq!(
+        tilt_compensated_heading(field, [0.0; 3]),
+        Err(MagHeadingError::DegenerateGravity)
+    );
+    assert_eq!(
+        tilt_compensated_heading([0.0; 3], [0.0; 3]),
+        Err(MagHeadingError::DegenerateGravity)
+    );
+    assert_eq!(
+        tilt_compensated_heading([0.0; 3], [f64::NAN, 0.0, 9.81]),
+        Err(MagHeadingError::NonFiniteInput)
+    );
+    assert_eq!(
+        tilt_compensated_heading([f64::NAN, 0.0, 5.0], [0.0; 3]),
+        Err(MagHeadingError::NonFiniteInput)
+    );
+}

@@ -81,3 +81,24 @@ fn frozen_stream_matches_unobstructed_sensor_outside_the_hold() {
         }
     }
 }
+
+#[test]
+fn first_fresh_sample_after_release_matches_uninterrupted_hidden_state() {
+    let hidden = unobstructed_hidden();
+    let (frozen_hidden, frozen) = replay_hidden(&freeze_rules());
+    let last_held = frozen[(FREEZE_END - 1) as usize];
+    let fresh = frozen[FREEZE_END as usize];
+    assert_eq!(frozen_hidden, hidden);
+    assert_eq!(
+        last_held.value.to_bits(),
+        hidden[(FREEZE_START - 1) as usize].to_bits()
+    );
+    assert_eq!(last_held.clock, clock(FREEZE_START - 1));
+    assert_eq!(fresh.value.to_bits(), hidden[FREEZE_END as usize].to_bits());
+    assert_eq!(fresh.clock, clock(FREEZE_END));
+    assert_ne!(fresh.value.to_bits(), last_held.value.to_bits());
+    assert_ne!(
+        fresh.value.to_bits(),
+        hidden[FREEZE_START as usize].to_bits()
+    );
+}

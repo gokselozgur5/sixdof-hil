@@ -89,6 +89,17 @@ impl<'a> StreamDecoder<'a> {
         self.suffix_start = self.consumed;
         Some(result)
     }
+
+    /// Ends the recording and reports a clean delimiter or leftover suffix.
+    pub fn finish(&self) -> StreamFinish {
+        match self.pending {
+            Some(0) => StreamFinish::Complete,
+            Some(_) | None => StreamFinish::Incomplete {
+                offset: self.suffix_start,
+                error: StreamError::Record(records::RecordError::TruncatedRecord),
+            },
+        }
+    }
 }
 
 impl core::fmt::Display for StreamError {

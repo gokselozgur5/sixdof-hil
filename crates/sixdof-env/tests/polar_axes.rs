@@ -1,0 +1,47 @@
+use sixdof_env::LocalNed;
+
+const SEMI_MAJOR_AXIS_M: f64 = 6_378_137.0;
+const FLATTENING: f64 = 1.0 / 298.257_223_563;
+const ECCENTRICITY_SQUARED: f64 = FLATTENING * (2.0 - FLATTENING);
+
+fn on_polar_axis(lat_deg: f64) -> bool {
+    lat_deg.to_bits() == 90.0_f64.to_bits() || lat_deg.to_bits() == (-90.0_f64).to_bits()
+}
+
+fn independent_ecef(lat_deg: f64, lon_deg: f64, height_m: f64) -> [f64; 3] {
+    let (sin_lat, cos_lat) = lat_deg.to_radians().sin_cos();
+    let (sin_lon, cos_lon) = lon_deg.to_radians().sin_cos();
+    let n = SEMI_MAJOR_AXIS_M / (1.0 - ECCENTRICITY_SQUARED * sin_lat * sin_lat).sqrt();
+    let radial_m = if on_polar_axis(lat_deg) {
+        0.0
+    } else {
+        (n + height_m) * cos_lat
+    };
+    [
+        radial_m * cos_lon,
+        radial_m * sin_lon,
+        (n * (1.0 - ECCENTRICITY_SQUARED) + height_m) * sin_lat,
+    ]
+}
+
+fn orthonormal_ned(lat_deg: f64, lon_deg: f64) -> [[f64; 3]; 3] {
+    let (sin_lat, cos_lat) = lat_deg.to_radians().sin_cos();
+    let (sin_lon, cos_lon) = lon_deg.to_radians().sin_cos();
+    [
+        [-sin_lat * cos_lon, -sin_lat * sin_lon, cos_lat],
+        [-sin_lon, cos_lon, 0.0],
+        [-cos_lat * cos_lon, -cos_lat * sin_lon, -sin_lat],
+    ]
+}
+
+#[test]
+fn polar_origins_match_independent_ecef() {
+    for origin in [[90.0, 0.0, 0.0], [-90.0, 90.0, 25.0]] {
+        let frame = LocalNed::from_geodetic(origin[0], origin[1], origin[2]).unwrap();
+        let origin_ecef = independent_ecef(origin[0], origin[1], origin[2]);
+        let ned = frame.ecef_to_ned(origin_ecef).unwrap();
+        assert!(ned.into_iter().all(f64::is_finite), "{ned:?}");
+        assert_eq!(ned, [0.0, 0.0, 0.0]);
+        let _axes = orthonormal_ned(origin[0], origin[1]);
+    }
+}

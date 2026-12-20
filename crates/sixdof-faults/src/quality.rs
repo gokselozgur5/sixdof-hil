@@ -1,4 +1,4 @@
-use sixdof_dynamics::SimError;
+use sixdof_dynamics::{SimClock, SimError};
 
 /// A recorded observation-quality value at one simulation tick.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -27,5 +27,23 @@ impl<'a> QualityReplay<'a> {
             previous = Some(change.tick);
         }
         Ok(Self { changes })
+    }
+
+    /// Returns the quality recorded at the latest tick that is not after `clock`.
+    ///
+    /// The value changes on the recorded tick and is held until the next change.
+    /// Returns `None` before the first recorded tick.
+    pub fn quality_at(&self, clock: SimClock) -> Option<f64> {
+        self.changes
+            .iter()
+            .rfind(|change| change.tick <= clock.tick)
+            .map(|change| change.quality)
+    }
+
+    /// Attaches the replayed quality to a copy of `observation`.
+    ///
+    /// The source observation is left unchanged.
+    pub fn annotate<T: Copy>(&self, clock: SimClock, observation: T) -> (T, Option<f64>) {
+        (observation, self.quality_at(clock))
     }
 }

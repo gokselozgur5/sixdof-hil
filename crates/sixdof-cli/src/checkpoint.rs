@@ -13,3 +13,12 @@ pub enum CheckpointError {
     /// Restoring the rigid-body mass properties failed.
     Dynamics(sixdof_dynamics::SimError),
 }
+
+/// Pending local exchange captured with a scenario checkpoint.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExchangeSnapshot<C> {
+    pub tick: u64,
+    pub pending: Option<C>,
+    pub closed: bool,
+    pub responses: u64,
+}

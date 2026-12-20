@@ -33,18 +33,37 @@ fn reconstruct(lat: f64, lon: f64, height: f64) -> ([f64; 3], [f64; 3], [f64; 3]
     (reference, recovered, reconstructed)
 }
 
+fn require_reconstruction(lat: f64, lon: f64, height: f64, worst: &mut (f64, f64, f64, f64)) {
+    let (reference, _, reconstructed) = reconstruct(lat, lon, height);
+    let error_m = cartesian_m(reference, reconstructed);
+    if error_m > worst.0 {
+        *worst = (error_m, lat, lon, height);
+    }
+    assert!(
+        error_m < CARTESIAN_LIMIT_M,
+        "first failing input lat={lat} lon={lon} height={height} error_m={error_m}"
+    );
+}
+
 #[test]
 fn seeded_grid_reconstructs_cartesian_positions() {
-    for [lat, lon, height] in [
-        [0.0, 0.0, 0.0],
-        [90.0, 23.0, 120.0],
-        [-89.999, -180.0, -40.0],
-    ] {
-        let (reference, _, reconstructed) = reconstruct(lat, lon, height);
-        let error_m = cartesian_m(reference, reconstructed);
-        assert!(
-            error_m < CARTESIAN_LIMIT_M,
-            "first failing input lat={lat} lon={lon} height={height} error_m={error_m}"
-        );
+    let mut worst = (0.0, 0.0, 0.0, 0.0);
+    let latitudes = [-90.0, -89.999, -89.7, -45.0, 0.0, 45.0, 89.7, 89.999, 90.0];
+    let longitudes = [-180.0, -90.0, 0.0, 90.0, 179.999];
+    let heights = [-500.0, 0.0, 1_000.0, 20_000.0];
+    for lat in latitudes {
+        for lon in longitudes {
+            for height in heights {
+                require_reconstruction(lat, lon, height, &mut worst);
+            }
+        }
     }
+    assert!(
+        worst.0 < CARTESIAN_LIMIT_M,
+        "worst point lat={} lon={} height={} error_m={}",
+        worst.1,
+        worst.2,
+        worst.3,
+        worst.0
+    );
 }

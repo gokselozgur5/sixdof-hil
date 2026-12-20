@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use crate::{CaseManifest, CaseReport, MetricField, RunFailure};
+use crate::{CaseManifest, CaseReport, CaseState, MetricField, RunFailure};
 
 /// Outcome class used when grouping trials by reason and seed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -126,4 +126,24 @@ fn count_reasons(
             count,
         })
         .collect()
+}
+
+const METRIC_FIELDS: [MetricField; 8] = [
+    MetricField::Tick,
+    MetricField::TimeNs,
+    MetricField::PositionNed(0),
+    MetricField::PositionNed(1),
+    MetricField::PositionNed(2),
+    MetricField::VelocityBody(0),
+    MetricField::VelocityBody(1),
+    MetricField::VelocityBody(2),
+];
+
+fn metric_value(state: &CaseState, field: MetricField) -> f64 {
+    match field {
+        MetricField::Tick => state.tick as f64,
+        MetricField::TimeNs => state.time_ns as f64,
+        MetricField::PositionNed(axis) => state.position_ned[axis as usize],
+        MetricField::VelocityBody(axis) => state.velocity_body[axis as usize],
+    }
 }

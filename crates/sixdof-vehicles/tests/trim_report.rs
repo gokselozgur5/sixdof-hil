@@ -78,3 +78,27 @@ fn compression_perturbation_identifies_force_z_and_pitch() {
     assert!((value + 0.32).abs() < 1e-12);
     assert_eq!(gear.load(&reference).unwrap(), before);
 }
+
+#[test]
+fn invalid_trim_inputs_are_rejected() {
+    use sixdof_dynamics::SimError;
+    use sixdof_vehicles::TrimReportError;
+
+    let state = reference_state();
+    let wrench = reference_wrench(&state);
+    let gravity = [0.0, 0.0, 10.0];
+    assert_eq!(
+        TrimReport::evaluate(&state, 0.0, wrench, gravity),
+        Err(TrimReportError::NonPositiveMass)
+    );
+    assert_eq!(
+        TrimReport::evaluate(&state, f64::NAN, wrench, gravity),
+        Err(TrimReportError::NonFiniteInput)
+    );
+    let mut bad = state;
+    bad.quat_nb = [0.0; 4];
+    assert_eq!(
+        TrimReport::evaluate(&bad, 8.0, wrench, gravity),
+        Err(TrimReportError::Dynamics(SimError::QuaternionDegenerate))
+    );
+}

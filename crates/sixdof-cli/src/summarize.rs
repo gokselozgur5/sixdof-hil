@@ -147,3 +147,32 @@ fn metric_value(state: &CaseState, field: MetricField) -> f64 {
         MetricField::VelocityBody(axis) => state.velocity_body[axis as usize],
     }
 }
+
+fn collect_samples(
+    reports: &BTreeMap<u64, &CaseReport>,
+    field: MetricField,
+) -> Result<Vec<(f64, u64, u64)>, SummarizeError> {
+    let mut samples = Vec::new();
+    for report in reports.values() {
+        let Ok(state) = report.outcome else {
+            continue;
+        };
+        let value = metric_value(&state, field);
+        if !value.is_finite() {
+            return Err(SummarizeError::NonFiniteMetric {
+                index: report.manifest.index,
+            });
+        }
+        samples.push((value, report.manifest.index, report.manifest.seed));
+    }
+    samples.sort_by(|left, right| left.0.total_cmp(&right.0).then(left.1.cmp(&right.1)));
+    Ok(samples)
+}
+
+fn linked(sample: (f64, u64, u64)) -> LinkedExtremum {
+    LinkedExtremum {
+        value: sample.0,
+        index: sample.1,
+        seed: sample.2,
+    }
+}

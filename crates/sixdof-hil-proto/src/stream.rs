@@ -91,15 +91,55 @@ impl<'a> StreamDecoder<'a> {
     }
 
     /// Ends the recording and reports a clean delimiter or leftover suffix.
-    pub fn finish(&self) -> StreamFinish {
+    pub fn finish(&mut self) -> StreamFinish {
+        let offset = self.suffix_start;
         match self.pending {
             Some(0) => StreamFinish::Complete,
-            Some(_) | None => StreamFinish::Incomplete {
-                offset: self.suffix_start,
-                error: StreamError::Record(records::RecordError::TruncatedRecord),
+            Some(end) => StreamFinish::Incomplete {
+                offset,
+                error: self.classify_suffix(end),
+            },
+            None => StreamFinish::Incomplete {
+                offset,
+                error: StreamError::EncodedFrameTooLong,
             },
         }
     }
+
+    fn classify_suffix(&mut self, end: usize) -> StreamError {
+        if end >= self.encoded.len() {
+            return StreamError::EncodedFrameTooLong;
+        }
+        if cobs_suffix_truncated(&self.encoded[..end]) {
+            return StreamError::Cobs(cobs::CobsError::MalformedRecord);
+        }
+        self.encoded[end] = 0;
+        match cobs::decode(&self.encoded[..=end], self.decoded) {
+            Err(error) => StreamError::Cobs(error),
+            Ok(len) => match records::decode(&self.decoded[..len]) {
+                Ok(_) => StreamError::Cobs(cobs::CobsError::MalformedRecord),
+                Err(error) => StreamError::Record(error),
+            },
+        }
+    }
+}
+
+fn cobs_suffix_truncated(body: &[u8]) -> bool {
+    let mut rest = body;
+    while let Some((&code, tail)) = rest.split_first() {
+        let Some(count) = usize::from(code).checked_sub(1) else {
+            return false;
+        };
+        if tail.len() < count {
+            return true;
+        }
+        let (block, remaining) = tail.split_at(count);
+        if block.contains(&0) {
+            return false;
+        }
+        rest = remaining;
+    }
+    false
 }
 
 impl core::fmt::Display for StreamError {

@@ -124,3 +124,52 @@ pub fn record_local<C: Clone>(
     }
     Ok(transcript)
 }
+
+/// Replays recorded decisions without calling a controller.
+pub fn replay_local<C: Clone>(
+    simulation: &mut Simulation,
+    adapter: &mut ControllerAdapter<C>,
+    duration_ns: u64,
+    transcript: &LocalTranscript<C>,
+) -> Result<(), ReplayError> {
+    let end = duration_end(simulation, duration_ns)?;
+    let mut index = 0;
+    while simulation.clock.time_ns < end {
+        let tick = simulation.clock.tick;
+        let expected_time_ns = simulation.clock.time_ns;
+        let Some(decision) = transcript.records.get(index) else {
+            let found_time_ns = transcript
+                .records
+                .last()
+                .map(|record| record.time_ns)
+                .unwrap_or(expected_time_ns);
+            return Err(replay_error(
+                tick,
+                ReplayFailure::MissingRecord {
+                    tick,
+                    expected_time_ns,
+                    found_time_ns,
+                },
+            ));
+        };
+        if decision.tick != tick {
+            return Err(replay_error(
+                tick,
+                ReplayFailure::UnmatchedTick {
+                    expected_tick: tick,
+                    found_tick: decision.tick,
+                    expected_time_ns,
+                    found_time_ns: decision.time_ns,
+                },
+            ));
+        }
+        adapter
+            .issue(decision.input.clone())
+            .map_err(|error| replay_error(tick, ReplayFailure::Adapter(error)))?;
+        adapter
+            .complete_step(simulation, Some(decision.ack))
+            .map_err(|error| replay_error(tick, ReplayFailure::Adapter(error)))?;
+        index += 1;
+    }
+    Ok(())
+}

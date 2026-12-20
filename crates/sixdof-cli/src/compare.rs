@@ -1,4 +1,6 @@
-use crate::{CaseState, RunError};
+use std::collections::BTreeMap;
+
+use crate::{CaseReport, CaseState, RunError};
 
 /// Which trial matrix is missing a case identity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,4 +55,42 @@ pub struct MetricDelta {
     pub baseline: f64,
     pub candidate: f64,
     pub delta: f64,
+}
+
+/// Comparison of two offline trial matrices keyed by case index.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TrialComparison {
+    pub outcome_changes: Vec<OutcomeChange>,
+    pub metric_deltas: Vec<MetricDelta>,
+    pub omitted: Vec<OmittedCase>,
+    pub seed_mismatches: Vec<SeedMismatch>,
+}
+
+fn index_reports(
+    reports: &[CaseReport],
+    side: TrialSide,
+) -> Result<BTreeMap<u64, &CaseReport>, CompareError> {
+    let mut indexed = BTreeMap::new();
+    for report in reports {
+        let index = report.manifest.index;
+        if indexed.insert(index, report).is_some() {
+            return Err(CompareError::DuplicateIndex { index, side });
+        }
+    }
+    Ok(indexed)
+}
+
+/// Compares two trial matrices by stable case index.
+pub fn compare_trials(
+    baseline: &[CaseReport],
+    candidate: &[CaseReport],
+) -> Result<TrialComparison, CompareError> {
+    let _baseline = index_reports(baseline, TrialSide::Baseline)?;
+    let _candidate = index_reports(candidate, TrialSide::Candidate)?;
+    Ok(TrialComparison {
+        outcome_changes: Vec::new(),
+        metric_deltas: Vec::new(),
+        omitted: Vec::new(),
+        seed_mismatches: Vec::new(),
+    })
 }

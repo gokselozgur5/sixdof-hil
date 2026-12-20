@@ -46,3 +46,26 @@ fn reports_start_end_and_overlap_once_per_interval() {
     );
     assert_eq!(replay.dropped(), 0);
 }
+
+fn reading_bytes(source: &[f64]) -> Vec<u8> {
+    source
+        .iter()
+        .flat_map(|value| value.to_le_bytes())
+        .collect()
+}
+
+#[test]
+fn counts_dropped_records_without_changing_readings() {
+    let source = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0];
+    let before = reading_bytes(&source);
+    let annotations = [annotation(0, 2, 6), annotation(1, 4, 8)];
+    let mut replay = AnnotationReplay::<2>::new(&annotations);
+    let mut observed = Vec::new();
+    for (tick, reading) in source.into_iter().enumerate() {
+        observed.push(replay.observe(clock(tick as u64), reading).unwrap());
+    }
+    assert_eq!(replay.records().count(), 2);
+    assert_eq!(replay.dropped(), 4);
+    assert_eq!(observed, source);
+    assert_eq!(reading_bytes(&source), before);
+}

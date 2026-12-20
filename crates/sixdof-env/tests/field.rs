@@ -1,0 +1,25 @@
+use sixdof_env::geomagnetic_field;
+
+/// Fixed sensor-frame reference in north, east, down order.
+const SENSOR_REFERENCE_NED: [f64; 3] = [2.0, 3.0, 5.0];
+
+#[test]
+fn matches_documented_components_at_two_dates() {
+    assert_eq!(SENSOR_REFERENCE_NED[2], 5.0);
+    // NOAA WMM2025 Table 6 at the ellipsoid surface.
+    let fixtures = [
+        (2025.0, 80.0, 0.0, [6521.6, 145.9, 54791.5]),
+        (2025.0, 0.0, 120.0, [39677.8, -109.6, -10580.2]),
+        (2025.0, -80.0, 240.0, [6117.5, 15751.9, -52022.5]),
+        (2027.5, 80.0, 0.0, [6500.8, 294.5, 54869.4]),
+        (2027.5, 0.0, 120.0, [39701.6, -167.4, -10381.8]),
+        (2027.5, -80.0, 240.0, [6200.7, 15730.3, -51783.7]),
+    ];
+    for (epoch, lat, lon, expected) in fixtures {
+        let field = geomagnetic_field(lat, lon, 0.0, epoch).unwrap();
+        for (actual, want) in field.field_ned_nt.into_iter().zip(expected) {
+            assert!((actual - want).abs() < 0.1, "{epoch} {lat} {lon}: {actual}");
+        }
+        assert_eq!(field.field_ned_nt.len(), SENSOR_REFERENCE_NED.len());
+    }
+}

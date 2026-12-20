@@ -232,6 +232,46 @@ fn timed_partition_keeps_every_sample_in_one_group() {
     assert!(batch_ns > 0 && setup_ns > 0);
 }
 
+fn nearest_rank(sorted: &[u64], percentile: f64) -> u64 {
+    let rank = ((percentile / 100.0) * sorted.len() as f64).ceil() as usize;
+    sorted[rank.saturating_sub(1).min(sorted.len() - 1)]
+}
+
+fn worst_sample(samples: &[(u64, u64)]) -> (u64, u64) {
+    *samples
+        .iter()
+        .max_by_key(|sample| sample.1)
+        .expect("nonempty group")
+}
+
+fn report_group(label: &str, samples: &[(u64, u64)]) {
+    let mut latencies: Vec<u64> = samples.iter().map(|sample| sample.1).collect();
+    latencies.sort_unstable();
+    let (worst_tick, worst_ns) = worst_sample(samples);
+    eprintln!(
+        "{label}: count {}; min/p50/p95/p99/max ns: {}/{}/{}/{}/{}; \
+         worst tick {worst_tick} at {worst_ns} ns",
+        latencies.len(),
+        latencies[0],
+        nearest_rank(&latencies, 50.0),
+        nearest_rank(&latencies, 95.0),
+        nearest_rank(&latencies, 99.0),
+        latencies[latencies.len() - 1]
+    );
+}
+
+#[test]
+fn each_group_reports_distribution_and_worst_tick() {
+    let (ordinary, coincident, _, _) = measure_partitioned();
+    report_group("ordinary ticks", &ordinary);
+    report_group("coincident ticks", &coincident);
+    let (ordinary_tick, _) = worst_sample(&ordinary);
+    let (coincident_tick, _) = worst_sample(&coincident);
+    assert!(!coincident_deadlines(ordinary_tick));
+    assert!(coincident_deadlines(coincident_tick));
+    assert_eq!(ordinary.len() + coincident.len(), SAMPLES as usize);
+}
+
 const DT_NS: u64 = 1_000_000;
 const GRAVITY_NED: [f64; 3] = [0.0, 0.0, 9.81];
 

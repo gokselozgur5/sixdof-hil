@@ -40,6 +40,18 @@ fn horizontal_ratio(field_b: [f64; 3], gravity_b: [f64; 3], gravity_norm: f64) -
     ratio.is_finite().then_some(ratio)
 }
 
+fn derotated_heading(field_b: [f64; 3], gravity_b: [f64; 3]) -> f64 {
+    let [gx, gy, gz] = gravity_b;
+    let [bx, by, bz] = field_b;
+    let phi = gy.atan2(gz);
+    let (sin_phi, cos_phi) = phi.sin_cos();
+    let theta = (-gx).atan2(gy * sin_phi + gz * cos_phi);
+    let (sin_theta, cos_theta) = theta.sin_cos();
+    let bfx = bx * cos_theta + by * sin_theta * sin_phi + bz * sin_theta * cos_phi;
+    let bfy = by * cos_phi - bz * sin_phi;
+    (-bfy).atan2(bfx)
+}
+
 /// Clockwise magnetic heading of body forward, in radians on `(-pi, pi]`.
 ///
 /// `gravity_b` is acceleration in forward/right/down, positive down when level.
@@ -68,5 +80,10 @@ pub fn tilt_compensated_heading(
     if ratio <= UNOBSERVABLE_RATIO {
         return Err(MagHeadingError::UnobservableHeading);
     }
-    Err(MagHeadingError::NonFiniteHeading)
+    let heading = derotated_heading(field_b, gravity_b);
+    if heading.is_finite() {
+        Ok(heading)
+    } else {
+        Err(MagHeadingError::NonFiniteHeading)
+    }
 }

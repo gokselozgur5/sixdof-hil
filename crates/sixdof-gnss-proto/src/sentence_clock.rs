@@ -103,3 +103,49 @@ fn parse_fraction(fraction: Option<&str>) -> Result<u32, SentenceClockError> {
     }
     Ok(nanos)
 }
+
+fn parse_rmc_date(field: &str) -> Result<CivilDate, SentenceClockError> {
+    if field.len() != 6 || !field.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err(SentenceClockError::InvalidDate);
+    }
+    let day = field[0..2]
+        .parse()
+        .map_err(|_| SentenceClockError::InvalidDate)?;
+    let month = field[2..4]
+        .parse()
+        .map_err(|_| SentenceClockError::InvalidDate)?;
+    let yy: u16 = field[4..6]
+        .parse()
+        .map_err(|_| SentenceClockError::InvalidDate)?;
+    let year = if yy >= 80 { 1900 + yy } else { 2000 + yy };
+    civil_date(year, month, day)
+}
+
+fn parse_zda_date(day: &str, month: &str, year: &str) -> Result<CivilDate, SentenceClockError> {
+    if day.len() != 2 || month.len() != 2 || year.len() != 4 {
+        return Err(SentenceClockError::InvalidDate);
+    }
+    civil_date(
+        year.parse().map_err(|_| SentenceClockError::InvalidDate)?,
+        month.parse().map_err(|_| SentenceClockError::InvalidDate)?,
+        day.parse().map_err(|_| SentenceClockError::InvalidDate)?,
+    )
+}
+
+fn civil_date(year: u16, month: u8, day: u8) -> Result<CivilDate, SentenceClockError> {
+    let dim = days_in_month(year, month).ok_or(SentenceClockError::InvalidDate)?;
+    if day == 0 || day > dim {
+        return Err(SentenceClockError::InvalidDate);
+    }
+    Ok(CivilDate { year, month, day })
+}
+
+fn days_in_month(year: u16, month: u8) -> Option<u8> {
+    Some(match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) => 29,
+        2 => 28,
+        _ => return None,
+    })
+}

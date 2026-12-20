@@ -149,3 +149,29 @@ fn days_in_month(year: u16, month: u8) -> Option<u8> {
         _ => return None,
     })
 }
+
+fn next_day(date: CivilDate) -> Result<CivilDate, SentenceClockError> {
+    let dim = days_in_month(date.year, date.month).ok_or(SentenceClockError::InvalidDate)?;
+    if date.day < dim {
+        return Ok(CivilDate {
+            day: date.day + 1,
+            ..date
+        });
+    }
+    if date.month < 12 {
+        return Ok(CivilDate {
+            month: date.month + 1,
+            day: 1,
+            ..date
+        });
+    }
+    let year = date
+        .year
+        .checked_add(1)
+        .ok_or(SentenceClockError::InvalidDate)?;
+    Ok(CivilDate {
+        year,
+        month: 1,
+        day: 1,
+    })
+}

@@ -67,6 +67,31 @@ impl LocalNed {
         }
         Ok(ned_m)
     }
+
+    /// Recover the ECEF position in meters from local [north, east, down].
+    ///
+    /// # Errors
+    /// Rejects nonfinite inputs and unrepresentable results.
+    pub fn ned_to_ecef(&self, ned_m: [f64; 3]) -> Result<[f64; 3], NedError> {
+        if !ned_m.into_iter().all(f64::is_finite) {
+            return Err(NedError::NonFiniteInput);
+        }
+        let [north, east, down] = ned_m;
+        let dx = -self.sin_lat * self.cos_lon * north - self.sin_lon * east
+            - self.cos_lat * self.cos_lon * down;
+        let dy = -self.sin_lat * self.sin_lon * north + self.cos_lon * east
+            - self.cos_lat * self.sin_lon * down;
+        let dz = self.cos_lat * north - self.sin_lat * down;
+        let ecef_m = [
+            self.origin_ecef_m[0] + dx,
+            self.origin_ecef_m[1] + dy,
+            self.origin_ecef_m[2] + dz,
+        ];
+        if !ecef_m.into_iter().all(f64::is_finite) {
+            return Err(NedError::UnrepresentableOutput);
+        }
+        Ok(ecef_m)
+    }
 }
 
 fn map_ecef_error(error: EcefError) -> NedError {

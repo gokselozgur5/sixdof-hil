@@ -7,6 +7,7 @@ const GRAVITY_M_S2: f64 = 10.0;
 const STIFFNESS_N_PER_M: f64 = 800.0;
 const DROP_M: f64 = 0.2;
 const DT_NS: u64 = 100_000;
+const DT_S: f64 = 1e-4;
 const START: RigidBody6Dof = RigidBody6Dof {
     pos_ned: [0.0, 0.0, -DROP_M],
     vel_b: [0.0; 3],
@@ -29,8 +30,8 @@ fn independent_compression_balances_drop_energy() {
     assert!((spring_j - gravity_j).abs() < 1e-12);
 }
 
-fn drop_max_down_m() -> f64 {
-    let gear = GearContact::new([0.0; 3], 0.0, STIFFNESS_N_PER_M, 0.0).unwrap();
+fn drop_once(damping_n_s_per_m: f64) -> (f64, f64, f64) {
+    let gear = GearContact::new([0.0; 3], 0.0, STIFFNESS_N_PER_M, damping_n_s_per_m).unwrap();
     let mass =
         MassProperties::new(MASS_KG, [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]).unwrap();
     let mut state = START;
@@ -40,6 +41,8 @@ fn drop_max_down_m() -> f64 {
         dt_ns: DT_NS,
     };
     let mut max_down_m: f64 = 0.0;
+    let mut spring_j: f64 = 0.0;
+    let mut work_j = 0.0;
     for _ in 0..4_000 {
         let load = gear.load(&state).unwrap();
         let wrench = load.map_or(
@@ -50,14 +53,29 @@ fn drop_max_down_m() -> f64 {
             |contact| sum_body_wrench(&[contact]).unwrap(),
         );
         max_down_m = max_down_m.max(state.pos_ned[2]);
+        let compression_m = state.pos_ned[2].max(0.0);
+        spring_j = spring_j.max(0.5 * STIFFNESS_N_PER_M * compression_m * compression_m);
+        if load.is_some() {
+            work_j += damping_n_s_per_m * state.vel_b[2] * state.vel_b[2] * DT_S;
+        }
         state
             .step(&mut clock, &mass, wrench, [0.0, 0.0, GRAVITY_M_S2])
             .unwrap();
     }
-    max_down_m
+    (max_down_m, spring_j, work_j)
 }
 
 #[test]
 fn drop_matches_independent_max_compression() {
-    assert!((drop_max_down_m() - independent_max_compression_m()).abs() < 2e-4);
+    assert!((drop_once(0.0).0 - independent_max_compression_m()).abs() < 2e-4);
+}
+
+#[test]
+fn drop_tracks_spring_energy_and_damping_work() {
+    let expected_j = 0.5 * STIFFNESS_N_PER_M * independent_max_compression_m().powi(2);
+    let undamped = drop_once(0.0);
+    let damped = drop_once(20.0);
+    assert!((undamped.1 - expected_j).abs() < 0.02);
+    assert_eq!(undamped.2, 0.0);
+    assert!(damped.2 > 3.0);
 }

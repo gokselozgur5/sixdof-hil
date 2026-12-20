@@ -18,6 +18,42 @@ fn norm<const N: usize>(vector: [f64; N]) -> f64 {
         .sqrt()
 }
 
+#[derive(Clone, Copy, Debug)]
+struct Certificate {
+    seed: u64,
+    duration_ns: u64,
+    model: &'static str,
+    initial_energy_drift: f64,
+    initial_momentum_drift: f64,
+    worst_energy_drift: f64,
+    worst_momentum_drift: f64,
+    quaternion_norm_deviation: f64,
+}
+
+fn certify(seed: u64, duration_ns: u64, samples: &[(u64, RigidBody6Dof)]) -> Certificate {
+    let initial = samples[0].1;
+    let start = relative_drifts(initial, initial);
+    let mut worst = start;
+    for &(_, state) in samples {
+        let drifts = relative_drifts(initial, state);
+        for index in 0..3 {
+            if drifts[index] > worst[index] {
+                worst[index] = drifts[index];
+            }
+        }
+    }
+    Certificate {
+        seed,
+        duration_ns,
+        model: "diag(2,3,4)-torque-free",
+        initial_energy_drift: start[0],
+        initial_momentum_drift: start[1],
+        worst_energy_drift: worst[0],
+        worst_momentum_drift: worst[1],
+        quaternion_norm_deviation: worst[2],
+    }
+}
+
 fn relative_drifts(initial: RigidBody6Dof, state: RigidBody6Dof) -> [f64; 3] {
     let (energy0, momentum0) = rotational_invariants(initial);
     let (energy, momentum) = rotational_invariants(state);
@@ -64,4 +100,12 @@ fn independent_invariants_match_the_hand_computed_tumble_start() {
 fn initial_sample_reports_zero_energy_momentum_and_quaternion_drift() {
     let drifts = relative_drifts(INITIAL, INITIAL);
     assert_eq!(drifts, [0.0, 0.0, 0.0]);
+    let certificate = certify(42, 1_000_000, &[(0, INITIAL), (1, INITIAL)]);
+    assert_eq!((certificate.seed, certificate.duration_ns), (42, 1_000_000));
+    assert_eq!(certificate.model, "diag(2,3,4)-torque-free");
+    assert_eq!(certificate.initial_energy_drift, 0.0);
+    assert_eq!(certificate.initial_momentum_drift, 0.0);
+    assert_eq!(certificate.worst_energy_drift, 0.0);
+    assert_eq!(certificate.worst_momentum_drift, 0.0);
+    assert_eq!(certificate.quaternion_norm_deviation, 0.0);
 }

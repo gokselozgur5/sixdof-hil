@@ -228,6 +228,25 @@ fn traced_and_untraced_runs_produce_identical_states() {
     assert_eq!((trace.len, trace.omitted), (SAMPLES as usize, 0));
 }
 
+const FILL_CAPACITY: usize = 256;
+
+#[test]
+fn filled_trace_reports_omitted_records_without_changing_state() {
+    let (plain, _) = run_samples::<{ SAMPLES as usize }>(None);
+    let mut trace = MemoryTrace::<FILL_CAPACITY>::new();
+    let (traced, _) = run_samples(Some(&mut trace));
+    let expected_omitted = SAMPLES - FILL_CAPACITY as u64;
+    eprintln!(
+        "Trace capacity: {FILL_CAPACITY}; stored: {}; omitted: {}",
+        trace.len, trace.omitted
+    );
+    assert_eq!(plain.clock, traced.clock);
+    assert_eq!(plain.body, traced.body);
+    assert_eq!(trace.len, FILL_CAPACITY);
+    assert_eq!(trace.omitted, expected_omitted);
+    assert!(trace.omitted > 0);
+}
+
 const DT_NS: u64 = 1_000_000;
 const GRAVITY_NED: [f64; 3] = [0.0, 0.0, 9.81];
 

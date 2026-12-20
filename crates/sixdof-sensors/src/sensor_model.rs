@@ -242,3 +242,50 @@ impl ImuSensor {
         })
     }
 }
+
+impl<Rng> SensorModel<Rng> for ImuSensor {
+    type Sample = IdealImuSample;
+
+    fn sample(
+        &mut self,
+        clock: SimClock,
+        state: &RigidBody6Dof,
+        _rng: &mut Rng,
+    ) -> Result<Option<Self::Sample>, SimError> {
+        if !clock_step(clock, self.last)? {
+            return Ok(None);
+        }
+        let ideal = ideal_imu(state, self.acceleration_ned, self.gravity_ned)?;
+        let (next, due) = probe_schedule(&self.schedule, clock)?;
+        if !due {
+            self.schedule = next;
+            self.last = clock;
+            return Ok(None);
+        }
+        let white_saved = self.white.clone();
+        let walk_saved = self.walk.clone();
+        let drawn = self
+            .white
+            .sample(self.period_ns)
+            .map_err(|_| SimError::NonFiniteState)
+            .and_then(|white| {
+                let bias = self
+                    .walk
+                    .sample(self.period_ns)
+                    .map_err(|_| SimError::NonFiniteState)?;
+                add_noisy_imu(ideal, white, bias)
+            });
+        match drawn {
+            Ok(sample) => {
+                self.schedule = next;
+                self.last = clock;
+                Ok(Some(sample))
+            }
+            Err(error) => {
+                self.white = white_saved;
+                self.walk = walk_saved;
+                Err(error)
+            }
+        }
+    }
+}

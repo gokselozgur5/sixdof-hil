@@ -62,3 +62,22 @@ fn mirrored_lateral_components_cancel() {
         assert_eq!(total.torque_b[2], 0.0);
     }
 }
+
+#[test]
+fn pair_moment_matches_the_independent_sum() {
+    // Hover arm moments are [-36, 24, 0] and [36, 24, 0].
+    // Cruise arm moments are [0, 60, -36] and [0, 60, 36].
+    let fixtures = [
+        (0.0, [0.0, 48.0, 0.0]),
+        (FRAC_PI_2 / 2.0, [0.0, 14.0 * HALF_THRUST_N, 0.0]),
+        (FRAC_PI_2, [0.0, 120.0, 0.0]),
+    ];
+    for (angle, expected_torque_b) in fixtures {
+        let right = tilted_load(RIGHT_OFFSET_B, THRUST_N, angle).unwrap();
+        let left = tilted_load(LEFT_OFFSET_B, THRUST_N, angle).unwrap();
+        let total = sum_body_wrench(&[right, left]).unwrap();
+        for (actual, expected) in total.torque_b.into_iter().zip(expected_torque_b) {
+            assert!((actual - expected).abs() < 1e-12);
+        }
+    }
+}

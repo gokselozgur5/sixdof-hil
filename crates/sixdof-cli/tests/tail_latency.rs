@@ -9,7 +9,7 @@ use sixdof_hil_proto::{
     wire::{HilWireFrame, WireError},
 };
 use sixdof_sensors::{ideal_imu, ideal_pvt, simulated_pressure, IdealImuSample};
-use std::{hint::black_box, time::Instant};
+use std::{env::consts, hint::black_box, process::Command, time::Instant};
 
 const FRAME_CAPACITY: usize = 32;
 
@@ -270,6 +270,33 @@ fn each_group_reports_distribution_and_worst_tick() {
     assert!(!coincident_deadlines(ordinary_tick));
     assert!(coincident_deadlines(coincident_tick));
     assert_eq!(ordinary.len() + coincident.len(), SAMPLES as usize);
+}
+
+#[test]
+fn tail_latency_records_setup_apart_from_samples() {
+    let (ordinary, coincident, batch_ns, setup_ns) = measure_partitioned();
+    let compiler = Command::new(option_env!("RUSTC").unwrap_or("rustc"))
+        .arg("--version")
+        .output()
+        .expect("query rustc version");
+    assert!(compiler.status.success(), "rustc --version failed");
+    eprintln!(
+        "Target: {}-{}; compiler: {}; debug_assertions: {}; \
+         workload: synthetic RK4, ISA atmosphere, Dryden gusts (seed 17), \
+         1 kHz IMU, 50 Hz barometer, 10 Hz GNSS, COBS/CRC-32C command and acknowledgment; \
+         step: {DT_NS} ns; warm-up: {WARMUP} ticks; samples: {SAMPLES} ticks; \
+         ordinary: {}; coincident: {}; setup: {setup_ns} ns; batch: {batch_ns} ns",
+        consts::ARCH,
+        consts::OS,
+        String::from_utf8_lossy(&compiler.stdout).trim(),
+        cfg!(debug_assertions),
+        ordinary.len(),
+        coincident.len()
+    );
+    report_group("ordinary ticks", &ordinary);
+    report_group("coincident ticks", &coincident);
+    assert_eq!(ordinary.len() + coincident.len(), SAMPLES as usize);
+    assert!(batch_ns > 0 && setup_ns > 0);
 }
 
 const DT_NS: u64 = 1_000_000;

@@ -32,6 +32,8 @@ pub struct StreamDecoder<'a> {
     encoded: &'a mut [u8],
     decoded: &'a mut [u8],
     pending: Option<usize>,
+    consumed: usize,
+    suffix_start: usize,
 }
 
 impl<'a> StreamDecoder<'a> {
@@ -44,6 +46,8 @@ impl<'a> StreamDecoder<'a> {
             encoded,
             decoded,
             pending: Some(0),
+            consumed: 0,
+            suffix_start: 0,
         }
     }
 
@@ -62,6 +66,7 @@ impl<'a> StreamDecoder<'a> {
 
     /// Consumes one byte and returns an outcome only at a frame delimiter.
     pub fn push_byte(&mut self, byte: u8) -> Option<Result<&[u8], StreamError>> {
+        self.consumed = self.consumed.saturating_add(1);
         if byte != 0 {
             self.pending = self.pending.and_then(|index| {
                 *self.encoded.get_mut(index)? = byte;
@@ -72,12 +77,16 @@ impl<'a> StreamDecoder<'a> {
 
         let end = match self.pending.replace(0) {
             Some(end) if end < self.encoded.len() => end,
-            _ => return Some(Err(StreamError::EncodedFrameTooLong)),
+            _ => {
+                self.suffix_start = self.consumed;
+                return Some(Err(StreamError::EncodedFrameTooLong));
+            }
         };
         self.encoded[end] = 0;
         let result = cobs::decode(&self.encoded[..=end], self.decoded)
             .map_err(StreamError::Cobs)
             .and_then(|len| records::decode(&self.decoded[..len]).map_err(StreamError::Record));
+        self.suffix_start = self.consumed;
         Some(result)
     }
 }

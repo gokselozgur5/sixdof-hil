@@ -46,3 +46,47 @@ fn published_bounds_cover_zero_and_nonzero_payloads_at_block_boundaries() {
         }
     }
 }
+
+#[test]
+fn overflow_and_exact_fit_buffers_keep_guard_bytes() {
+    assert_eq!(
+        max_encoded_len(usize::MAX),
+        Err(cobs::CobsError::LengthOverflow)
+    );
+    assert_eq!(
+        max_encoded_len(usize::MAX - 2),
+        Err(cobs::CobsError::LengthOverflow)
+    );
+    assert_eq!(
+        HilWireFrame::max_encoded_len(usize::MAX),
+        Err(sixdof_dynamics::SimError::BufferTooSmall)
+    );
+
+    let payload = [0xA5; 255];
+    let bound = max_encoded_len(payload.len()).unwrap();
+    let mut out = vec![0x5A; bound + 2];
+    assert_eq!(encode(&payload, &mut out[..bound]), Ok(bound));
+    assert_eq!(&out[bound..], &[0x5A, 0x5A]);
+
+    let zeros = [0; 255];
+    let mut guarded = vec![0x5A; bound + 2];
+    let written = encode(&zeros, &mut guarded[..bound]).unwrap();
+    assert!(written < bound);
+    assert!(guarded[written..].iter().all(|&byte| byte == 0x5A));
+
+    let frame = HilWireFrame {
+        header: Header {
+            kind: FrameKind::Acknowledgment,
+            tick: u64::MAX,
+        },
+        payload: &payload,
+    };
+    let frame_bound = HilWireFrame::max_encoded_len(payload.len()).unwrap();
+    let mut scratch = vec![0; HEADER_LEN + payload.len() + CRC_LEN];
+    let mut wire = vec![0x5A; frame_bound + 2];
+    let written = frame
+        .encode_cobs_crc32c(&mut scratch, &mut wire[..frame_bound])
+        .unwrap();
+    assert!(written <= frame_bound);
+    assert_eq!(&wire[frame_bound..], &[0x5A, 0x5A]);
+}

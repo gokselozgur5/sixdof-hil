@@ -45,3 +45,36 @@ fn reference_fixture_reports_the_largest_residual_and_units() {
             )
     ));
 }
+
+#[test]
+fn compression_perturbation_identifies_force_z_and_pitch() {
+    let gear = GearContact::new([-1.0, 0.0, 0.0], 0.0, 320.0, 8.0).unwrap();
+    let rotor = tilted_load([1.0, 0.0, 0.0], 40.0, 0.0).unwrap();
+    let reference = reference_state();
+    let before = gear.load(&reference).unwrap();
+    let mut state = reference;
+    state.pos_ned[2] = 0.126;
+    let contact = gear.load(&state).unwrap().unwrap();
+    let wrench = sum_body_wrench(&[rotor, contact]).unwrap();
+    let report = TrimReport::evaluate(&state, 8.0, wrench, [0.0, 0.0, 10.0]).unwrap();
+    // One extra millimeter at 320 N/m is 0.32 N upward and -0.32 N m in pitch.
+    let expected_force = [0.0, 0.0, -0.32];
+    let expected_moment = [0.0, -0.32, 0.0];
+    for (actual, expected) in report.force_n.into_iter().zip(expected_force) {
+        assert!(
+            (actual - expected).abs() < 1e-12,
+            "force {actual} vs {expected}"
+        );
+    }
+    for (actual, expected) in report.moment_n_m.into_iter().zip(expected_moment) {
+        assert!(
+            (actual - expected).abs() < 1e-12,
+            "moment {actual} vs {expected}"
+        );
+    }
+    let (axis, value, unit) = report.largest_component();
+    eprintln!("perturbed residual {value:e} {unit} on {axis:?}");
+    assert_eq!((axis, unit), (TrimAxis::MomentY, "N m"));
+    assert!((value + 0.32).abs() < 1e-12);
+    assert_eq!(gear.load(&reference).unwrap(), before);
+}

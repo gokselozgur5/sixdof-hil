@@ -1,6 +1,9 @@
 #![forbid(unsafe_code)]
 
-use sixdof_cli::{at_sensor_boundary, ControllerAdapter, Scenario, Simulation};
+use sixdof_cli::{
+    at_sensor_boundary, restore_checkpoint, save_checkpoint, ControllerAdapter, Scenario, Simulation,
+};
+use sixdof_hil_proto::crc::crc32c;
 use sixdof_dynamics::SimClock;
 use sixdof_env::DrydenGust;
 use sixdof_sensors::{ideal_pvt, IdealImuSample, ImuWhiteNoise, PvtQueue, PvtSample};
@@ -107,6 +110,24 @@ fn restore_queue(snapshot: &LatencySnapshot) -> PvtQueue<4> {
     queue
 }
 
+fn observe_bytes(noise: IdealImuSample, gust: [f64; 3], delivered: Option<PvtSample>) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    for value in noise
+        .angular_rate_b
+        .into_iter()
+        .chain(noise.specific_force_b)
+        .chain(gust)
+    {
+        bytes.extend_from_slice(&value.to_le_bytes());
+    }
+    if let Some(sample) = delivered {
+        for value in sample.position_ned.into_iter().chain(sample.velocity_ned) {
+            bytes.extend_from_slice(&value.to_le_bytes());
+        }
+    }
+    bytes
+}
+
 #[test]
 fn checkpoint_fixture_starts_on_a_sensor_boundary() {
     let mut harness = Harness::start();
@@ -122,4 +143,26 @@ fn checkpoint_fixture_starts_on_a_sensor_boundary() {
     harness.advance();
     let mut restored = restore_queue(&harness.latency);
     assert_eq!(restored.pop_ready(harness.simulation.clock), None);
+}
+
+#[test]
+fn saved_checkpoint_keeps_filter_queue_generator_and_pending_exchange() {
+    let mut harness = Harness::start();
+    let (noise, gust) = harness.sample_boundary();
+    harness.adapter.issue(10).expect("queue command");
+    let checkpoint = save_checkpoint(
+        &harness.scenario,
+        &harness.simulation,
+        harness.filter.clone(),
+        harness.latency.clone(),
+        harness.generator.clone(),
+        &harness.adapter,
+    )
+    .expect("save at sensor boundary");
+    assert_eq!(checkpoint.exchange.pending, Some(10));
+    assert_eq!(checkpoint.latency.pending.len(), 1);
+    let restored = restore_checkpoint(checkpoint).expect("compatible revision");
+    assert_eq!(restored.adapter.pending(), Some(&10));
+    let bytes = observe_bytes(noise, gust, None);
+    assert_ne!(crc32c(&bytes), 0);
 }

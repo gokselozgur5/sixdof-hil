@@ -67,3 +67,14 @@ fn forward_axis_sweep_reconstructs_both_sides() {
         reconstruct_wind(vel_b, [0.0, offset, 0.0]);
     }
 }
+
+#[test]
+fn lateral_axis_sweep_reconstructs_both_sides() {
+    for sign in [1.0, -1.0] {
+        let vel_b = [0.0, sign * 20.0, 0.0];
+        for offset in [-2.0, -1e-9, 1e-9, 2.0] {
+            reconstruct_wind(vel_b, [offset, 0.0, 0.0]);
+            reconstruct_wind(vel_b, [0.0, 0.0, offset]);
+        }
+    }
+}

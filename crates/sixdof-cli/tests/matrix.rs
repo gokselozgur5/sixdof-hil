@@ -1,11 +1,14 @@
 #![forbid(unsafe_code)]
 
-use sixdof_cli::{CaseManifest, Scenario, Simulation};
+use sixdof_cli::{
+    record_local, replay_local, CaseManifest, ControllerAdapter, Scenario, Simulation,
+};
 use sixdof_dynamics::SimClock;
 use sixdof_faults::{
     NavigationReplay, ObservationRule, QualityChange, QualityReplay, ReplayGap, ReplayObservation,
     TickInterval,
 };
+use sixdof_hil_proto::ack::Ack;
 use sixdof_sensors::{PvtObservation, PvtSample};
 
 const STEP_NS: u64 = 100_000_000;
@@ -144,6 +147,39 @@ fn expected_commands(case: FaultCase) -> Vec<u64> {
         .collect()
 }
 
+fn live_commands(case: FaultCase) -> (Vec<u64>, Simulation, u64) {
+    let source = recording();
+    let changes = quality_series(case.degraded);
+    let quality = QualityReplay::new(&changes).unwrap();
+    let rules = dropout_rules(case.dropout);
+    let mut navigation = NavigationReplay::new(&rules);
+    let mut simulation = fixture();
+    let mut adapter = ControllerAdapter::new(simulation.clock.tick);
+    let transcript = record_local(
+        &mut simulation,
+        &mut adapter,
+        DURATION_NS,
+        |tick| {
+            let observed = navigation
+                .observe(clock_at(tick), Some(&source[tick as usize]))
+                .unwrap();
+            reference_command(tick, observed, quality.quality_at(clock_at(tick)))
+        },
+        |tick| Some(Ack { tick }),
+    )
+    .unwrap();
+    let commands = transcript
+        .records()
+        .iter()
+        .map(|record| record.input)
+        .collect::<Vec<_>>();
+    let mut replayed = fixture();
+    let mut replay_adapter = ControllerAdapter::new(replayed.clock.tick);
+    replay_local(&mut replayed, &mut replay_adapter, DURATION_NS, &transcript).unwrap();
+    assert_eq!(replayed.clock, simulation.clock);
+    (commands, replayed, replay_adapter.responses())
+}
+
 #[test]
 fn fault_matrix_fixture_starts_at_the_known_clock() {
     let simulation = fixture();
@@ -168,4 +204,8 @@ fn fault_matrix_fixture_starts_at_the_known_clock() {
     );
     assert_eq!(expected_commands(MATRIX[1])[3], 0);
     assert_eq!(expected_commands(MATRIX[2])[2], 1);
+    let (commands, simulation, responses) = live_commands(MATRIX[3]);
+    assert_eq!(commands, expected_commands(MATRIX[3]));
+    assert_eq!(simulation.clock.tick, STEPS);
+    assert_eq!(responses, STEPS);
 }

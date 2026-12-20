@@ -3,6 +3,7 @@ use sixdof_gnss_proto::ubx::decode_nav_pvt;
 
 const LAT_DEG: f64 = 45.6789012;
 const LON_DEG: f64 = -123.4567890;
+const UBX_DEG: f64 = 1e-7;
 
 // NAV-PVT at UTC 12:35:19. Independent CK_A/CK_B are C3 11.
 const UBX_FIX: [u8; 100] = [
@@ -16,6 +17,32 @@ const UBX_FIX: [u8; 100] = [
 ];
 
 const NMEA_FIX: &str = "$GPGGA,123519,4540.734072,N,12327.407340,W,1,08,0.9,123.456,M,46.9,M,,*51";
+const NMEA_MISSING: &str =
+    "$GPGGA,123519,4540.734072,N,12327.407340,W,0,08,0.9,123.456,M,46.9,M,,*50";
+const NMEA_LATE: &str = "$GPGGA,123520,4540.734072,N,12327.407340,W,1,08,0.9,123.456,M,46.9,M,,*5B";
+
+// Zero measurements with invalid LLH. Independent CK_A/CK_B are 65 4F.
+const UBX_NO_FIX: [u8; 100] = [
+    0xb5, 0x62, 0x01, 0x07, 0x5c, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x81, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x65, 0x4f,
+];
+
+fn ubx_deg(e7: i32) -> f64 {
+    f64::from(e7) * UBX_DEG
+}
+
+fn nmea_utc(sentence: &str) -> &str {
+    sentence.split(',').nth(1).unwrap()
+}
+
+fn ubx_utc(frame: &[u8; 100]) -> String {
+    format!("{:02}{:02}{:02}", frame[14], frame[15], frame[16])
+}
 
 #[test]
 fn paired_records_decode_known_resolution_and_validity() {
@@ -29,4 +56,23 @@ fn paired_records_decode_known_resolution_and_validity() {
     let nmea = decode_position(NMEA_FIX).unwrap().unwrap();
     assert!((nmea.latitude_deg - LAT_DEG).abs() < 1e-12, "{nmea:?}");
     assert!((nmea.longitude_deg - LON_DEG).abs() < 1e-12, "{nmea:?}");
+}
+
+#[test]
+fn paired_records_agree_or_expose_mismatch() {
+    let ubx = decode_nav_pvt(&UBX_FIX).unwrap();
+    let nmea = decode_position(NMEA_FIX).unwrap().unwrap();
+    assert!((nmea.latitude_deg - ubx_deg(ubx.latitude_e7)).abs() <= UBX_DEG);
+    assert!((nmea.longitude_deg - ubx_deg(ubx.longitude_e7)).abs() <= UBX_DEG);
+    assert_eq!(nmea_utc(NMEA_FIX), ubx_utc(&UBX_FIX));
+
+    assert_eq!(decode_position(NMEA_MISSING).unwrap(), None);
+    assert!(ubx.gnss_fix_ok);
+    let ubx_missing = decode_nav_pvt(&UBX_NO_FIX).unwrap();
+    assert!(!ubx_missing.gnss_fix_ok);
+    assert!(ubx_missing.invalid_llh);
+    assert!(decode_position(NMEA_FIX).unwrap().is_some());
+
+    assert_ne!(nmea_utc(NMEA_LATE), ubx_utc(&UBX_FIX));
+    assert!(decode_position(NMEA_LATE).unwrap().is_some());
 }

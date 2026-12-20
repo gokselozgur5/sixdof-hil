@@ -23,3 +23,21 @@ fn matches_documented_components_at_two_dates() {
         assert_eq!(field.field_ned_nt.len(), SENSOR_REFERENCE_NED.len());
     }
 }
+
+#[test]
+fn matches_documented_declination_and_inclination_at_two_dates() {
+    let fixtures = [
+        (2025.0, 80.0, 0.0, 1.28, 83.21),
+        (2025.0, 0.0, 120.0, -0.16, -14.93),
+        (2025.0, -80.0, 240.0, 68.78, -72.00),
+        (2027.5, 80.0, 0.0, 2.59, 83.24),
+        (2027.5, 0.0, 120.0, -0.24, -14.65),
+        (2027.5, -80.0, 240.0, 68.49, -71.92),
+    ];
+    for (epoch, lat, lon, declination, inclination) in fixtures {
+        let field = geomagnetic_field(lat, lon, 0.0, epoch).unwrap();
+        let actual = field.declination_deg.expect("heading");
+        assert!((actual - declination).abs() < 0.02);
+        assert!((field.inclination_deg - inclination).abs() < 0.02);
+    }
+}

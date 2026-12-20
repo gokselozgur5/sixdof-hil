@@ -1,4 +1,4 @@
-use sixdof_env::{ecef_velocity_to_ned, geodetic_to_ecef, LocalNed};
+use sixdof_env::{ecef_covariance_to_ned, ecef_velocity_to_ned, geodetic_to_ecef, LocalNed};
 
 fn ned_axes(lat_deg: f64, lon_deg: f64) -> [[f64; 3]; 3] {
     let (sin_lat, cos_lat) = lat_deg.to_radians().sin_cos();
@@ -12,6 +12,18 @@ fn ned_axes(lat_deg: f64, lon_deg: f64) -> [[f64; 3]; 3] {
 
 fn rotate(axes: [[f64; 3]; 3], vector: [f64; 3]) -> [f64; 3] {
     axes.map(|axis| axis[0] * vector[0] + axis[1] * vector[1] + axis[2] * vector[2])
+}
+
+fn rotate_covariance(axes: [[f64; 3]; 3], covariance: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
+    let mut rotated = [[0.0; 3]; 3];
+    for (row, axis_i) in axes.into_iter().enumerate() {
+        for (column, axis_j) in axes.into_iter().enumerate() {
+            let projected = rotate(covariance, axis_j);
+            rotated[row][column] =
+                axis_i[0] * projected[0] + axis_i[1] * projected[1] + axis_i[2] * projected[2];
+        }
+    }
+    rotated
 }
 
 fn assert_vec(actual: [f64; 3], expected: [f64; 3]) {
@@ -32,6 +44,7 @@ fn velocity_position_and_covariance_share_one_local_origin() {
         origin_ecef[2] + 3.25,
     ];
     let velocity_ecef = [4.0, -1.5, 2.25];
+    let covariance_ecef = [[4.0, 1.2, 0.3], [1.2, 3.0, -0.4], [0.3, -0.4, 2.0]];
     let delta = [
         position_ecef[0] - origin_ecef[0],
         position_ecef[1] - origin_ecef[1],
@@ -45,4 +58,9 @@ fn velocity_position_and_covariance_share_one_local_origin() {
         ecef_velocity_to_ned(&frame, velocity_ecef).unwrap(),
         rotate(axes, velocity_ecef),
     );
+    let covariance_ned = ecef_covariance_to_ned(&frame, covariance_ecef).unwrap();
+    let expected = rotate_covariance(axes, covariance_ecef);
+    for row in 0..3 {
+        assert_vec(covariance_ned[row], expected[row]);
+    }
 }

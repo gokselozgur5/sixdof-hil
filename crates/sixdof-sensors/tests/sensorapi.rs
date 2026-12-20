@@ -45,3 +45,41 @@ fn expected_times(first_ns: u64, period_ns: u64) -> Vec<u64> {
     }
     times
 }
+
+struct Quartet {
+    imu: ImuSensor,
+    mag: MagSensor,
+    baro: BaroSensor,
+    pvt: PvtSensor,
+}
+
+impl Quartet {
+    fn new() -> Self {
+        Self {
+            imu: ImuSensor::new(
+                period(DT),
+                DT,
+                START,
+                ACCEL_NED,
+                GRAVITY_NED,
+                31,
+                33,
+                [0.01, 0.02, 0.03],
+                [0.1, 0.2, 0.3],
+                [0.01, 0.02, 0.03],
+                [0.1, 0.2, 0.3],
+            )
+            .unwrap(),
+            mag: MagSensor::new(
+                period(10 * DT),
+                10 * DT,
+                START,
+                FIELD_NED,
+                IDENTITY_IRON,
+                ZERO_HARD_IRON,
+            ),
+            baro: BaroSensor::new(period(20 * DT), 20 * DT, START),
+            pvt: PvtSensor::new(period(100 * DT), 100 * DT, START),
+        }
+    }
+}

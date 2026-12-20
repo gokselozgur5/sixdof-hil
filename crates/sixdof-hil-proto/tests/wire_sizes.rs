@@ -1,6 +1,11 @@
-use sixdof_hil_proto::cobs::{encode, encoded_len, max_encoded_len};
+use sixdof_hil_proto::{
+    cobs::{self, encode, encoded_len, max_encoded_len},
+    header::{FrameKind, Header, HEADER_LEN},
+    wire::HilWireFrame,
+};
 
 const BLOCK_LENGTHS: &[usize] = &[0, 1, 253, 254, 255, 507, 508, 509];
+const CRC_LEN: usize = 4;
 
 fn encode_len(payload: &[u8]) -> usize {
     let mut out = vec![0; max_encoded_len(payload.len()).unwrap()];
@@ -20,5 +25,24 @@ fn published_bounds_cover_zero_and_nonzero_payloads_at_block_boundaries() {
         assert_eq!(nonzero_len, bound, "nonzero payload length {len}");
         assert_eq!(encode_len(&zeros), zero_len);
         assert_eq!(encode_len(&nonzero), nonzero_len);
+    }
+
+    for &payload_len in BLOCK_LENGTHS {
+        let bound = HilWireFrame::max_encoded_len(payload_len).unwrap();
+        for fill in [0_u8, 0xA5] {
+            let payload = vec![fill; payload_len];
+            let frame = HilWireFrame {
+                header: Header {
+                    kind: FrameKind::Command,
+                    tick: 1,
+                },
+                payload: &payload,
+            };
+            let mut scratch = vec![0; HEADER_LEN + payload_len + CRC_LEN];
+            let mut out = vec![0; bound];
+            let written = frame.encode_cobs_crc32c(&mut scratch, &mut out).unwrap();
+            assert!(written <= bound, "wire payload length {payload_len}");
+            assert_eq!(written, cobs::encoded_len(&scratch).unwrap());
+        }
     }
 }

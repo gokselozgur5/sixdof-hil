@@ -9,6 +9,7 @@ mod loads;
 mod stall;
 mod table;
 mod tilt;
+mod trim_report;
 mod velocity;
 mod wing;
 
@@ -19,5 +20,6 @@ pub use loads::{WingLoadError, WingReference};
 pub use stall::{StallBlend, StallError};
 pub use table::{TableError, WingTable};
 pub use tilt::{tilted_load, TiltError};
+pub use trim_report::{TrimAxis, TrimReport, TrimReportError};
 pub use velocity::body_air_velocity;
 pub use wing::{stalled_wing_load, wing_load, WingError};

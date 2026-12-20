@@ -1,12 +1,14 @@
 #![forbid(unsafe_code)]
 
 use sixdof_dynamics::{MassProperties, RigidBody6Dof, SimClock, SimError, Wrench};
+use sixdof_env::{air_density, isa_atmosphere, DrydenGust};
 use sixdof_hil_proto::{
     ack::Ack,
     header::{FrameKind, Header},
     lockstep::Lockstep,
     wire::{HilWireFrame, WireError},
 };
+use sixdof_sensors::{ideal_imu, simulated_pressure, IdealImuSample};
 use std::hint::black_box;
 
 const FRAME_CAPACITY: usize = 32;
@@ -75,6 +77,36 @@ fn local_exchange_releases_one_command_per_tick() {
     let mut link = Lockstep::new(0);
     exchange(&mut link, 1.0_f64.to_le_bytes(), 0);
     assert_eq!((link.tick(), link.pending()), (1, None));
+}
+
+fn tick(
+    plant: &mut Plant,
+    gust: &mut DrydenGust,
+    link: &mut Lockstep<[u8; 8]>,
+) -> (f64, IdealImuSample) {
+    let clock = plant.clock;
+    let altitude_m = -plant.body.pos_ned[2];
+    let atmosphere = isa_atmosphere(altitude_m)
+        .expect("finite altitude")
+        .expect("ISA range");
+    black_box(air_density(atmosphere).expect("valid air density"));
+    let pressure = simulated_pressure(altitude_m).expect("altitude within ISA");
+    let imu = ideal_imu(&plant.body, GRAVITY_NED, GRAVITY_NED).expect("valid imu");
+    exchange(link, pressure.to_le_bytes(), clock.tick);
+    let [north, east, _] = gust.step(clock.dt_ns).expect("fixed gust time step");
+    plant.step([north, east, 0.0]).expect("valid plant step");
+    assert_eq!(plant.clock.tick, link.tick());
+    (pressure, imu)
+}
+
+#[test]
+fn complete_tick_advances_plant_and_lockstep_together() {
+    let mut plant = Plant::new();
+    let mut gust = DrydenGust::new(DT_NS, 35.0, [100.0, 80.0, 50.0], [1.0, 0.8, 0.5], 17)
+        .expect("valid seeded gust model");
+    let mut link = Lockstep::new(plant.clock.tick);
+    tick(&mut plant, &mut gust, &mut link);
+    assert_eq!((plant.clock.tick, link.tick()), (1, 1));
 }
 
 const DT_NS: u64 = 1_000_000;

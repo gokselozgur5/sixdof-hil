@@ -1,4 +1,4 @@
-use sixdof_env::{geodetic_jacobian, geodetic_to_ecef};
+use sixdof_env::{geodetic_jacobian, geodetic_rates_to_ecef, geodetic_to_ecef};
 
 fn centered(lat: f64, lon: f64, height: f64, step: [f64; 3]) -> [f64; 3] {
     let plus = geodetic_to_ecef(lat + step[0], lon + step[1], height + step[2]).unwrap();
@@ -27,5 +27,33 @@ fn analytic_derivatives_match_centered_differences() {
                 );
             }
         }
+    }
+}
+
+#[test]
+fn units_stay_explicit_and_poles_report_rank_loss() {
+    let equator = geodetic_jacobian(0.0, 0.0, 0.0).unwrap();
+    let lat_m_per_deg = equator.ecef_m_per_unit[2][0];
+    let height_m_per_m = equator.ecef_m_per_unit[0][2];
+    assert!((lat_m_per_deg - 110_574.0).abs() < 50.0, "{lat_m_per_deg}");
+    assert!((height_m_per_m - 1.0).abs() < 1.0e-12, "{height_m_per_m}");
+    assert_eq!(equator.rank, 3);
+
+    let north = geodetic_rates_to_ecef(0.0, 0.0, 0.0, [1.0, 0.0, 0.0]).unwrap();
+    assert!((north[2] - lat_m_per_deg).abs() < 1.0e-9);
+
+    for lat in [90.0, -90.0] {
+        let polar = geodetic_jacobian(lat, 23.0, 10.0).unwrap();
+        assert_eq!(polar.rank, 2);
+        assert_eq!(
+            [
+                polar.ecef_m_per_unit[0][1],
+                polar.ecef_m_per_unit[1][1],
+                polar.ecef_m_per_unit[2][1]
+            ],
+            [0.0, 0.0, 0.0]
+        );
+        let moved = geodetic_rates_to_ecef(lat, 23.0, 10.0, [0.0, 1.0, 0.0]).unwrap();
+        assert_eq!(moved, [0.0, 0.0, 0.0]);
     }
 }

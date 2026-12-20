@@ -118,4 +118,37 @@ impl<C> ControllerAdapter<C> {
         }
         self.fail(AdapterFailure::Timeout)
     }
+
+    /// Advances the simulation only after one matching acknowledgment.
+    pub fn complete_step(
+        &mut self,
+        simulation: &mut crate::Simulation,
+        reply: Option<Ack>,
+    ) -> Result<Option<C>, AdapterError> {
+        if self.closed {
+            return Err(self.fail(AdapterFailure::Closed));
+        }
+        if simulation.clock.tick != self.tick() {
+            return Err(self.fail(AdapterFailure::ClockMismatch {
+                expected: self.tick(),
+                received: simulation.clock.tick,
+            }));
+        }
+        let Some(ack) = reply else {
+            return Err(self.timeout());
+        };
+        if ack.tick != self.tick() {
+            return self.accept(ack);
+        }
+        if self.pending().is_none() {
+            return Err(self.fail(AdapterFailure::NoPendingCommand));
+        }
+        if self.tick() == u64::MAX {
+            return Err(self.fail(AdapterFailure::TickOverflow));
+        }
+        if let Err(error) = simulation.step() {
+            return Err(self.fail(AdapterFailure::Dynamics(error)));
+        }
+        self.accept(ack)
+    }
 }

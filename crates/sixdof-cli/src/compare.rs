@@ -155,9 +155,7 @@ pub fn compare_trials(
                         );
                     }
                 }
-                (baseline_outcome, candidate_outcome)
-                    if baseline_outcome != candidate_outcome =>
-                {
+                (baseline_outcome, candidate_outcome) if baseline_outcome != candidate_outcome => {
                     outcome_changes.push(OutcomeChange {
                         index,
                         baseline: baseline_outcome,

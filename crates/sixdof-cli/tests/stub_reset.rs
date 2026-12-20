@@ -31,23 +31,38 @@ fn adapter_fixture_starts_the_known_initial_sequence() {
     assert_eq!(simulation.clock.dt_ns, STEP_NS);
 }
 
-fn replay_initial(simulation: &mut Simulation) -> (Vec<u64>, Vec<u64>) {
-    let mut adapter = ControllerAdapter::new(simulation.clock.tick);
+#[derive(Debug)]
+struct LocalStub {
+    run: u64,
+    adapter: ControllerAdapter<u64>,
+}
+
+impl LocalStub {
+    fn start(tick: u64) -> Self {
+        Self {
+            run: 1,
+            adapter: ControllerAdapter::new(tick),
+        }
+    }
+}
+
+fn replay_initial(stub: &mut LocalStub, simulation: &mut Simulation) -> (Vec<u64>, Vec<u64>) {
     let mut released = Vec::new();
     let mut ticks = Vec::new();
     for command in INITIAL {
-        adapter.issue(command).unwrap();
-        let response = adapter
+        stub.adapter.issue(command).unwrap();
+        let response = stub
+            .adapter
             .complete_step(
                 simulation,
                 Some(Ack {
-                    tick: adapter.tick(),
+                    tick: stub.adapter.tick(),
                 }),
             )
             .unwrap()
             .unwrap();
         released.push(response);
-        ticks.push(adapter.tick());
+        ticks.push(stub.adapter.tick());
     }
     (released, ticks)
 }
@@ -55,7 +70,9 @@ fn replay_initial(simulation: &mut Simulation) -> (Vec<u64>, Vec<u64>) {
 #[test]
 fn known_initial_sequence_matches_independent_ticks() {
     let mut simulation = fixture();
-    let (released, ticks) = replay_initial(&mut simulation);
+    let mut stub = LocalStub::start(simulation.clock.tick);
+    let (released, ticks) = replay_initial(&mut stub, &mut simulation);
+    assert_eq!(stub.run, 1);
     assert_eq!(released, INITIAL);
     assert_eq!(ticks, EXPECTED_TICKS);
     assert_eq!(simulation.clock.tick, 3);

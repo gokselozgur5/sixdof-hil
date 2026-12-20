@@ -56,11 +56,12 @@ impl LocalNed {
         if ![dx, dy, dz].into_iter().all(f64::is_finite) {
             return Err(NedError::UnrepresentableOutput);
         }
-        let north =
-            -self.sin_lat * self.cos_lon * dx - self.sin_lat * self.sin_lon * dy + self.cos_lat * dz;
+        let north = -self.sin_lat * self.cos_lon * dx - self.sin_lat * self.sin_lon * dy
+            + self.cos_lat * dz;
         let east = -self.sin_lon * dx + self.cos_lon * dy;
-        let down =
-            -self.cos_lat * self.cos_lon * dx - self.cos_lat * self.sin_lon * dy - self.sin_lat * dz;
+        let down = -self.cos_lat * self.cos_lon * dx
+            - self.cos_lat * self.sin_lon * dy
+            - self.sin_lat * dz;
         let ned_m = [north, east, down];
         if !ned_m.into_iter().all(f64::is_finite) {
             return Err(NedError::UnrepresentableOutput);
@@ -77,7 +78,8 @@ impl LocalNed {
             return Err(NedError::NonFiniteInput);
         }
         let [north, east, down] = ned_m;
-        let dx = -self.sin_lat * self.cos_lon * north - self.sin_lon * east
+        let dx = -self.sin_lat * self.cos_lon * north
+            - self.sin_lon * east
             - self.cos_lat * self.cos_lon * down;
         let dy = -self.sin_lat * self.sin_lon * north + self.cos_lon * east
             - self.cos_lat * self.sin_lon * down;

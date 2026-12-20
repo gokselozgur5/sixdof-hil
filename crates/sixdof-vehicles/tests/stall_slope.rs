@@ -123,3 +123,30 @@ fn continuous_kink_reports_the_pre_stall_transition_segment() {
         assert!((got_r - want_r).abs() < 1e-5, "right component {i}");
     }
 }
+
+#[test]
+fn kink_fixture_keeps_the_smallest_exposing_attack() {
+    let blend = StallBlend::new(table(1.0), table(0.5), INTERVAL).unwrap();
+    let mut exposing = Vec::new();
+    for sign in [-1.0, 1.0] {
+        for magnitude in INTERVAL {
+            let alpha = sign * magnitude;
+            if let Some(segments) = slope_jump(&blend, alpha) {
+                exposing.push((alpha, segments));
+            }
+        }
+    }
+    assert_eq!(exposing.len(), 4);
+    let smallest = exposing
+        .iter()
+        .copied()
+        .min_by(|a, b| a.0.abs().total_cmp(&b.0.abs()).then(a.0.total_cmp(&b.0)))
+        .unwrap();
+    assert_eq!(smallest, (-INTERVAL[0], ("transition", "pre-stall")));
+    assert_eq!(
+        slope_jump(&blend, INTERVAL[1]),
+        Some(("transition", "post-stall"))
+    );
+    let smooth = StallBlend::new(table(1.0), table(1.0), INTERVAL).unwrap();
+    assert_eq!(slope_jump(&smooth, INTERVAL[0]), None);
+}

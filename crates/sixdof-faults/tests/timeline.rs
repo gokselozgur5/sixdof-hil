@@ -3,7 +3,8 @@ use sixdof_faults::{
     AnnotationReplay, AuditKind, AuditRecord, NavigationReplay, ObservationRule, QualityChange,
     QualityReplay, ReplayAnnotation, ReplayGap, ReplayObservation, TickInterval,
 };
-use sixdof_sensors::{PvtObservation, PvtSample};
+use sixdof_sensors::{PeriodicSchedule, PvtObservation, PvtSample};
+use std::num::NonZeroU64;
 
 fn clock(tick: u64) -> SimClock {
     SimClock {
@@ -129,6 +130,47 @@ fn orders_start_overlap_and_shared_end_events() {
             record(3, 1, AuditKind::Overlap),
             record(6, 0, AuditKind::End),
             record(6, 1, AuditKind::End),
+        ]
+    );
+}
+
+#[test]
+fn mixed_rate_deadlines_restore_together_at_tick_six() {
+    let source = recording();
+    let changes = quality_series();
+    let quality = QualityReplay::new(&changes).unwrap();
+    let rules = outage_rules();
+    let mut navigation = NavigationReplay::new(&rules);
+    let start = clock(0);
+    let mut quality_rate = PeriodicSchedule::new(NonZeroU64::new(20).unwrap(), 20, start);
+    let mut gnss_rate = PeriodicSchedule::new(NonZeroU64::new(30).unwrap(), 30, start);
+    let mut quality_ticks = Vec::new();
+    let mut gnss_ticks = Vec::new();
+    for tick in 1..=8 {
+        let now = clock(tick);
+        let record = &source[(tick - 1) as usize];
+        let observed = navigation.observe(now, Some(record)).unwrap();
+        if quality_rate.poll(now).unwrap().is_some() {
+            quality_ticks.push((tick, quality.quality_at(now)));
+        }
+        if gnss_rate.poll(now).unwrap().is_some() {
+            gnss_ticks.push((tick, observed));
+        }
+    }
+    assert_eq!(
+        quality_ticks,
+        [
+            (2, Some(28.0)),
+            (4, Some(28.0)),
+            (6, Some(45.0)),
+            (8, Some(45.0))
+        ]
+    );
+    assert_eq!(
+        gnss_ticks,
+        [
+            (3, ReplayObservation::Unavailable),
+            (6, ReplayObservation::Fresh(source[5])),
         ]
     );
 }

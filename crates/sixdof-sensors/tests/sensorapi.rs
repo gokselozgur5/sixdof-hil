@@ -83,3 +83,41 @@ impl Quartet {
         }
     }
 }
+
+#[test]
+fn imu_only_emits_on_the_first_millisecond() {
+    let mut q = Quartet::new();
+    let clock = clock_at(1);
+    let mut rng = 0u64;
+    assert!(q.imu.sample(clock, &STATE, &mut rng).unwrap().is_some());
+    assert_eq!(q.mag.sample(clock, &STATE, &mut rng).unwrap(), None);
+    assert_eq!(q.baro.sample(clock, &STATE, &mut rng).unwrap(), None);
+    assert_eq!(q.pvt.sample(clock, &STATE, &mut rng).unwrap(), None);
+}
+
+#[test]
+fn mag_emits_without_baro_at_ten_milliseconds() {
+    let mut q = Quartet::new();
+    let mut rng = 0u64;
+    for tick in 1..=10 {
+        let clock = clock_at(tick);
+        let _ = q.imu.sample(clock, &STATE, &mut rng).unwrap();
+        let mag = q.mag.sample(clock, &STATE, &mut rng).unwrap();
+        let baro = q.baro.sample(clock, &STATE, &mut rng).unwrap();
+        let pvt = q.pvt.sample(clock, &STATE, &mut rng).unwrap();
+        if tick < 10 {
+            assert_eq!(mag, None, "mag at {tick}");
+        } else {
+            let expected =
+                magnetic_reading(STATE.quat_nb, FIELD_NED, IDENTITY_IRON, ZERO_HARD_IRON).unwrap();
+            assert_eq!(
+                mag,
+                Some(expected),
+                "mag first failing time {}",
+                clock.time_ns
+            );
+            assert_eq!(baro, None);
+            assert_eq!(pvt, None);
+        }
+    }
+}

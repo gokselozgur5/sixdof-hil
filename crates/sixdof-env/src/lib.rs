@@ -12,6 +12,7 @@ mod isa;
 mod lag;
 mod ned;
 mod noise;
+mod somigliana;
 mod wind;
 mod wrench;
 
@@ -23,5 +24,6 @@ pub use gust::{DrydenGust, GustError};
 pub use isa::{isa_atmosphere, IsaAtmosphere};
 pub use lag::{ActuatorLag, LagError};
 pub use ned::{LocalNed, NedError};
+pub use somigliana::SomiglianaError;
 pub use wind::{relative_air_velocity, wind_shear_ned, WindShearError};
 pub use wrench::{sum_body_wrench, AppliedLoad};

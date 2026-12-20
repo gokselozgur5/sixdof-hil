@@ -27,3 +27,20 @@ fn eastward_and_westward_crossings_keep_successive_increments() {
     );
     assert_eq!(increments(&unwrapped_west), [-0.5, -1.0, -0.5]);
 }
+
+#[test]
+fn gap_resets_continuity_and_half_turn_chooses_east() {
+    let records = [Some(179.0), Some(-179.0), None, Some(-179.0), Some(-178.5)];
+    let mut unwrapped = [None; 5];
+    unwrap_longitude_series(&records, &mut unwrapped).unwrap();
+    assert_eq!(
+        unwrapped,
+        [Some(179.0), Some(181.0), None, Some(-179.0), Some(-178.5)]
+    );
+
+    let half_turn = [Some(0.0), Some(-180.0), Some(0.0)];
+    let mut unwrapped_half = [None; 3];
+    unwrap_longitude_series(&half_turn, &mut unwrapped_half).unwrap();
+    assert_eq!(unwrapped_half, [Some(0.0), Some(180.0), Some(360.0)]);
+    assert_eq!(increments(&unwrapped_half), [180.0, 180.0]);
+}

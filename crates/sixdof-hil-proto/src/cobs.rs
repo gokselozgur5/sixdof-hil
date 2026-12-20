@@ -31,6 +31,23 @@ pub fn encoded_len(payload: &[u8]) -> Result<usize, CobsError> {
         .ok_or(CobsError::LengthOverflow)
 }
 
+/// Returns the worst-case encoded length for a payload of `payload_len` bytes.
+///
+/// The bound includes the terminating zero delimiter and does not inspect
+/// payload bytes. A destination of this size can hold any encoding of that
+/// length.
+///
+/// # Errors
+///
+/// Returns [`CobsError::LengthOverflow`] if the result cannot fit in `usize`.
+pub fn max_encoded_len(payload_len: usize) -> Result<usize, CobsError> {
+    let extra_blocks = payload_len.saturating_sub(1) / MAX_RUN;
+    payload_len
+        .checked_add(extra_blocks)
+        .and_then(|length| length.checked_add(2))
+        .ok_or(CobsError::LengthOverflow)
+}
+
 /// Encodes a payload as one COBS record with a trailing zero delimiter.
 ///
 /// Returns the number of bytes written. The destination is unchanged on error,

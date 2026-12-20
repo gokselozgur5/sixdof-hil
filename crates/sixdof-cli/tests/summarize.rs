@@ -1,6 +1,6 @@
 use sixdof_cli::{
     summarize_trials, CaseManifest, CaseReport, CaseState, LinkedExtremum, MetricField,
-    OutcomeReason,
+    OutcomeReason, RunError, RunFailure,
 };
 
 fn report(index: u64, seed: u64, north: f64) -> CaseReport {
@@ -54,6 +54,41 @@ fn counts_extrema_and_quantiles_match_a_manually_sorted_fixture() {
             value: 1.0,
             index: 0,
             seed: 11,
+        })
+    );
+}
+
+#[test]
+fn failed_and_missing_runs_stay_in_the_denominator() {
+    let mut failed = report(1, 22, 9.0);
+    failed.outcome = Err(RunError {
+        last_completed_tick: 1,
+        failure: RunFailure::MissingAck,
+    });
+    let reports = [report(0, 11, 1.0), failed, report(2, 33, 4.0)];
+    let missing = [CaseManifest {
+        index: 3,
+        seed: 44,
+        duration_ns: 200_000_000,
+    }];
+    let summary = summarize_trials(&reports, &missing).unwrap();
+    assert_eq!(summary.trial_count, 4);
+    assert_eq!(summary.success_count, 2);
+    assert_eq!(summary.failed_count, 1);
+    assert_eq!(summary.missing_count, 1);
+    let north = summary
+        .metrics
+        .iter()
+        .find(|metric| metric.field == MetricField::PositionNed(0))
+        .unwrap();
+    assert_eq!(north.sample_count, 2);
+    assert_eq!(north.denominator, 4);
+    assert_eq!(
+        north.max,
+        Some(LinkedExtremum {
+            value: 4.0,
+            index: 2,
+            seed: 33,
         })
     );
 }

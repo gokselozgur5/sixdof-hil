@@ -13,6 +13,20 @@ pub enum StreamError {
     Record(records::RecordError),
 }
 
+/// Result of ending a local recording.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum StreamFinish {
+    /// The stream ended on a delimiter or before any leftover byte.
+    Complete,
+    /// The stream ended inside a frame.
+    Incomplete {
+        /// Byte offset of the incomplete suffix from the start of the stream.
+        offset: usize,
+        /// Partial COBS code, truncated checksum, or another stream error.
+        error: StreamError,
+    },
+}
+
 /// A stream decoder backed by caller-owned scratch buffers.
 pub struct StreamDecoder<'a> {
     encoded: &'a mut [u8],

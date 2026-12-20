@@ -113,10 +113,14 @@ impl<'a, const CAP: usize> AnnotationReplay<'a, CAP> {
     }
 
     fn emit_range(&mut self, from: u64, to: u64) {
-        let mut after = None;
-        while let Some((key, record)) = self.next_event(from, to, after) {
+        let mut scan = Scan {
+            from,
+            to,
+            after: None,
+        };
+        while let Some((key, record)) = self.next_event(scan) {
             self.log.push(record);
-            after = Some(key);
+            scan.after = Some(key);
         }
     }
 
@@ -160,19 +164,7 @@ impl<'a, const CAP: usize> AnnotationReplay<'a, CAP> {
         }
     }
 
-    fn next_event(
-        &self,
-        from: u64,
-        to: u64,
-        after: Option<(u64, u8, usize, usize)>,
-    ) -> Option<((u64, u8, usize, usize), AuditRecord)> {
-        let after = after.map(|(tick, rank, channel, index)| EventKey {
-            tick,
-            rank,
-            channel,
-            index,
-        });
-        let scan = Scan { from, to, after };
+    fn next_event(&self, scan: Scan) -> Option<(EventKey, AuditRecord)> {
         let mut best = None;
         for (index, annotation) in self.annotations.iter().enumerate() {
             let channel = annotation.channel;
@@ -201,6 +193,6 @@ impl<'a, const CAP: usize> AnnotationReplay<'a, CAP> {
             };
             Self::consider(&mut best, scan, end, AuditKind::End);
         }
-        best.map(|(key, record)| ((key.tick, key.rank, key.channel, key.index), record))
+        best
     }
 }

@@ -10,6 +10,7 @@ mod mag;
 mod mag_heading;
 mod pvt;
 mod schedule;
+mod sensor_model;
 mod walk;
 mod white;
 
@@ -21,5 +22,6 @@ pub use mag::{magnetic_reading, MagnetometerError};
 pub use mag_heading::{tilt_compensated_heading, MagHeadingError};
 pub use pvt::{ideal_pvt, PvtObservation, PvtQueue, PvtQueueError, PvtSample};
 pub use schedule::{ClockOrderError, DeadlineOverflow, PeriodicSchedule};
+pub use sensor_model::SensorModel;
 pub use walk::{BiasWalkError, ImuBiasWalk};
 pub use white::{ImuWhiteNoise, WhiteNoiseError};

@@ -231,3 +231,36 @@ fn white_noise_report_records_period_seed_clusters_and_axis_slopes() {
         );
     }
 }
+
+const WALK_SEED: u64 = 32;
+const WALK_CLUSTERS: [usize; 5] = [16, 32, 64, 128, 256];
+
+fn bias_walk_report() -> NoiseReport {
+    let mut walk = sixdof_sensors::ImuBiasWalk::new(WALK_SEED, [0.01; 3], [0.1; 3]).unwrap();
+    let traces = collect_axes(SAMPLE_COUNT, || {
+        walk.sample(INTERVAL_NS)
+            .unwrap_or_else(|error| panic!("bias walk, seed {WALK_SEED}: {error:?}"))
+    });
+    noise_report(WALK_SEED, INTERVAL_NS, &WALK_CLUSTERS, &traces).unwrap()
+}
+
+#[test]
+fn bias_walk_report_records_period_seed_clusters_and_axis_slopes() {
+    let report = bias_walk_report();
+    println!("{report:?}");
+    assert_eq!(report.sample_period_ns, INTERVAL_NS);
+    assert_eq!(report.seed, WALK_SEED);
+    assert_eq!(
+        report.cluster_times_s,
+        WALK_CLUSTERS.map(|cluster| cluster_time_s(cluster, INTERVAL_NS))
+    );
+    assert_eq!(report.slopes.len(), AXES.len());
+    for (axis, slope) in AXES.into_iter().zip(&report.slopes) {
+        assert_eq!(slope.axis, axis);
+        assert!(
+            (slope.slope - 0.5).abs() <= 0.025,
+            "{axis} slope {}",
+            slope.slope
+        );
+    }
+}

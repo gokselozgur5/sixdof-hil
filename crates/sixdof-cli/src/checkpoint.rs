@@ -68,3 +68,33 @@ where
         exchange: adapter.capture_exchange(),
     })
 }
+
+/// Restored plant, adapter and saved sensor state.
+pub struct RestoredScenario<F, Q, G, C> {
+    pub simulation: crate::Simulation,
+    pub adapter: crate::adapter::ControllerAdapter<C>,
+    pub filter: F,
+    pub latency: Q,
+    pub generator: G,
+}
+
+/// Restores a checkpoint or refuses an incompatible model revision.
+pub fn restore_checkpoint<F, Q, G, C>(
+    checkpoint: ScenarioCheckpoint<F, Q, G, C>,
+) -> Result<RestoredScenario<F, Q, G, C>, CheckpointError> {
+    if checkpoint.model_revision != CHECKPOINT_MODEL_REVISION {
+        return Err(CheckpointError::IncompatibleModelRevision {
+            expected: CHECKPOINT_MODEL_REVISION,
+            found: checkpoint.model_revision,
+        });
+    }
+    let simulation =
+        crate::Simulation::restore(checkpoint.simulation).map_err(CheckpointError::Dynamics)?;
+    Ok(RestoredScenario {
+        simulation,
+        adapter: crate::adapter::ControllerAdapter::restore_exchange(checkpoint.exchange),
+        filter: checkpoint.filter,
+        latency: checkpoint.latency,
+        generator: checkpoint.generator,
+    })
+}

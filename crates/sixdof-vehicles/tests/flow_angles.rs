@@ -44,3 +44,26 @@ fn forward_flow_reconstructs_the_relative_vector() {
         expected,
     );
 }
+
+fn reconstruct_wind(vel_b: [f64; 3], wind_ned: [f64; 3]) {
+    let sample = air_data(&state(vel_b), wind_ned, sea_level()).unwrap();
+    let expected = [
+        vel_b[0] - wind_ned[0],
+        vel_b[1] - wind_ned[1],
+        vel_b[2] - wind_ned[2],
+    ];
+    close_vec(sample.velocity_b, expected);
+    close_vec(
+        reconstruct(sample.speed_mps, sample.alpha_rad, sample.beta_rad),
+        expected,
+    );
+}
+
+#[test]
+fn forward_axis_sweep_reconstructs_both_sides() {
+    let vel_b = [20.0, 0.0, 0.0];
+    for offset in [-2.0, -1e-9, 1e-9, 2.0] {
+        reconstruct_wind(vel_b, [0.0, 0.0, offset]);
+        reconstruct_wind(vel_b, [0.0, offset, 0.0]);
+    }
+}

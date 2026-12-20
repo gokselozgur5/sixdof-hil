@@ -91,3 +91,17 @@ fn replay(commands: &[u8]) -> Vec<TraceTick> {
     }
     history
 }
+
+#[test]
+fn late_measurement_change_locates_first_block_and_tick() {
+    let commands = [0_u8, 6, 0, 6, 0, 6, 0, 6, 0, 6, 0, 6];
+    let baseline = replay(&commands);
+    let mut changed = commands;
+    changed[10] = 12;
+    let candidate = replay(&changed);
+    assert_eq!(locate_divergence(&baseline, &baseline), None);
+    let mismatch = locate_divergence(&baseline, &candidate).expect("late change must diverge");
+    assert_eq!(mismatch.block, 10 / TRACE_BLOCK_TICKS);
+    assert_eq!(mismatch.tick, baseline[10].tick);
+    assert_eq!(mismatch.tick, 11);
+}

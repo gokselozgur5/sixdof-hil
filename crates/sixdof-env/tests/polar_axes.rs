@@ -98,3 +98,34 @@ fn neighboring_longitudes_and_near_pole_displacements_match_the_frame() {
         }
     }
 }
+
+#[test]
+fn reference_meridian_stays_apart_from_physical_pole_displacement() {
+    for lat in [90.0, -90.0] {
+        let height = 25.0;
+        let pole = independent_ecef(lat, 0.0, height);
+        let physical = [pole[0] + 1.0, pole[1], pole[2]];
+        let mut ranges = [0.0; 3];
+        let mut first = [0.0; 3];
+        for (index, lon) in [0.0, 90.0, -37.5].into_iter().enumerate() {
+            let frame = LocalNed::from_geodetic(lat, lon, height).unwrap();
+            let origin_ecef = independent_ecef(lat, lon, height);
+            assert_eq!(origin_ecef, pole);
+            assert_ned(frame.ecef_to_ned(origin_ecef).unwrap(), [0.0, 0.0, 0.0]);
+            let expected = project(origin_ecef, orthonormal_ned(lat, lon), physical);
+            let actual = frame.ecef_to_ned(physical).unwrap();
+            assert_ned(actual, expected);
+            ranges[index] =
+                (actual[0] * actual[0] + actual[1] * actual[1] + actual[2] * actual[2]).sqrt();
+            assert!(ranges[index].is_finite());
+            if index == 0 {
+                first = actual;
+            } else {
+                assert_ne!(actual, first);
+            }
+        }
+        for range in ranges {
+            assert!((range - 1.0).abs() < AXIS_LIMIT, "{range}");
+        }
+    }
+}

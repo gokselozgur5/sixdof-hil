@@ -1,5 +1,6 @@
 use sixdof_cli::{
-    compare_trials, CaseManifest, CaseReport, CaseState, MetricField, RunError, RunFailure,
+    compare_trials, CaseManifest, CaseReport, CaseState, MetricField, OmittedCase, RunError,
+    RunFailure, SeedMismatch, TrialSide,
 };
 
 fn report(index: u64, seed: u64, time_ns: u64, north: f64) -> CaseReport {
@@ -51,4 +52,38 @@ fn reports_changed_outcomes_and_metric_deltas_across_reordered_cases() {
             (2, MetricField::PositionNed(0), 0.5),
         ]
     );
+}
+
+#[test]
+fn omitted_cases_and_seed_mismatches_stay_apart_from_metric_deltas() {
+    let baseline = [
+        report(0, 11, 2_200_000_000, 0.0),
+        report(1, 22, 2_300_000_000, 1.0),
+        report(2, 33, 2_400_000_000, 2.0),
+    ];
+    let candidate = [
+        report(2, 33, 2_400_000_000, 2.5),
+        report(1, 99, 2_300_000_000, 9.0),
+    ];
+    let comparison = compare_trials(&baseline, &candidate).unwrap();
+    assert_eq!(
+        comparison.omitted,
+        [OmittedCase {
+            index: 0,
+            missing_from: TrialSide::Candidate,
+        }]
+    );
+    assert_eq!(
+        comparison.seed_mismatches,
+        [SeedMismatch {
+            index: 1,
+            baseline_seed: 22,
+            candidate_seed: 99,
+        }]
+    );
+    assert!(comparison.outcome_changes.is_empty());
+    assert_eq!(comparison.metric_deltas.len(), 1);
+    assert_eq!(comparison.metric_deltas[0].index, 2);
+    assert_eq!(comparison.metric_deltas[0].field, MetricField::PositionNed(0));
+    assert_eq!(comparison.metric_deltas[0].delta, 0.5);
 }

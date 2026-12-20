@@ -61,6 +61,19 @@ impl<C> ControllerAdapter<C> {
         self.exchange.pending()
     }
 
+    /// Captures the pending command and lockstep counters.
+    pub fn capture_exchange(&self) -> crate::checkpoint::ExchangeSnapshot<C>
+    where
+        C: Clone,
+    {
+        crate::checkpoint::ExchangeSnapshot {
+            tick: self.tick(),
+            pending: self.pending().cloned(),
+            closed: self.closed,
+            responses: self.responses,
+        }
+    }
+
     fn fail(&self, failure: AdapterFailure) -> AdapterError {
         AdapterError {
             last_completed_tick: self.tick(),

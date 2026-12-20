@@ -20,3 +20,20 @@ fn matches_equatorial_midlatitude_and_polar_gravity() {
         );
     }
 }
+
+#[test]
+fn keeps_north_south_symmetry_in_meters_per_second_squared() {
+    for lat_deg in [0.0, 15.0, 32.5, 45.0, 67.25, 90.0] {
+        let north_m_s2 = somigliana_gravity_m_s2(lat_deg).unwrap();
+        let south_m_s2 = somigliana_gravity_m_s2(-lat_deg).unwrap();
+        assert_eq!(
+            north_m_s2.to_bits(),
+            south_m_s2.to_bits(),
+            "{lat_deg} deg: {north_m_s2} m/s^2 != {south_m_s2} m/s^2"
+        );
+        assert!(
+            (9.78..9.84).contains(&north_m_s2),
+            "{lat_deg} deg: {north_m_s2} is outside local acceleration in m/s^2"
+        );
+    }
+}

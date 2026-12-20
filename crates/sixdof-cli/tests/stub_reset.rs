@@ -150,3 +150,42 @@ fn restart_after_interrupt_replays_the_known_initial_sequence() {
     assert_eq!(stub.run, 2);
     assert_eq!(simulation.clock.time_ns, EXPECTED_TIME_NS);
 }
+
+#[test]
+fn late_prior_session_ack_is_refused_and_new_run_is_retained() {
+    let mut simulation = fixture();
+    let mut stub = LocalStub::start(simulation.clock.tick);
+    stub.adapter.issue(INITIAL[0]).unwrap();
+    stub.adapter
+        .complete_step(&mut simulation, None)
+        .unwrap_err();
+    stub.restart();
+    stub.adapter.issue(INITIAL[0]).unwrap();
+
+    let refused = stub.complete_step(&mut simulation, RunAck { run: 1, tick: 0 });
+    assert_eq!(
+        refused,
+        Err(StubFailure::StaleRun {
+            expected: 2,
+            received: 1,
+        })
+    );
+    assert_eq!(stub.run, 2);
+    assert_eq!(stub.adapter.pending(), Some(&INITIAL[0]));
+    assert_eq!(stub.adapter.tick(), 0);
+    assert_eq!(simulation.clock.tick, 0);
+
+    let first = stub
+        .complete_step(&mut simulation, RunAck { run: 2, tick: 0 })
+        .unwrap();
+    assert_eq!(first, Some(INITIAL[0]));
+    stub.adapter.issue(INITIAL[1]).unwrap();
+    stub.complete_step(&mut simulation, RunAck { run: 2, tick: 1 })
+        .unwrap();
+    stub.adapter.issue(INITIAL[2]).unwrap();
+    stub.complete_step(&mut simulation, RunAck { run: 2, tick: 2 })
+        .unwrap();
+    assert_eq!(stub.run, 2);
+    assert_eq!(stub.adapter.tick(), 3);
+    assert_eq!(simulation.clock.time_ns, EXPECTED_TIME_NS);
+}

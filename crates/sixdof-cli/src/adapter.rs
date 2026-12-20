@@ -74,6 +74,21 @@ impl<C> ControllerAdapter<C> {
         }
     }
 
+    /// Restores a lockstep exchange, including a pending command.
+    pub fn restore_exchange(snapshot: crate::checkpoint::ExchangeSnapshot<C>) -> Self {
+        let mut adapter = Self {
+            exchange: Lockstep::new(snapshot.tick),
+            closed: snapshot.closed,
+            responses: snapshot.responses,
+        };
+        if let Some(command) = snapshot.pending {
+            if !snapshot.closed {
+                let _ = adapter.exchange.queue(command);
+            }
+        }
+        adapter
+    }
+
     fn fail(&self, failure: AdapterFailure) -> AdapterError {
         AdapterError {
             last_completed_tick: self.tick(),

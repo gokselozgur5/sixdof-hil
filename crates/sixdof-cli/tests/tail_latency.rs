@@ -172,6 +172,32 @@ fn complete_kilohertz_scenario_runs_plant_atmosphere_sensors_and_framing() {
     assert_ne!(plant.body.pos_ned[..2], [0.0; 2]);
 }
 
+fn partition_sample_ticks() -> (Vec<u64>, Vec<u64>) {
+    let mut ordinary = Vec::new();
+    let mut coincident = Vec::new();
+    for tick in WARMUP..WARMUP + SAMPLES {
+        if coincident_deadlines(tick) {
+            coincident.push(tick);
+        } else {
+            ordinary.push(tick);
+        }
+    }
+    (ordinary, coincident)
+}
+
+#[test]
+fn ordinary_and_coincident_ticks_cover_the_whole_run() {
+    let (ordinary, coincident) = partition_sample_ticks();
+    assert_eq!(ordinary.len() + coincident.len(), SAMPLES as usize);
+    assert_eq!(ordinary.len(), 9_500);
+    assert_eq!(coincident.len(), 500);
+    assert!(ordinary.iter().all(|&tick| !coincident_deadlines(tick)));
+    assert!(coincident.iter().all(|&tick| coincident_deadlines(tick)));
+    assert_eq!(ordinary.first().copied(), Some(WARMUP));
+    assert_eq!(coincident.first().copied(), Some(140));
+    assert_eq!(coincident.last().copied(), Some(10_120));
+}
+
 const DT_NS: u64 = 1_000_000;
 const GRAVITY_NED: [f64; 3] = [0.0, 0.0, 9.81];
 

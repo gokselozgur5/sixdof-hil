@@ -108,3 +108,52 @@ fn fitted_slope_uses_cluster_times_from_the_sample_period() {
     assert_eq!(cluster_time_s(1, INTERVAL_NS), 0.001);
     assert_eq!(cluster_time_s(2, INTERVAL_NS), 0.002);
 }
+
+#[derive(Debug, PartialEq)]
+struct AxisSlope {
+    axis: &'static str,
+    slope: f64,
+}
+
+#[derive(Debug, PartialEq)]
+struct NoiseReport {
+    sample_period_ns: u64,
+    seed: u64,
+    cluster_times_s: Vec<f64>,
+    slopes: Vec<AxisSlope>,
+}
+
+fn noise_report(
+    seed: u64,
+    period_ns: u64,
+    clusters: &[usize],
+    traces: &[(&'static str, Vec<f64>)],
+) -> Result<NoiseReport, AllanError> {
+    let mut slopes = Vec::with_capacity(traces.len());
+    for (axis, trace) in traces {
+        slopes.push(AxisSlope {
+            axis,
+            slope: fit_axis_slope(trace, clusters, period_ns)?,
+        });
+    }
+    Ok(NoiseReport {
+        sample_period_ns: period_ns,
+        seed,
+        cluster_times_s: clusters
+            .iter()
+            .map(|&cluster| cluster_time_s(cluster, period_ns))
+            .collect(),
+        slopes,
+    })
+}
+
+#[test]
+fn report_records_period_seed_clusters_and_fitted_slope() {
+    let traces = [("gyro forward", vec![1.0, 2.0, 3.0, 6.0, 11.0, 18.0])];
+    let report = noise_report(7, INTERVAL_NS, &[1, 2], &traces).unwrap();
+    assert_eq!(report.sample_period_ns, INTERVAL_NS);
+    assert_eq!(report.seed, 7);
+    assert_eq!(report.cluster_times_s, [0.001, 0.002]);
+    assert_eq!(report.slopes[0].axis, "gyro forward");
+    assert!(report.slopes[0].slope.is_finite());
+}

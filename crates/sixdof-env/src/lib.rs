@@ -26,7 +26,7 @@ pub use gravity::uniform_gravity_force;
 pub use gust::{DrydenGust, GustError};
 pub use isa::{isa_atmosphere, IsaAtmosphere};
 pub use lag::{ActuatorLag, LagError};
-pub use local_vectors::LocalVectorError;
+pub use local_vectors::{ecef_covariance_to_ned, ecef_velocity_to_ned, LocalVectorError};
 pub use ned::{LocalNed, NedError};
 pub use somigliana::{somigliana_gravity_m_s2, SomiglianaError};
 pub use wind::{relative_air_velocity, wind_shear_ned, WindShearError};

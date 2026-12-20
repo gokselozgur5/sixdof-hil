@@ -65,3 +65,35 @@ fn first_slot_mismatch(left: &TraceBlock, right: &TraceBlock) -> Option<u64> {
     }
     None
 }
+
+/// Locates the first mismatched block and tick between two histories.
+///
+/// Equal prefixes with different lengths are a mismatch at the first extra tick.
+pub fn locate_divergence(baseline: &[TraceTick], candidate: &[TraceTick]) -> Option<TraceMismatch> {
+    let left = pack_trace_blocks(baseline);
+    let right = pack_trace_blocks(candidate);
+    let shared = left.len().min(right.len());
+    for index in 0..shared {
+        if left[index] != right[index] {
+            let tick = first_slot_mismatch(&left[index], &right[index])
+                .expect("unequal blocks differ in at least one slot");
+            return Some(TraceMismatch { block: index, tick });
+        }
+    }
+    if baseline.len() == candidate.len() {
+        return None;
+    }
+    let extra = if baseline.len() > candidate.len() {
+        baseline[candidate.len()]
+    } else {
+        candidate[baseline.len()]
+    };
+    Some(TraceMismatch {
+        block: extra_block_index(baseline.len().min(candidate.len())),
+        tick: extra.tick,
+    })
+}
+
+fn extra_block_index(shared_len: usize) -> usize {
+    shared_len / TRACE_BLOCK_TICKS
+}

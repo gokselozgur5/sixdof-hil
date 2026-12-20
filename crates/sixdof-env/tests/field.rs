@@ -1,4 +1,4 @@
-use sixdof_env::geomagnetic_field;
+use sixdof_env::{geomagnetic_field, FieldError};
 
 /// Fixed sensor-frame reference in north, east, down order.
 const SENSOR_REFERENCE_NED: [f64; 3] = [2.0, 3.0, 5.0];
@@ -40,4 +40,20 @@ fn matches_documented_declination_and_inclination_at_two_dates() {
         assert!((actual - declination).abs() < 0.02);
         assert!((field.inclination_deg - inclination).abs() < 0.02);
     }
+}
+
+#[test]
+fn rejects_unavailable_epochs_and_undefined_heading() {
+    assert_eq!(
+        geomagnetic_field(0.0, 0.0, 0.0, 2024.9),
+        Err(FieldError::UnavailableEpoch)
+    );
+    assert_eq!(
+        geomagnetic_field(0.0, 0.0, 0.0, 2030.1),
+        Err(FieldError::UnavailableEpoch)
+    );
+    // NOAA WMM2025 test point inside the blackout zone: H = 1504 nT.
+    let polar = geomagnetic_field(89.0, -121.0, 28_000.0, 2025.0).unwrap();
+    assert!(polar.horizontal_nt < 2000.0);
+    assert_eq!(polar.declination_deg, None);
 }

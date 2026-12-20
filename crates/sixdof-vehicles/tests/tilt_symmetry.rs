@@ -1,4 +1,4 @@
-use sixdof_env::AppliedLoad;
+use sixdof_env::{sum_body_wrench, AppliedLoad};
 use sixdof_vehicles::tilted_load;
 use std::f64::consts::FRAC_PI_2;
 
@@ -47,5 +47,18 @@ fn tilted_pair_is_the_center_plane_reflection() {
         for (actual, expected) in left.force_b.into_iter().zip(force_b) {
             assert!((actual - expected).abs() < 1e-12);
         }
+    }
+}
+
+#[test]
+fn mirrored_lateral_components_cancel() {
+    for angle in [0.0, FRAC_PI_2 / 2.0, FRAC_PI_2] {
+        let right = tilted_load(RIGHT_OFFSET_B, THRUST_N, angle).unwrap();
+        let left = tilted_load(LEFT_OFFSET_B, THRUST_N, angle).unwrap();
+        assert_eq!(right.force_b[1] + left.force_b[1], 0.0);
+        let total = sum_body_wrench(&[right, left]).unwrap();
+        assert_eq!(total.force_b[1], 0.0);
+        assert_eq!(total.torque_b[0], 0.0);
+        assert_eq!(total.torque_b[2], 0.0);
     }
 }

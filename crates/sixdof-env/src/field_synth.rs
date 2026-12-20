@@ -31,7 +31,12 @@ pub(crate) fn synthesize_ned(
             xp -= power * gcs * dp[n][m];
             zp -= (n + 1) as f64 * power * gcs * p[n][m];
             yp += east_term(
-                m, g, h, sin_m, cos_m, p[n][m], dp[n][m], sin_gc, cos_gc, power,
+                m,
+                [g, h],
+                [sin_m, cos_m],
+                [p[n][m], dp[n][m]],
+                [sin_gc, cos_gc],
+                power,
             );
         }
     }

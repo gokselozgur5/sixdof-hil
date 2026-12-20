@@ -1,6 +1,4 @@
-use sixdof_env::{
-    geodetic_jacobian, geodetic_rates_to_ecef, geodetic_to_ecef, EcefRatesError,
-};
+use sixdof_env::{geodetic_jacobian, geodetic_rates_to_ecef, geodetic_to_ecef, EcefRatesError};
 
 fn centered(lat: f64, lon: f64, height: f64, step: [f64; 3]) -> [f64; 3] {
     let plus = geodetic_to_ecef(lat + step[0], lon + step[1], height + step[2]).unwrap();

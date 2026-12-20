@@ -1,5 +1,7 @@
 //! Equilibrium residuals reported by force and moment axis.
 
+use sixdof_dynamics::{ned_to_body, RigidBody6Dof, Wrench};
+
 /// Invalid input to an equilibrium residual report.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TrimReportError {
@@ -39,4 +41,48 @@ pub struct TrimReport {
     pub force_n: [f64; 3],
     /// Applied moment about the body origin, in newton-meters.
     pub moment_n_m: [f64; 3],
+}
+
+impl TrimReport {
+    /// Reports static force and moment imbalance at the body origin.
+    ///
+    /// Gravity is a NED acceleration in m/s^2. Weight is added to the applied
+    /// force after rotation into body axes. The mass center is the origin.
+    ///
+    /// # Errors
+    /// Rejects nonfinite inputs, nonpositive mass, and invalid attitude.
+    pub fn evaluate(
+        state: &RigidBody6Dof,
+        mass_kg: f64,
+        wrench: Wrench,
+        gravity_ned: [f64; 3],
+    ) -> Result<Self, TrimReportError> {
+        let mut inputs = state
+            .pos_ned
+            .into_iter()
+            .chain(state.vel_b)
+            .chain(state.quat_nb)
+            .chain(state.omega_b)
+            .chain(wrench.force_b)
+            .chain(wrench.torque_b)
+            .chain(gravity_ned)
+            .chain([mass_kg]);
+        if !inputs.all(f64::is_finite) {
+            return Err(TrimReportError::NonFiniteInput);
+        }
+        if mass_kg <= 0.0 {
+            return Err(TrimReportError::NonPositiveMass);
+        }
+        let gravity_b =
+            ned_to_body(state.quat_nb, gravity_ned).map_err(TrimReportError::Dynamics)?;
+        let force_n = std::array::from_fn(|i| wrench.force_b[i] + mass_kg * gravity_b[i]);
+        let moment_n_m = wrench.torque_b;
+        if !force_n.into_iter().chain(moment_n_m).all(f64::is_finite) {
+            return Err(TrimReportError::NonFiniteInput);
+        }
+        Ok(Self {
+            force_n,
+            moment_n_m,
+        })
+    }
 }

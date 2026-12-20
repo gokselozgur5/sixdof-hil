@@ -94,3 +94,39 @@ fn recovers_heading_on_compound_tilt_poses() {
         assert_heading(heading, expected_heading(yaw, FIELD_NED));
     }
 }
+
+const FIELD_EAST_NED: [f64; 3] = [2.0, 3.0, 5.0];
+
+#[test]
+fn recovers_heading_with_an_east_field_component() {
+    let yaw = 40.0_f64.to_radians();
+    for (quat, pose_yaw) in [
+        ([1.0, 0.0, 0.0, 0.0], 0.0),
+        (
+            quat_rpy(20.0_f64.to_radians(), -15.0_f64.to_radians(), yaw),
+            yaw,
+        ),
+    ] {
+        let (field_b, gravity_b) = body_sample(quat, FIELD_EAST_NED);
+        let heading = tilt_compensated_heading(field_b, gravity_b).unwrap();
+        assert_heading(heading, expected_heading(pose_yaw, FIELD_EAST_NED));
+        assert!(wrap_pi(heading - pose_yaw).abs() > 0.2);
+    }
+}
+
+#[test]
+fn rejects_specific_force_as_gravity_on_a_compound_pose() {
+    let yaw = 40.0_f64.to_radians();
+    let quat = quat_rpy(20.0_f64.to_radians(), -15.0_f64.to_radians(), yaw);
+    let (field_b, gravity_b) = body_sample(quat, FIELD_NED);
+    let heading = tilt_compensated_heading(field_b, gravity_b).unwrap();
+    assert_heading(heading, expected_heading(yaw, FIELD_NED));
+    let flipped = gravity_b.map(|component| -component);
+    let wrong = tilt_compensated_heading(field_b, flipped).unwrap();
+    assert!(wrap_pi(wrong - heading).abs() > 1.0);
+    let scaled = ned_to_body(quat, [0.0, 0.0, 9.80665]).unwrap();
+    assert_heading(
+        tilt_compensated_heading(field_b, scaled).unwrap(),
+        expected_heading(yaw, FIELD_NED),
+    );
+}

@@ -1,8 +1,8 @@
 #![forbid(unsafe_code)]
 
-use sixdof_cli::{ControllerAdapter, Scenario, Simulation};
+use sixdof_cli::{at_sensor_boundary, ControllerAdapter, Scenario, Simulation};
 use sixdof_env::DrydenGust;
-use sixdof_sensors::{ImuWhiteNoise, PvtQueue, PvtSample};
+use sixdof_sensors::{ideal_pvt, IdealImuSample, ImuWhiteNoise, PvtQueue, PvtSample};
 
 const SCENARIO: &str = r#"
 seed = 42
@@ -11,6 +11,7 @@ time_step = { value = 50, unit = "ms" }
 sensors = [{ id = "imu", period = { value = 100, unit = "ms" } }]
 "#;
 const DT_NS: u64 = 50_000_000;
+const PERIOD_NS: u64 = 100_000_000;
 const LATENCY_NS: u64 = 150_000_000;
 const START_NS: u64 = 2_000_000_000;
 
@@ -55,6 +56,26 @@ impl Harness {
             scenario,
         }
     }
+
+    fn sample_boundary(&mut self) -> (IdealImuSample, [f64; 3]) {
+        assert!(at_sensor_boundary(
+            &self.scenario,
+            self.simulation.clock.time_ns
+        ));
+        let sample = ideal_pvt(&self.simulation.body).expect("finite pvt");
+        self.queue
+            .push(self.simulation.clock, sample, LATENCY_NS)
+            .expect("queue sample");
+        self.latency.pending.push(PendingPvt {
+            sample,
+            measurement_ns: self.simulation.clock.time_ns,
+            deadline_ns: self.simulation.clock.time_ns + LATENCY_NS,
+        });
+        self.latency.last_measurement_ns = Some(self.simulation.clock.time_ns);
+        let noise = self.generator.sample(PERIOD_NS).expect("noise sample");
+        let gust = self.filter.step(DT_NS).expect("gust step");
+        (noise, gust)
+    }
 }
 
 #[test]
@@ -68,6 +89,5 @@ fn checkpoint_fixture_starts_on_a_sensor_boundary() {
     assert_eq!(harness.adapter.pending(), None);
     assert!(harness.latency.pending.is_empty());
     assert_eq!(harness.queue.pop_ready(harness.simulation.clock), None);
-    harness.filter.step(DT_NS).expect("gust step");
-    harness.generator.sample(DT_NS).expect("noise sample");
+    let _ = harness.sample_boundary();
 }

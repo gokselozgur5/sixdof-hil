@@ -1,8 +1,8 @@
 #![forbid(unsafe_code)]
 
 use sixdof_cli::{
-    at_sensor_boundary, restore_checkpoint, save_checkpoint, ControllerAdapter, Scenario,
-    ScenarioCheckpoint, Simulation,
+    at_sensor_boundary, restore_checkpoint, save_checkpoint, CheckpointError, ControllerAdapter,
+    Scenario, ScenarioCheckpoint, Simulation, CHECKPOINT_MODEL_REVISION,
 };
 use sixdof_hil_proto::crc::crc32c;
 use sixdof_dynamics::SimClock;
@@ -229,4 +229,30 @@ fn restored_checkpoint_recovers_next_observations_and_digest() {
     assert_eq!(restored.adapter.pending(), Some(&10));
     assert_eq!(continue_run(&mut restored, 6), expected);
     assert_eq!(restored.simulation.clock, baseline.simulation.clock);
+}
+
+#[test]
+fn incompatible_model_revision_is_refused_without_restore() {
+    let mut harness = Harness::start();
+    harness.sample_boundary();
+    harness.adapter.issue(10).expect("queue command");
+    let mut checkpoint = save_checkpoint(
+        &harness.scenario,
+        &harness.simulation,
+        harness.filter.clone(),
+        harness.latency.clone(),
+        harness.generator.clone(),
+        &harness.adapter,
+    )
+    .expect("save at sensor boundary");
+    checkpoint.model_revision = CHECKPOINT_MODEL_REVISION + 1;
+    assert_eq!(
+        restore_checkpoint(checkpoint).err(),
+        Some(CheckpointError::IncompatibleModelRevision {
+            expected: CHECKPOINT_MODEL_REVISION,
+            found: CHECKPOINT_MODEL_REVISION + 1,
+        })
+    );
+    assert_eq!(harness.adapter.pending(), Some(&10));
+    assert_eq!(harness.simulation.clock.time_ns, START_NS);
 }

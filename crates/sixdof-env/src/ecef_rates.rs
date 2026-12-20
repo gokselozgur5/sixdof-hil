@@ -94,3 +94,27 @@ pub fn geodetic_jacobian(
         rank: if lat_deg.abs() == 90.0 { 2 } else { 3 },
     })
 }
+
+/// Map geodetic rates in degrees per second and meters per second to ECEF
+/// velocity in meters per second.
+///
+/// # Errors
+/// Rejects nonfinite inputs, out-of-range latitude, and nonfinite results.
+pub fn geodetic_rates_to_ecef(
+    lat_deg: f64,
+    lon_deg: f64,
+    height_m: f64,
+    rates: [f64; 3],
+) -> Result<[f64; 3], EcefRatesError> {
+    if !rates.into_iter().all(f64::is_finite) {
+        return Err(EcefRatesError::NonFiniteInput);
+    }
+    let jacobian = geodetic_jacobian(lat_deg, lon_deg, height_m)?;
+    let ecef_m_s = jacobian.ecef_m_per_unit.map(|row| {
+        row[0] * rates[0] + row[1] * rates[1] + row[2] * rates[2]
+    });
+    if !ecef_m_s.into_iter().all(f64::is_finite) {
+        return Err(EcefRatesError::UnrepresentableOutput);
+    }
+    Ok(ecef_m_s)
+}

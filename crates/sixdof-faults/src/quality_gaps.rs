@@ -23,7 +23,10 @@ impl<'a> QualityGapReplay<'a> {
     pub fn new(annotations: &'a [QualityAnnotation]) -> Result<Self, SimError> {
         let mut previous = None;
         for annotation in annotations {
-            if annotation.quality.is_some_and(|quality| !quality.is_finite()) {
+            if annotation
+                .quality
+                .is_some_and(|quality| !quality.is_finite())
+            {
                 return Err(SimError::NonFiniteState);
             }
             if previous.is_some_and(|tick| annotation.tick <= tick) {

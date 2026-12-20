@@ -1,7 +1,8 @@
-use crate::pvt::PvtSample;
+use sixdof_dynamics::SimClock;
+
+use crate::pvt::{PvtQueueError, PvtSample};
 
 #[derive(Debug, Clone, Copy)]
-#[allow(dead_code)]
 struct PendingObservation {
     sample: PvtSample,
     measurement_ns: u64,
@@ -13,7 +14,6 @@ struct PendingObservation {
 ///
 /// Measurement order stays independent of delivery order.
 #[derive(Debug)]
-#[allow(dead_code)]
 pub struct LatencyOrderQueue<const N: usize> {
     entries: [Option<PendingObservation>; N],
     len: usize,
@@ -30,5 +30,44 @@ impl<const N: usize> LatencyOrderQueue<N> {
             next_sequence: 0,
             last_measurement_ns: None,
         }
+    }
+
+    /// Enqueues a sample measured at this clock time with the given latency.
+    ///
+    /// Measurement times may tie but cannot go backward, even after a drain.
+    /// Deadlines may arrive out of measurement order. All errors leave the
+    /// queue unchanged.
+    pub fn push(
+        &mut self,
+        clock: SimClock,
+        sample: PvtSample,
+        latency_ns: u64,
+    ) -> Result<(), PvtQueueError> {
+        if self.len == N {
+            return Err(PvtQueueError::Full);
+        }
+        let measurement_ns = clock.time_ns;
+        if self
+            .last_measurement_ns
+            .is_some_and(|last| measurement_ns < last)
+        {
+            return Err(PvtQueueError::MeasurementOutOfOrder);
+        }
+        let deadline_ns = measurement_ns
+            .checked_add(latency_ns)
+            .ok_or(PvtQueueError::DeadlineOverflow)?;
+        let Some(slot) = self.entries.iter().position(Option::is_none) else {
+            return Err(PvtQueueError::Full);
+        };
+        self.entries[slot] = Some(PendingObservation {
+            sample,
+            measurement_ns,
+            deadline_ns,
+            sequence: self.next_sequence,
+        });
+        self.len += 1;
+        self.next_sequence = self.next_sequence.wrapping_add(1);
+        self.last_measurement_ns = Some(measurement_ns);
+        Ok(())
     }
 }

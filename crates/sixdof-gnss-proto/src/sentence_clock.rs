@@ -58,3 +58,48 @@ impl SentenceClock {
         Self::default()
     }
 }
+
+const DAY_NS: u64 = 86_400_000_000_000;
+
+fn parse_tod(field: &str) -> Result<u64, SentenceClockError> {
+    let (whole, fraction) = match field.split_once('.') {
+        Some((whole, fraction)) => (whole, Some(fraction)),
+        None => (field, None),
+    };
+    if whole.len() != 6 || !whole.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err(SentenceClockError::InvalidTime);
+    }
+    let hour: u8 = whole[0..2]
+        .parse()
+        .map_err(|_| SentenceClockError::InvalidTime)?;
+    let minute: u8 = whole[2..4]
+        .parse()
+        .map_err(|_| SentenceClockError::InvalidTime)?;
+    let second: u8 = whole[4..6]
+        .parse()
+        .map_err(|_| SentenceClockError::InvalidTime)?;
+    if hour > 23 || minute > 59 || second > 59 {
+        return Err(SentenceClockError::InvalidTime);
+    }
+    let nanos = parse_fraction(fraction)?;
+    Ok(
+        ((u64::from(hour) * 60 + u64::from(minute)) * 60 + u64::from(second)) * 1_000_000_000
+            + u64::from(nanos),
+    )
+}
+
+fn parse_fraction(fraction: Option<&str>) -> Result<u32, SentenceClockError> {
+    let Some(fraction) = fraction else {
+        return Ok(0);
+    };
+    if fraction.is_empty() || fraction.len() > 9 || !fraction.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(SentenceClockError::InvalidTime);
+    }
+    let mut nanos = 0u32;
+    let mut scale = 100_000_000u32;
+    for digit in fraction.bytes() {
+        nanos += u32::from(digit - b'0') * scale;
+        scale /= 10;
+    }
+    Ok(nanos)
+}

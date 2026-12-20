@@ -9,7 +9,7 @@ use sixdof_hil_proto::{
     wire::{HilWireFrame, WireError},
 };
 use sixdof_sensors::{ideal_imu, simulated_pressure, IdealImuSample};
-use std::hint::black_box;
+use std::{env::consts, hint::black_box, process::Command, time::Instant};
 
 const FRAME_CAPACITY: usize = 32;
 
@@ -135,6 +135,49 @@ fn complete_kilohertz_scenario_runs_plant_atmosphere_sensors_and_framing() {
     assert_eq!(plant.clock.time_ns, (WARMUP + SAMPLES) * DT_NS);
     assert!(plant.body.pos_ned[2] > -1000.0);
     assert_ne!(plant.body.pos_ned[..2], [0.0; 2]);
+}
+
+fn nearest_rank(sorted: &[u64], percentile: f64) -> u64 {
+    let rank = ((percentile / 100.0) * sorted.len() as f64).ceil() as usize;
+    sorted[rank.saturating_sub(1).min(sorted.len() - 1)]
+}
+
+#[test]
+fn warmed_kilohertz_ticks_report_latency_distribution() {
+    let (mut plant, mut gust, mut link) = warmed_harness();
+    let mut samples_ns = vec![0_u64; SAMPLES as usize];
+    let batch_start = Instant::now();
+    for sample in &mut samples_ns {
+        let start = Instant::now();
+        black_box(tick(&mut plant, &mut gust, &mut link));
+        *sample = start.elapsed().as_nanos() as u64;
+    }
+    let elapsed = batch_start.elapsed();
+    samples_ns.sort_unstable();
+    let mean_ns = elapsed.as_nanos() as f64 / SAMPLES as f64;
+    let throughput = SAMPLES as f64 / elapsed.as_secs_f64();
+    let compiler = Command::new(option_env!("RUSTC").unwrap_or("rustc"))
+        .arg("--version")
+        .output()
+        .expect("query rustc version");
+    assert!(compiler.status.success(), "rustc --version failed");
+    eprintln!(
+        "Target: {}-{}; compiler: {}; workload: synthetic RK4, ISA atmosphere, \
+         Dryden gusts (seed 17), barometer, ideal IMU, COBS/CRC-32C command and acknowledgment; \
+         step: {DT_NS} ns; warm-up: {WARMUP} ticks; samples: {SAMPLES} ticks; \
+         mean: {mean_ns:.1} ns/tick; throughput: {throughput:.0} tick/s; \
+         min/p50/p95/p99/max ns: {}/{}/{}/{}/{}",
+        consts::ARCH,
+        consts::OS,
+        String::from_utf8_lossy(&compiler.stdout).trim(),
+        samples_ns[0],
+        nearest_rank(&samples_ns, 50.0),
+        nearest_rank(&samples_ns, 95.0),
+        nearest_rank(&samples_ns, 99.0),
+        samples_ns[samples_ns.len() - 1]
+    );
+    assert_eq!(plant.clock.tick, WARMUP + SAMPLES);
+    assert!(mean_ns.is_finite() && mean_ns > 0.0);
 }
 
 const DT_NS: u64 = 1_000_000;

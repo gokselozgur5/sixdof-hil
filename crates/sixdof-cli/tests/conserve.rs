@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
 use sixdof_cli::Scenario;
-use sixdof_dynamics::{MassProperties, RigidBody6Dof, Wrench};
+use sixdof_dynamics::{MassProperties, RigidBody6Dof, SimClock, Wrench};
 
 const INERTIA: [f64; 3] = [2.0, 3.0, 4.0];
 const INITIAL: RigidBody6Dof = RigidBody6Dof {
@@ -23,7 +23,7 @@ fn mass() -> MassProperties {
     MassProperties::new(1.0, [[x, 0.0, 0.0], [0.0, y, 0.0], [0.0, 0.0, z]]).unwrap()
 }
 
-fn record_tumble(steps: u64) -> Vec<(u64, RigidBody6Dof)> {
+fn record_tumble(steps: u64) -> (Vec<(u64, RigidBody6Dof)>, SimClock) {
     let scenario = Scenario::from_toml(SCENARIO).unwrap();
     let mass = mass();
     let mut body = INITIAL;
@@ -37,7 +37,7 @@ fn record_tumble(steps: u64) -> Vec<(u64, RigidBody6Dof)> {
         body.step(&mut clock, &mass, wrench, [0.0; 3]).unwrap();
         samples.push((clock.tick, body));
     }
-    samples
+    (samples, clock)
 }
 
 fn norm<const N: usize>(vector: [f64; N]) -> f64 {
@@ -168,7 +168,7 @@ fn initial_sample_reports_zero_energy_momentum_and_quaternion_drift() {
 #[test]
 fn short_torque_free_run_records_seed_duration_and_model() {
     let scenario = Scenario::from_toml(SCENARIO).unwrap();
-    let samples = record_tumble(8);
+    let (samples, _) = record_tumble(8);
     let duration_ns = 8 * scenario.clock.dt_ns;
     let certificate = certify(scenario.seed, duration_ns, &samples);
     assert_eq!(samples[0].1, INITIAL);
@@ -183,9 +183,12 @@ fn short_torque_free_run_records_seed_duration_and_model() {
 #[test]
 fn reference_run_reports_drifts_within_specified_thresholds() {
     let scenario = Scenario::from_toml(SCENARIO).unwrap();
-    let samples = record_tumble(1_000_000);
+    let (samples, clock) = record_tumble(1_000_000);
     let duration_ns = 1_000_000 * scenario.clock.dt_ns;
     let certificate = certify(42, duration_ns, &samples);
+    assert_eq!(samples.len(), 1_000_001);
+    assert_eq!(clock.tick, 1_000_000);
+    assert_eq!(clock.time_ns, 1_000_000_000_000);
     eprintln!(
         "seed={} duration_ns={} model={} initial_energy={:.16e} worst_energy={:.16e} initial_momentum={:.16e} worst_momentum={:.16e} quaternion={:.16e} worst_tick={}",
         certificate.seed,

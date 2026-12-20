@@ -1,6 +1,12 @@
 #![forbid(unsafe_code)]
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use serde_json::Value;
+use std::{
+    collections::{BTreeMap, BTreeSet, VecDeque},
+    env,
+    path::PathBuf,
+    process::Command,
+};
 
 const KERNELS: [&str; 7] = [
     "sixdof-dynamics",
@@ -112,4 +118,45 @@ fn reverse_host_dependency_fails_and_test_utilities_pass() {
         vec![edge("wgpu", EdgeKind::Library)],
     );
     assert!(first_host_leak(&graphics_reverse).is_some());
+}
+
+fn workspace_manifest() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../Cargo.toml")
+}
+
+fn load_metadata() -> Value {
+    let cargo = env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
+    let output = Command::new(cargo)
+        .args([
+            "metadata",
+            "--offline",
+            "--locked",
+            "--format-version",
+            "1",
+            "--no-default-features",
+            "--manifest-path",
+        ])
+        .arg(workspace_manifest())
+        .output()
+        .expect("invoke cargo metadata");
+    assert!(
+        output.status.success(),
+        "cargo metadata failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    serde_json::from_slice(&output.stdout).expect("parse cargo metadata")
+}
+
+#[test]
+fn resolved_metadata_lists_every_simulation_kernel() {
+    let metadata = load_metadata();
+    let names: Vec<&str> = metadata["packages"]
+        .as_array()
+        .expect("packages")
+        .iter()
+        .filter_map(|package| package["name"].as_str())
+        .collect();
+    for kernel in KERNELS {
+        assert!(names.contains(&kernel), "missing kernel {kernel}");
+    }
 }

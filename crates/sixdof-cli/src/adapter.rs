@@ -24,6 +24,8 @@ pub struct AdapterError {
 #[derive(Debug)]
 pub struct ControllerAdapter<C> {
     exchange: Lockstep<C>,
+    closed: bool,
+    responses: u64,
 }
 
 impl<C> ControllerAdapter<C> {
@@ -31,7 +33,19 @@ impl<C> ControllerAdapter<C> {
     pub const fn new(tick: u64) -> Self {
         Self {
             exchange: Lockstep::new(tick),
+            closed: false,
+            responses: 0,
         }
+    }
+
+    /// Returns whether teardown has closed the adapter.
+    pub const fn closed(&self) -> bool {
+        self.closed
+    }
+
+    /// Returns how many matching acknowledgments released a command.
+    pub const fn responses(&self) -> u64 {
+        self.responses
     }
 
     /// Returns the tick of the current lockstep exchange.

@@ -160,3 +160,45 @@ fn resolved_metadata_lists_every_simulation_kernel() {
         assert!(names.contains(&kernel), "missing kernel {kernel}");
     }
 }
+
+fn graph_from_metadata(metadata: &Value) -> Graph {
+    let mut names = BTreeMap::new();
+    for package in metadata["packages"].as_array().expect("packages") {
+        names.insert(
+            package["id"].as_str().expect("id").to_owned(),
+            package["name"].as_str().expect("name").to_owned(),
+        );
+    }
+
+    let mut graph = Graph::new();
+    for node in metadata["resolve"]["nodes"].as_array().expect("nodes") {
+        let name = names[node["id"].as_str().expect("node id")].clone();
+        let mut edges = Vec::new();
+        for dep in node["deps"].as_array().expect("deps") {
+            let target = names[dep["pkg"].as_str().expect("pkg")].clone();
+            let kinds = dep["dep_kinds"].as_array().cloned().unwrap_or_default();
+            let library = kinds
+                .iter()
+                .any(|kind| matches!(kind["kind"].as_str(), None | Some("normal" | "build")));
+            edges.push(edge(
+                &target,
+                if library {
+                    EdgeKind::Library
+                } else {
+                    EdgeKind::TestUtility
+                },
+            ));
+        }
+        graph.insert(name, edges);
+    }
+    graph
+}
+
+#[test]
+fn library_kernels_resolve_without_viewer_or_runner_hosts() {
+    let graph = graph_from_metadata(&load_metadata());
+    for kernel in KERNELS {
+        assert!(graph.contains_key(kernel), "missing kernel {kernel}");
+    }
+    assert_eq!(first_host_leak(&graph), None);
+}

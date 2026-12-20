@@ -1,7 +1,7 @@
 use sixdof_dynamics::SimClock;
 use sixdof_faults::{
-    NavigationReplay, ObservationRule, QualityChange, QualityReplay, ReplayGap, ReplayObservation,
-    TickInterval,
+    AnnotationReplay, AuditKind, AuditRecord, NavigationReplay, ObservationRule, QualityChange,
+    QualityReplay, ReplayAnnotation, ReplayGap, ReplayObservation, TickInterval,
 };
 use sixdof_sensors::{PvtObservation, PvtSample};
 
@@ -49,6 +49,27 @@ fn recording() -> [PvtObservation; 8] {
     })
 }
 
+fn markers() -> [ReplayAnnotation; 2] {
+    [
+        ReplayAnnotation {
+            channel: 0,
+            interval: TickInterval::new(2, 6).unwrap(),
+        },
+        ReplayAnnotation {
+            channel: 1,
+            interval: TickInterval::new(3, 6).unwrap(),
+        },
+    ]
+}
+
+fn record(tick: u64, channel: usize, kind: AuditKind) -> AuditRecord {
+    AuditRecord {
+        tick,
+        channel,
+        kind,
+    }
+}
+
 fn expected_quality(tick: u64) -> Option<f64> {
     match tick {
         0 => None,
@@ -89,4 +110,25 @@ fn restores_outage_when_quality_and_outage_finish_together() {
         }
     }
     assert_eq!(quality.quality_at(clock(6)), Some(45.0));
+}
+
+#[test]
+fn orders_start_overlap_and_shared_end_events() {
+    let annotations = markers();
+    let mut replay = AnnotationReplay::<16>::new(&annotations);
+    for tick in 1..=8 {
+        replay.observe(clock(tick), tick).unwrap();
+    }
+    let records: Vec<_> = replay.records().collect();
+    assert_eq!(
+        records,
+        [
+            record(2, 0, AuditKind::Start),
+            record(3, 1, AuditKind::Start),
+            record(3, 0, AuditKind::Overlap),
+            record(3, 1, AuditKind::Overlap),
+            record(6, 0, AuditKind::End),
+            record(6, 1, AuditKind::End),
+        ]
+    );
 }

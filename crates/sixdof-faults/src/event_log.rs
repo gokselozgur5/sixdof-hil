@@ -91,8 +91,18 @@ impl<'a, const CAP: usize> AnnotationReplay<'a, CAP> {
         if self.last_tick.is_some_and(|last| clock.tick <= last) {
             return Err(SimError::OutOfOrderTick);
         }
+        let from = self.last_tick.map_or(0, |last| last.saturating_add(1));
+        self.emit_range(from, clock.tick);
         self.last_tick = Some(clock.tick);
         Ok(reading)
+    }
+
+    fn emit_range(&mut self, from: u64, to: u64) {
+        let mut after = None;
+        while let Some((key, record)) = self.next_event(from, to, after) {
+            self.log.push(record);
+            after = Some(key);
+        }
     }
 
     fn first_overlap_tick(&self, index: usize) -> Option<u64> {

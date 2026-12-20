@@ -1,4 +1,4 @@
-use sixdof_cli::{ControllerAdapter, Scenario, Simulation};
+use sixdof_cli::{AdapterError, AdapterFailure, ControllerAdapter, Scenario, Simulation};
 use sixdof_hil_proto::ack::Ack;
 
 const STEP_NS: u64 = 100_000_000;
@@ -44,4 +44,45 @@ fn transcript_replay_yields_one_response_per_accepted_step() {
     let stale = adapter.accept(Ack { tick: 2 }).unwrap();
     assert_eq!(stale, None);
     assert_eq!(adapter.responses(), TRANSCRIPT.len() as u64);
+}
+
+#[test]
+fn timeout_stale_ack_and_teardown_leave_the_clock_authoritative() {
+    let mut simulation = fixture();
+    let mut adapter = ControllerAdapter::new(simulation.clock.tick);
+    adapter.issue(10).unwrap();
+    adapter
+        .complete_step(&mut simulation, Some(Ack { tick: 0 }))
+        .unwrap();
+    adapter.issue(20).unwrap();
+
+    let stale = adapter
+        .complete_step(&mut simulation, Some(Ack { tick: 0 }))
+        .unwrap();
+    assert_eq!(stale, None);
+    assert_eq!(adapter.pending(), Some(&20));
+    assert_eq!(adapter.tick(), 1);
+    assert_eq!(simulation.clock.tick, 1);
+    assert_eq!(adapter.responses(), 1);
+
+    let timeout = adapter.complete_step(&mut simulation, None).unwrap_err();
+    assert_eq!(
+        timeout,
+        AdapterError {
+            last_completed_tick: 1,
+            failure: AdapterFailure::Timeout,
+        }
+    );
+    assert_eq!(adapter.pending(), Some(&20));
+    assert_eq!(simulation.clock.tick, 1);
+
+    adapter.teardown().unwrap();
+    assert!(adapter.closed());
+    assert_eq!(adapter.pending(), None);
+    assert_eq!(adapter.tick(), 1);
+    assert_eq!(simulation.clock.tick, 1);
+    assert_eq!(
+        adapter.issue(20).unwrap_err().failure,
+        AdapterFailure::Closed
+    );
 }

@@ -129,7 +129,10 @@ fn complete_kilohertz_scenario_runs_plant_atmosphere_sensors_and_framing() {
     let (mut plant, mut gust, mut link) = warmed_harness();
     for index in WARMUP..WARMUP + SAMPLES {
         let (pressure, imu) = black_box(tick(&mut plant, &mut gust, &mut link));
-        assert!(pressure.is_finite() && pressure > 0.0, "pressure at {index}");
+        assert!(
+            pressure.is_finite() && pressure > 0.0,
+            "pressure at {index}"
+        );
         assert!(imu.specific_force_b.into_iter().all(f64::is_finite));
     }
     assert_eq!(plant.clock.tick, WARMUP + SAMPLES);

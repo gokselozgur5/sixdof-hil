@@ -9,7 +9,7 @@ use sixdof_hil_proto::{
     wire::{HilWireFrame, WireError},
 };
 use sixdof_sensors::{ideal_imu, ideal_pvt, simulated_pressure, IdealImuSample};
-use std::hint::black_box;
+use std::{hint::black_box, time::Instant};
 
 const FRAME_CAPACITY: usize = 32;
 
@@ -196,6 +196,40 @@ fn ordinary_and_coincident_ticks_cover_the_whole_run() {
     assert_eq!(ordinary.first().copied(), Some(WARMUP));
     assert_eq!(coincident.first().copied(), Some(140));
     assert_eq!(coincident.last().copied(), Some(10_120));
+}
+
+fn measure_partitioned() -> (Vec<(u64, u64)>, Vec<(u64, u64)>, u128, u128) {
+    let setup_start = Instant::now();
+    let (mut plant, mut gust, mut link) = warmed_harness();
+    let setup_ns = setup_start.elapsed().as_nanos();
+    let mut ordinary = Vec::new();
+    let mut coincident = Vec::new();
+    let batch_start = Instant::now();
+    for tick_index in WARMUP..WARMUP + SAMPLES {
+        let start = Instant::now();
+        black_box(tick(&mut plant, &mut gust, &mut link));
+        let sample = (tick_index, start.elapsed().as_nanos() as u64);
+        if coincident_deadlines(tick_index) {
+            coincident.push(sample);
+        } else {
+            ordinary.push(sample);
+        }
+    }
+    (
+        ordinary,
+        coincident,
+        batch_start.elapsed().as_nanos(),
+        setup_ns,
+    )
+}
+
+#[test]
+fn timed_partition_keeps_every_sample_in_one_group() {
+    let (ordinary, coincident, batch_ns, setup_ns) = measure_partitioned();
+    assert_eq!(ordinary.len(), 9_500);
+    assert_eq!(coincident.len(), 500);
+    assert_eq!(ordinary.len() + coincident.len(), SAMPLES as usize);
+    assert!(batch_ns > 0 && setup_ns > 0);
 }
 
 const DT_NS: u64 = 1_000_000;

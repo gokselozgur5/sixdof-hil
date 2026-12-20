@@ -1,6 +1,9 @@
 #![forbid(unsafe_code)]
 
-use sixdof_hil_proto::{header::FrameKind, wire::HilWireFrame};
+use sixdof_hil_proto::{
+    header::FrameKind,
+    wire::{HilWireFrame, WireError},
+};
 
 #[derive(Clone, Copy)]
 struct ArchivedFrame {
@@ -110,4 +113,34 @@ fn one_observation_byte_reports_the_smallest_mismatching_input() {
             field: "observation",
         })
     );
+}
+
+// Checksums cover these version bytes. The last frame also has an unknown kind
+// and a tick that does not match the expected value.
+const INCOMPATIBLE_REVISIONS: [(&[u8], u8); 4] = [
+    (
+        &[1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 5, 93, 205, 135, 97, 0],
+        0,
+    ),
+    (&[3, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 5, 46, 84, 136, 74, 0], 2),
+    (
+        &[3, 255, 1, 1, 1, 1, 1, 1, 1, 1, 1, 5, 129, 182, 154, 85, 0],
+        255,
+    ),
+    (
+        &[4, 2, 255, 99, 1, 1, 1, 1, 1, 1, 6, 7, 142, 239, 237, 158, 0],
+        2,
+    ),
+];
+
+#[test]
+fn incompatible_schema_revisions_are_reported_before_kind_or_tick() {
+    for (wire, version) in INCOMPATIBLE_REVISIONS {
+        let mut scratch = [0; 32];
+        assert_eq!(
+            HilWireFrame::decode_cobs_crc32c(wire, 0, &mut scratch),
+            Err(WireError::UnsupportedVersion(version)),
+            "version {version}"
+        );
+    }
 }

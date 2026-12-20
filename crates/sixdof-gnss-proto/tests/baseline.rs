@@ -1,4 +1,4 @@
-use sixdof_gnss_proto::baseline::{observe_baseline, AntennaObservation};
+use sixdof_gnss_proto::baseline::{observe_baseline, AntennaObservation, BaselineError};
 
 fn body_to_ned(q: [f64; 4], v: [f64; 3]) -> [f64; 3] {
     let [w, x, y, z] = q;
@@ -47,4 +47,32 @@ fn rigid_baseline_matches_recorded_attitudes() {
         assert!((observed.length_m - 1.25).abs() < 1e-12, "{observed:?}");
         assert_eq!(observed.measurement_ns, 2_000_000);
     }
+}
+
+#[test]
+fn missing_fix_or_epoch_mismatch_is_flagged() {
+    let primary = antenna([10.0, -4.0, -20.0], 2_000_000, true);
+    let secondary = antenna([11.25, -4.0, -20.0], 2_000_000, true);
+    assert!(observe_baseline(primary, secondary).is_ok());
+
+    let missing_primary = antenna(primary.position_ned_m, primary.measurement_ns, false);
+    let missing_secondary = antenna(secondary.position_ned_m, secondary.measurement_ns, false);
+    assert_eq!(
+        observe_baseline(missing_primary, secondary),
+        Err(BaselineError::MissingFix)
+    );
+    assert_eq!(
+        observe_baseline(primary, missing_secondary),
+        Err(BaselineError::MissingFix)
+    );
+
+    let later = antenna(secondary.position_ned_m, 2_000_001, true);
+    assert_eq!(
+        observe_baseline(primary, later),
+        Err(BaselineError::EpochMismatch)
+    );
+    assert_eq!(
+        observe_baseline(later, primary),
+        Err(BaselineError::EpochMismatch)
+    );
 }

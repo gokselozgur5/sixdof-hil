@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
-use sixdof_dynamics::RigidBody6Dof;
+use sixdof_cli::Scenario;
+use sixdof_dynamics::{MassProperties, RigidBody6Dof, Wrench};
 
 const INERTIA: [f64; 3] = [2.0, 3.0, 4.0];
 const INITIAL: RigidBody6Dof = RigidBody6Dof {
@@ -9,6 +10,35 @@ const INITIAL: RigidBody6Dof = RigidBody6Dof {
     quat_nb: [1.0, 0.0, 0.0, 0.0],
     omega_b: [0.2, 0.3, 0.4],
 };
+
+const SCENARIO: &str = r#"
+seed = 42
+start_time = { value = 0, unit = "s" }
+time_step = { value = 1, unit = "ms" }
+sensors = [{ id = "imu", period = { value = 1, unit = "ms" } }]
+"#;
+
+fn mass() -> MassProperties {
+    let [x, y, z] = INERTIA;
+    MassProperties::new(1.0, [[x, 0.0, 0.0], [0.0, y, 0.0], [0.0, 0.0, z]]).unwrap()
+}
+
+fn record_tumble(steps: u64) -> Vec<(u64, RigidBody6Dof)> {
+    let scenario = Scenario::from_toml(SCENARIO).unwrap();
+    let mass = mass();
+    let mut body = INITIAL;
+    let mut clock = scenario.clock;
+    let mut samples = vec![(clock.tick, body)];
+    let wrench = Wrench {
+        force_b: [0.0; 3],
+        torque_b: [0.0; 3],
+    };
+    for _ in 0..steps {
+        body.step(&mut clock, &mass, wrench, [0.0; 3]).unwrap();
+        samples.push((clock.tick, body));
+    }
+    samples
+}
 
 fn norm<const N: usize>(vector: [f64; N]) -> f64 {
     vector
@@ -108,4 +138,17 @@ fn initial_sample_reports_zero_energy_momentum_and_quaternion_drift() {
     assert_eq!(certificate.worst_energy_drift, 0.0);
     assert_eq!(certificate.worst_momentum_drift, 0.0);
     assert_eq!(certificate.quaternion_norm_deviation, 0.0);
+}
+
+#[test]
+fn short_torque_free_run_records_seed_duration_and_model() {
+    let scenario = Scenario::from_toml(SCENARIO).unwrap();
+    let samples = record_tumble(8);
+    let duration_ns = 8 * scenario.clock.dt_ns;
+    let certificate = certify(scenario.seed, duration_ns, &samples);
+    assert_eq!(samples[0].1, INITIAL);
+    assert_eq!(certificate.seed, 42);
+    assert_eq!(certificate.duration_ns, 8_000_000);
+    assert_eq!(certificate.model, "diag(2,3,4)-torque-free");
+    assert!(certificate.worst_energy_drift < 1e-9);
 }

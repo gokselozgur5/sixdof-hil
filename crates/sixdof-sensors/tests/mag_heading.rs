@@ -78,3 +78,19 @@ fn keeps_heading_under_roll_and_pitch() {
         assert!(wrap_pi(untilted - heading).abs() > untilted_gap);
     }
 }
+
+#[test]
+fn recovers_heading_on_compound_tilt_poses() {
+    let poses = [
+        (20.0, -15.0, 40.0_f64.to_radians()),
+        (-35.0, 25.0, -70.0_f64.to_radians()),
+        (-25.0, 40.0, 0.0),
+        (45.0, 60.0, 0.5 * PI),
+    ];
+    for (roll, pitch, yaw) in poses {
+        let quat = quat_rpy(roll.to_radians(), pitch.to_radians(), yaw);
+        let (field_b, gravity_b) = body_sample(quat, FIELD_NED);
+        let heading = tilt_compensated_heading(field_b, gravity_b).unwrap();
+        assert_heading(heading, expected_heading(yaw, FIELD_NED));
+    }
+}

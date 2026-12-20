@@ -10,6 +10,8 @@ pub trait FaultInjector<Target> {
 }
 
 mod event_log;
+pub use event_log::{AnnotationReplay, AuditKind, AuditRecord, ReplayAnnotation};
+
 mod faultclock;
 pub use faultclock::{FaultClock, InvalidTickRange, ObservationRule, TickInterval};
 

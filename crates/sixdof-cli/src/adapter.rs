@@ -1,4 +1,7 @@
-use sixdof_hil_proto::lockstep::{Lockstep, LockstepError};
+use sixdof_hil_proto::{
+    ack::Ack,
+    lockstep::{Lockstep, LockstepError},
+};
 
 /// Failure while exchanging a controller command with the lockstep interface.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -84,6 +87,23 @@ impl<C> ControllerAdapter<C> {
         }
         match self.exchange.queue(command) {
             Ok(()) => Ok(()),
+            Err(error) => Err(self.map_lockstep(error)),
+        }
+    }
+
+    /// Applies one acknowledgment. Stale replies return `Ok(None)`.
+    ///
+    /// A matching reply releases exactly one command and counts one response.
+    pub fn accept(&mut self, ack: Ack) -> Result<Option<C>, AdapterError> {
+        if self.closed {
+            return Err(self.fail(AdapterFailure::Closed));
+        }
+        match self.exchange.acknowledge(ack) {
+            Ok(Some(command)) => {
+                self.responses = self.responses.saturating_add(1);
+                Ok(Some(command))
+            }
+            Ok(None) => Ok(None),
             Err(error) => Err(self.map_lockstep(error)),
         }
     }

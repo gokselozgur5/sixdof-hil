@@ -44,3 +44,45 @@ impl std::fmt::Display for BaselineError {
 }
 
 impl std::error::Error for BaselineError {}
+
+fn finite_position(position_ned_m: [f64; 3]) -> bool {
+    position_ned_m.into_iter().all(f64::is_finite)
+}
+
+/// Form a baseline from two antenna observations at one simulation epoch.
+///
+/// Missing fixes and mismatched measurement times are rejected. Positions are
+/// not interpolated, held, or extrapolated from another epoch.
+pub fn observe_baseline(
+    primary: AntennaObservation,
+    secondary: AntennaObservation,
+) -> Result<BaselineObservation, BaselineError> {
+    if !primary.fix_ok || !secondary.fix_ok {
+        return Err(BaselineError::MissingFix);
+    }
+    if primary.measurement_ns != secondary.measurement_ns {
+        return Err(BaselineError::EpochMismatch);
+    }
+    if !finite_position(primary.position_ned_m) || !finite_position(secondary.position_ned_m) {
+        return Err(BaselineError::NonFinitePosition);
+    }
+
+    let vector_ned_m = [
+        secondary.position_ned_m[0] - primary.position_ned_m[0],
+        secondary.position_ned_m[1] - primary.position_ned_m[1],
+        secondary.position_ned_m[2] - primary.position_ned_m[2],
+    ];
+    let length_m = (vector_ned_m[0] * vector_ned_m[0]
+        + vector_ned_m[1] * vector_ned_m[1]
+        + vector_ned_m[2] * vector_ned_m[2])
+        .sqrt();
+    if !finite_position(vector_ned_m) || !length_m.is_finite() {
+        return Err(BaselineError::NonFinitePosition);
+    }
+
+    Ok(BaselineObservation {
+        vector_ned_m,
+        length_m,
+        measurement_ns: primary.measurement_ns,
+    })
+}

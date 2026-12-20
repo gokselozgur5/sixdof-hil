@@ -1,4 +1,6 @@
-use sixdof_cli::{compare_trials, CaseManifest, CaseReport, CaseState, MetricField};
+use sixdof_cli::{
+    compare_trials, CaseManifest, CaseReport, CaseState, MetricField, RunError, RunFailure,
+};
 
 fn report(index: u64, seed: u64, time_ns: u64, north: f64) -> CaseReport {
     CaseReport {
@@ -23,13 +25,19 @@ fn reports_changed_outcomes_and_metric_deltas_across_reordered_cases() {
         report(1, 22, 2_300_000_000, 1.0),
         report(2, 33, 2_400_000_000, 2.0),
     ];
+    let mut failed = report(1, 22, 2_300_000_000, 1.0);
+    failed.outcome = Err(RunError {
+        last_completed_tick: 1,
+        failure: RunFailure::MissingAck,
+    });
     let candidate = [
         report(2, 33, 2_450_000_000, 2.5),
         report(0, 11, 2_250_000_000, 0.0),
-        report(1, 22, 2_300_000_000, 1.0),
+        failed,
     ];
     let comparison = compare_trials(&baseline, &candidate).unwrap();
-    assert!(comparison.outcome_changes.is_empty());
+    assert_eq!(comparison.outcome_changes[0].index, 1);
+    assert_eq!(comparison.outcome_changes[0].candidate, failed.outcome);
     let fields: Vec<_> = comparison
         .metric_deltas
         .iter()

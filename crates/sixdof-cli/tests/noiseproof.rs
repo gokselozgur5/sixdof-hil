@@ -196,3 +196,38 @@ fn collected_axes_replay_the_same_seeded_white_noise() {
     assert_eq!(left[5].0, "accelerometer down");
     assert_eq!(left[0].1.len(), 8);
 }
+
+const SAMPLE_COUNT: usize = 1_000_000;
+const WHITE_SEED: u64 = 31;
+const WHITE_CLUSTERS: [usize; 7] = [10, 20, 50, 100, 200, 500, 1_000];
+
+fn white_noise_report() -> NoiseReport {
+    let mut noise = sixdof_sensors::ImuWhiteNoise::new(WHITE_SEED, [0.01; 3], [0.1; 3]).unwrap();
+    let traces = collect_axes(SAMPLE_COUNT, || {
+        noise
+            .sample(INTERVAL_NS)
+            .unwrap_or_else(|error| panic!("white noise, seed {WHITE_SEED}: {error:?}"))
+    });
+    noise_report(WHITE_SEED, INTERVAL_NS, &WHITE_CLUSTERS, &traces).unwrap()
+}
+
+#[test]
+fn white_noise_report_records_period_seed_clusters_and_axis_slopes() {
+    let report = white_noise_report();
+    println!("{report:?}");
+    assert_eq!(report.sample_period_ns, INTERVAL_NS);
+    assert_eq!(report.seed, WHITE_SEED);
+    assert_eq!(
+        report.cluster_times_s,
+        WHITE_CLUSTERS.map(|cluster| cluster_time_s(cluster, INTERVAL_NS))
+    );
+    assert_eq!(report.slopes.len(), AXES.len());
+    for (axis, slope) in AXES.into_iter().zip(&report.slopes) {
+        assert_eq!(slope.axis, axis);
+        assert!(
+            (slope.slope + 0.5).abs() <= 0.025,
+            "{axis} slope {}",
+            slope.slope
+        );
+    }
+}

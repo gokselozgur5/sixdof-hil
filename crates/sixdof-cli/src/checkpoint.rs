@@ -34,3 +34,37 @@ pub struct ScenarioCheckpoint<F, Q, G, C> {
     pub generator: G,
     pub exchange: ExchangeSnapshot<C>,
 }
+
+/// Returns whether `time_ns` lands on any configured sensor period.
+pub fn at_sensor_boundary(scenario: &crate::Scenario, time_ns: u64) -> bool {
+    scenario
+        .sensors
+        .iter()
+        .any(|sensor| time_ns.is_multiple_of(sensor.period_ns.get()))
+}
+
+/// Saves filter, latency, generator and exchange state at a sensor boundary.
+pub fn save_checkpoint<F, Q, G, C>(
+    scenario: &crate::Scenario,
+    simulation: &crate::Simulation,
+    filter: F,
+    latency: Q,
+    generator: G,
+    adapter: &crate::adapter::ControllerAdapter<C>,
+) -> Result<ScenarioCheckpoint<F, Q, G, C>, CheckpointError>
+where
+    C: Clone,
+{
+    if !at_sensor_boundary(scenario, simulation.clock.time_ns) {
+        return Err(CheckpointError::NotAtSensorBoundary);
+    }
+    Ok(ScenarioCheckpoint {
+        model_revision: CHECKPOINT_MODEL_REVISION,
+        seed: scenario.seed,
+        simulation: simulation.snapshot(),
+        filter,
+        latency,
+        generator,
+        exchange: adapter.capture_exchange(),
+    })
+}

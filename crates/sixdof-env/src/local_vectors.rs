@@ -68,3 +68,37 @@ pub fn ecef_velocity_to_ned(
     }
     Ok(velocity_ned_m_s)
 }
+
+fn covariance_is_finite(covariance: [[f64; 3]; 3]) -> bool {
+    covariance
+        .into_iter()
+        .all(|row| row.into_iter().all(f64::is_finite))
+}
+
+/// Express an ECEF 3-by-3 covariance in the local NED frame.
+///
+/// The transform applies `R P R^T` and does not translate the covariance.
+///
+/// # Errors
+/// Rejects nonfinite inputs and unrepresentable results.
+pub fn ecef_covariance_to_ned(
+    frame: &LocalNed,
+    covariance_ecef: [[f64; 3]; 3],
+) -> Result<[[f64; 3]; 3], LocalVectorError> {
+    if !covariance_is_finite(covariance_ecef) {
+        return Err(LocalVectorError::NonFiniteInput);
+    }
+    let axes = ned_axes_in_ecef(frame)?;
+    let mut covariance_ned = [[0.0; 3]; 3];
+    for (row, axis_i) in axes.into_iter().enumerate() {
+        for (column, axis_j) in axes.into_iter().enumerate() {
+            let projected = rotate_vector(covariance_ecef, axis_j);
+            covariance_ned[row][column] =
+                axis_i[0] * projected[0] + axis_i[1] * projected[1] + axis_i[2] * projected[2];
+        }
+    }
+    if !covariance_is_finite(covariance_ned) {
+        return Err(LocalVectorError::UnrepresentableOutput);
+    }
+    Ok(covariance_ned)
+}

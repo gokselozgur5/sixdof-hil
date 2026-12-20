@@ -341,3 +341,19 @@ fn tolerance_failure_includes_the_failing_fit_interval() {
         }
     );
 }
+
+#[test]
+fn first_failing_axis_is_reported_before_later_axes() {
+    let rising = vec![1.0, 2.0, 3.0, 6.0, 11.0, 18.0];
+    let traces = [("gyro forward", rising.clone()), ("gyro right", rising)];
+    let report = noise_report(7, INTERVAL_NS, &[1, 2], &traces).unwrap();
+    match audit_slopes(&report, -0.5).unwrap_err() {
+        NoiseFault::SlopeOutOfTolerance {
+            axis, interval_s, ..
+        } => {
+            assert_eq!(axis, "gyro forward");
+            assert_eq!(interval_s, (0.001, 0.002));
+        }
+        other => panic!("unexpected fault {other:?}"),
+    }
+}

@@ -13,6 +13,7 @@ const START_NS: u64 = 2_000_000_000;
 const STEPS: u64 = 8;
 const DURATION_NS: u64 = STEPS * STEP_NS;
 const BASE_SEED: u64 = 42;
+const QUALITY_FLOOR: f64 = 30.0;
 
 fn scenario() -> Scenario {
     Scenario::from_toml(
@@ -114,6 +115,35 @@ fn dropout_rules(dropout: bool) -> Vec<ObservationRule<ReplayGap>> {
     }
 }
 
+fn reference_command(tick: u64, observation: ReplayObservation, quality: Option<f64>) -> u64 {
+    match observation {
+        ReplayObservation::Unavailable => 0,
+        ReplayObservation::Stale(_) | ReplayObservation::Fresh(_) => {
+            if quality.is_some_and(|value| value < QUALITY_FLOOR) {
+                1
+            } else {
+                10 + tick
+            }
+        }
+    }
+}
+
+fn expected_commands(case: FaultCase) -> Vec<u64> {
+    let source = recording();
+    let changes = quality_series(case.degraded);
+    let quality = QualityReplay::new(&changes).unwrap();
+    let rules = dropout_rules(case.dropout);
+    let mut navigation = NavigationReplay::new(&rules);
+    (0..STEPS)
+        .map(|tick| {
+            let observed = navigation
+                .observe(clock_at(tick), Some(&source[tick as usize]))
+                .unwrap();
+            reference_command(tick, observed, quality.quality_at(clock_at(tick)))
+        })
+        .collect()
+}
+
 #[test]
 fn fault_matrix_fixture_starts_at_the_known_clock() {
     let simulation = fixture();
@@ -136,4 +166,6 @@ fn fault_matrix_fixture_starts_at_the_known_clock() {
         navigation.observe(clock_at(3), Some(&source[3])).unwrap(),
         ReplayObservation::Unavailable
     );
+    assert_eq!(expected_commands(MATRIX[1])[3], 0);
+    assert_eq!(expected_commands(MATRIX[2])[2], 1);
 }

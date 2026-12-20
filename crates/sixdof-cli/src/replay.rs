@@ -35,6 +35,8 @@ pub enum ReplayFailure {
         expected_time_ns: u64,
         found_time_ns: u64,
     },
+    /// The local lockstep exchange failed.
+    Adapter(crate::AdapterError),
 }
 
 /// Replay error that retains the last completed simulation tick.
@@ -67,4 +69,23 @@ impl<C> LocalTranscript<C> {
     pub fn push(&mut self, decision: LocalDecision<C>) {
         self.records.push(decision);
     }
+}
+
+fn replay_error(tick: u64, failure: ReplayFailure) -> ReplayError {
+    ReplayError {
+        last_completed_tick: tick,
+        failure,
+    }
+}
+
+fn duration_end(simulation: &crate::Simulation, duration_ns: u64) -> Result<u64, ReplayError> {
+    let clock = simulation.clock;
+    if duration_ns.checked_rem(clock.dt_ns) != Some(0) {
+        return Err(replay_error(clock.tick, ReplayFailure::UnalignedDuration));
+    }
+    clock
+        .time_ns
+        .checked_add(duration_ns)
+        .filter(|_| clock.tick.checked_add(duration_ns / clock.dt_ns).is_some())
+        .ok_or_else(|| replay_error(clock.tick, ReplayFailure::ClockOverflow))
 }

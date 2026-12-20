@@ -46,3 +46,45 @@ fn reads_timestamps_spanning_midnight_with_fractional_seconds() {
     assert_eq!(zda.date, Some(date(2024, 1, 1)));
     assert_eq!(zda.tod_ns, tod_ns(0, 0, 1, 750_000_000));
 }
+
+#[test]
+fn leaves_unanchored_prefix_undated_and_separates_out_of_order_from_rollover() {
+    let mut clock = SentenceClock::new();
+    let prefix = clock
+        .observe("$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47")
+        .unwrap();
+    assert_eq!(prefix.date, None);
+    assert_eq!(prefix.tod_ns, tod_ns(12, 35, 19, 0));
+
+    let later = clock
+        .observe("$GPGGA,123520.250,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*54")
+        .unwrap();
+    assert_eq!(later.date, None);
+
+    let anchored = clock
+        .observe("$GPRMC,123520.500,A,4807.038,N,01131.000,E,022.4,084.4,010124,003.1,W,A*1F")
+        .unwrap();
+    assert_eq!(anchored.date, Some(date(2024, 1, 1)));
+
+    let mut wrap = SentenceClock::new();
+    wrap.observe("$GPGGA,235959.500,,,,,0,00,,,M,,M,,*7C")
+        .unwrap();
+    let undated_wrap = wrap
+        .observe("$GPGGA,000000.500,,,,,0,00,,,M,,M,,*7D")
+        .unwrap();
+    assert_eq!(undated_wrap.date, None);
+
+    wrap.observe("$GPRMC,000001.000,A,4807.038,N,01131.000,E,022.4,084.4,010124,003.1,W,A*1C")
+        .unwrap();
+    wrap.observe("$GPGGA,000001.250,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*52")
+        .unwrap();
+    assert_eq!(
+        wrap.observe("$GPGGA,000001.100,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*54"),
+        Err(SentenceClockError::OutOfOrder)
+    );
+    let after = wrap
+        .observe("$GPGGA,000002.000,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*56")
+        .unwrap();
+    assert_eq!(after.date, Some(date(2024, 1, 1)));
+    assert_eq!(after.tod_ns, tod_ns(0, 0, 2, 0));
+}

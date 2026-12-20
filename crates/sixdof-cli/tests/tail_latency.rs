@@ -115,7 +115,7 @@ const BARO_PERIOD_TICKS: u64 = 20;
 const GNSS_PERIOD_TICKS: u64 = 100;
 
 fn sensor_due(tick: u64, period_ticks: u64) -> bool {
-    tick % period_ticks == 0
+    tick.is_multiple_of(period_ticks)
 }
 
 fn due_sensor_count(tick: u64) -> u8 {

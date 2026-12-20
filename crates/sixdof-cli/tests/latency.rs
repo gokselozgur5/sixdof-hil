@@ -111,6 +111,7 @@ fn complete_tick_advances_plant_and_lockstep_together() {
 
 const WARMUP: u64 = 128;
 const SAMPLES: u64 = 10_000;
+const BUDGET_NS: f64 = 10_000.0;
 
 fn warmed_harness() -> (Plant, DrydenGust, Lockstep<[u8; 8]>) {
     let mut plant = Plant::new();
@@ -143,7 +144,7 @@ fn nearest_rank(sorted: &[u64], percentile: f64) -> u64 {
 }
 
 #[test]
-fn warmed_kilohertz_ticks_report_latency_distribution() {
+fn warmed_kilohertz_ticks_stay_under_ten_microseconds() {
     let (mut plant, mut gust, mut link) = warmed_harness();
     let mut samples_ns = vec![0_u64; SAMPLES as usize];
     let batch_start = Instant::now();
@@ -178,6 +179,14 @@ fn warmed_kilohertz_ticks_report_latency_distribution() {
     );
     assert_eq!(plant.clock.tick, WARMUP + SAMPLES);
     assert!(mean_ns.is_finite() && mean_ns > 0.0);
+    if cfg!(debug_assertions) {
+        eprintln!("Latency budget applies to optimized builds");
+    } else {
+        assert!(
+            mean_ns < BUDGET_NS,
+            "mean {mean_ns:.1} ns/tick exceeds {BUDGET_NS:.0} ns"
+        );
+    }
 }
 
 const DT_NS: u64 = 1_000_000;

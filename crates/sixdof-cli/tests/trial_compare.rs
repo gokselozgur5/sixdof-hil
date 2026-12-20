@@ -84,6 +84,9 @@ fn omitted_cases_and_seed_mismatches_stay_apart_from_metric_deltas() {
     assert!(comparison.outcome_changes.is_empty());
     assert_eq!(comparison.metric_deltas.len(), 1);
     assert_eq!(comparison.metric_deltas[0].index, 2);
-    assert_eq!(comparison.metric_deltas[0].field, MetricField::PositionNed(0));
+    assert_eq!(
+        comparison.metric_deltas[0].field,
+        MetricField::PositionNed(0)
+    );
     assert_eq!(comparison.metric_deltas[0].delta, 0.5);
 }

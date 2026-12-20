@@ -31,6 +31,18 @@ fn adapter_fixture_starts_the_known_initial_sequence() {
     assert_eq!(simulation.clock.dt_ns, STEP_NS);
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct RunAck {
+    run: u64,
+    tick: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum StubFailure {
+    StaleRun { expected: u64, received: u64 },
+    Adapter(AdapterError),
+}
+
 #[derive(Debug)]
 struct LocalStub {
     run: u64,
@@ -49,6 +61,22 @@ impl LocalStub {
         self.run += 1;
         self.adapter = ControllerAdapter::new(0);
     }
+
+    fn complete_step(
+        &mut self,
+        simulation: &mut Simulation,
+        ack: RunAck,
+    ) -> Result<Option<u64>, StubFailure> {
+        if ack.run != self.run {
+            return Err(StubFailure::StaleRun {
+                expected: self.run,
+                received: ack.run,
+            });
+        }
+        self.adapter
+            .complete_step(simulation, Some(Ack { tick: ack.tick }))
+            .map_err(StubFailure::Adapter)
+    }
 }
 
 fn replay_initial(stub: &mut LocalStub, simulation: &mut Simulation) -> (Vec<u64>, Vec<u64>) {
@@ -57,12 +85,12 @@ fn replay_initial(stub: &mut LocalStub, simulation: &mut Simulation) -> (Vec<u64
     for command in INITIAL {
         stub.adapter.issue(command).unwrap();
         let response = stub
-            .adapter
             .complete_step(
                 simulation,
-                Some(Ack {
+                RunAck {
+                    run: stub.run,
                     tick: stub.adapter.tick(),
-                }),
+                },
             )
             .unwrap()
             .unwrap();

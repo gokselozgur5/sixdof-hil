@@ -2,8 +2,15 @@ use sixdof_dynamics::{MassProperties, RigidBody6Dof, SimClock, SimError, Wrench}
 
 use crate::Scenario;
 
+/// Clock and body captured from a simulation.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SimulationSnapshot {
+    pub clock: SimClock,
+    pub body: RigidBody6Dof,
+}
+
 /// State and mass properties for a deterministic free-fall simulation.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Simulation {
     pub clock: SimClock,
     pub body: RigidBody6Dof,
@@ -36,5 +43,13 @@ impl Simulation {
             },
             [0.0, 0.0, 9.81],
         )
+    }
+
+    /// Captures the current clock and rigid-body state.
+    pub fn snapshot(&self) -> SimulationSnapshot {
+        SimulationSnapshot {
+            clock: self.clock,
+            body: self.body,
+        }
     }
 }

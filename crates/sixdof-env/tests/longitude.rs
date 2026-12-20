@@ -1,4 +1,4 @@
-use sixdof_env::unwrap_longitude_series;
+use sixdof_env::{unwrap_longitude_series, LongitudeError};
 
 fn increments(series: &[Option<f64>]) -> Vec<f64> {
     series
@@ -43,4 +43,20 @@ fn gap_resets_continuity_and_half_turn_chooses_east() {
     unwrap_longitude_series(&half_turn, &mut unwrapped_half).unwrap();
     assert_eq!(unwrapped_half, [Some(0.0), Some(180.0), Some(360.0)]);
     assert_eq!(increments(&unwrapped_half), [180.0, 180.0]);
+}
+
+#[test]
+fn rejects_nonfinite_samples_and_length_mismatch() {
+    let mut short = [None; 1];
+    assert_eq!(
+        unwrap_longitude_series(&[Some(0.0), Some(1.0)], &mut short),
+        Err(LongitudeError::LengthMismatch)
+    );
+    for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let mut out = [None; 1];
+        assert_eq!(
+            unwrap_longitude_series(&[Some(value)], &mut out),
+            Err(LongitudeError::NonFiniteInput)
+        );
+    }
 }

@@ -1,4 +1,6 @@
-use sixdof_env::{ecef_covariance_to_ned, ecef_velocity_to_ned, geodetic_to_ecef, LocalNed};
+use sixdof_env::{
+    ecef_covariance_to_ned, ecef_velocity_to_ned, geodetic_to_ecef, LocalNed, LocalVectorError,
+};
 
 fn ned_axes(lat_deg: f64, lon_deg: f64) -> [[f64; 3]; 3] {
     let (sin_lat, cos_lat) = lat_deg.to_radians().sin_cos();
@@ -89,4 +91,22 @@ fn length_and_trace_survive_while_positions_include_the_origin() {
     assert!((trace(covariance_ned) - trace(covariance_ecef)).abs() < 1.0e-12);
     let translated_velocity = frame.ecef_to_ned(velocity_ecef).unwrap();
     assert!((length(translated_velocity) - length(velocity_ecef)).abs() > 1.0);
+}
+
+#[test]
+fn rejects_nonfinite_velocity_and_covariance_inputs() {
+    let frame = LocalNed::from_geodetic(37.5, -122.3, 40.0).unwrap();
+    let finite_cov = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert_eq!(
+            ecef_velocity_to_ned(&frame, [value, 0.0, 0.0]),
+            Err(LocalVectorError::NonFiniteInput)
+        );
+        let mut covariance = finite_cov;
+        covariance[1][2] = value;
+        assert_eq!(
+            ecef_covariance_to_ned(&frame, covariance),
+            Err(LocalVectorError::NonFiniteInput)
+        );
+    }
 }

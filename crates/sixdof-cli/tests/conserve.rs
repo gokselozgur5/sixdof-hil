@@ -202,6 +202,7 @@ fn reference_run_reports_drifts_within_specified_thresholds() {
     assert!(certificate.worst_momentum_drift < 1e-9);
     assert!(certificate.quaternion_norm_deviation < 1e-12);
     assert_eq!(certificate.first_failing_tick, None);
+    assert_eq!(certificate.duration_ns, 1_000_000_000_000);
 }
 
 #[test]

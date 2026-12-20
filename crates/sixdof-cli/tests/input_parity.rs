@@ -2,9 +2,20 @@
 
 use sixdof_cli::{ControllerAdapter, Scenario, Simulation};
 use sixdof_dynamics::{MassProperties, Wrench};
-use sixdof_hil_proto::ack::Ack;
+use sixdof_hil_proto::{
+    ack::Ack,
+    header::FrameKind,
+    wire::HilWireFrame,
+};
 
 const COMMANDS: [u8; 3] = [0, 6, 0];
+
+// Version 1 command frames recorded by the replay digest fixture.
+const RECORDED_WIRE: [[u8; 17]; 3] = [
+    [3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 5, 156, 58, 246, 246, 0],
+    [4, 1, 1, 1, 1, 1, 1, 1, 1, 1, 6, 6, 60, 11, 105, 36, 0],
+    [4, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 5, 253, 224, 103, 27, 0],
+];
 
 const SCENARIO: &str = r#"
 seed = 42
@@ -84,6 +95,33 @@ fn replay_direct(commands: [u8; 3]) -> Vec<(u64, [u8; 128])> {
     samples
 }
 
+fn decode_force(wire: &[u8], tick: u64) -> u8 {
+    let mut scratch = [0; 32];
+    let frame = HilWireFrame::decode_cobs_crc32c(wire, tick, &mut scratch).expect("recorded frame");
+    assert_eq!(frame.header.kind, FrameKind::Command);
+    frame.payload[0]
+}
+
+fn replay_codec(wires: [[u8; 17]; 3]) -> Vec<(u64, [u8; 128])> {
+    let mut simulation = fixture();
+    let mut adapter = ControllerAdapter::new(simulation.clock.tick);
+    let mut samples = Vec::new();
+    for wire in wires {
+        let force = decode_force(&wire, simulation.clock.tick);
+        adapter.issue(force).expect("decoded command");
+        let released = adapter
+            .accept(Ack {
+                tick: adapter.tick(),
+            })
+            .expect("matching acknowledgment")
+            .expect("released command");
+        apply(&mut simulation, released);
+        assert_eq!(adapter.tick(), simulation.clock.tick);
+        samples.push((simulation.clock.tick, digest(&simulation)));
+    }
+    samples
+}
+
 #[test]
 fn recorded_scenario_starts_at_the_digest_fixture_clock() {
     let simulation = fixture();
@@ -122,6 +160,13 @@ fn expected_after(step: usize) -> (u64, [u8; 128]) {
 #[test]
 fn direct_stub_matches_independent_tick_order_and_state_digests() {
     let samples = replay_direct(COMMANDS);
+    let expected: Vec<_> = (0..COMMANDS.len()).map(expected_after).collect();
+    assert_eq!(samples, expected);
+}
+
+#[test]
+fn recorded_codec_matches_independent_tick_order_and_state_digests() {
+    let samples = replay_codec(RECORDED_WIRE);
     let expected: Vec<_> = (0..COMMANDS.len()).map(expected_after).collect();
     assert_eq!(samples, expected);
 }

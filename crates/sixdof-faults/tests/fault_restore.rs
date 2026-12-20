@@ -49,6 +49,31 @@ fn replay_hidden(rules: &[ObservationRule<SensorFault>]) -> (Vec<f64>, Vec<Timed
     (hidden, observed)
 }
 
+fn expected_frozen(hidden: &[f64]) -> Vec<TimedReading> {
+    let held = hidden[(FREEZE_START - 1) as usize];
+    (0..HORIZON)
+        .map(|tick| {
+            if (FREEZE_START..FREEZE_END).contains(&tick) {
+                TimedReading {
+                    value: held,
+                    clock: clock(FREEZE_START - 1),
+                }
+            } else {
+                TimedReading {
+                    value: hidden[tick as usize],
+                    clock: clock(tick),
+                }
+            }
+        })
+        .collect()
+}
+
+fn first_mismatch(actual: &[TimedReading], expected: &[TimedReading]) -> Option<usize> {
+    actual.iter().zip(expected).position(|(left, right)| {
+        left.value.to_bits() != right.value.to_bits() || left.clock != right.clock
+    })
+}
+
 #[test]
 fn unobstructed_walk_keeps_a_changing_hidden_trace() {
     let hidden = unobstructed_hidden();
@@ -101,4 +126,18 @@ fn first_fresh_sample_after_release_matches_uninterrupted_hidden_state() {
         fresh.value.to_bits(),
         hidden[FREEZE_START as usize].to_bits()
     );
+}
+
+#[test]
+fn frozen_restore_keeps_the_smallest_mismatch() {
+    let hidden = unobstructed_hidden();
+    let (_, frozen) = replay_hidden(&freeze_rules());
+    let expected = expected_frozen(&hidden);
+    assert_eq!(first_mismatch(&frozen, &expected), None);
+
+    let mut changed = expected.clone();
+    changed[5].value += 1.0;
+    assert_eq!(first_mismatch(&frozen, &changed), Some(5));
+    changed[0].value += 1.0;
+    assert_eq!(first_mismatch(&frozen, &changed), Some(0));
 }

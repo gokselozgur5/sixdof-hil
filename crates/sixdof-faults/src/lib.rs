@@ -20,3 +20,6 @@ pub use freeze::{SensorFault, SensorReplay, TimedReading};
 
 mod quality;
 pub use quality::{QualityChange, QualityReplay};
+
+mod quality_gaps;
+pub use quality_gaps::{QualityAnnotation, QualityGapReplay};

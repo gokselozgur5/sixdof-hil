@@ -1,6 +1,6 @@
 //! Retain UTC date context while reading stored NMEA sentence logs.
 
-use crate::nmea::NmeaError;
+use crate::nmea::{checked_body, NmeaError};
 
 /// Civil UTC date retained from a date-bearing sentence.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -179,6 +179,24 @@ fn next_day(date: CivilDate) -> Result<CivilDate, SentenceClockError> {
 struct ParsedRecord {
     tod_ns: u64,
     date: Option<CivilDate>,
+}
+
+fn parse_record(sentence: &str) -> Result<ParsedRecord, SentenceClockError> {
+    let mut fields = checked_body(sentence)?.split(',');
+    let header = fields.next().ok_or(NmeaError::UnsupportedRecord)?;
+    let [first, second, record @ ..] = header.as_bytes() else {
+        return Err(NmeaError::UnsupportedRecord.into());
+    };
+    if !first.is_ascii_uppercase() || !second.is_ascii_uppercase() {
+        return Err(NmeaError::UnsupportedRecord.into());
+    }
+    let rest: Vec<&str> = fields.collect();
+    match record {
+        b"GGA" => parse_gga(&rest),
+        b"RMC" => parse_rmc(&rest),
+        b"ZDA" => parse_zda(&rest),
+        _ => Err(NmeaError::UnsupportedRecord.into()),
+    }
 }
 
 fn parse_gga(fields: &[&str]) -> Result<ParsedRecord, SentenceClockError> {

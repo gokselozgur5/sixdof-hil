@@ -52,4 +52,13 @@ impl Simulation {
             body: self.body,
         }
     }
+
+    /// Restores a free-fall body from a captured clock and state.
+    pub fn restore(snapshot: SimulationSnapshot) -> Result<Self, SimError> {
+        Ok(Self {
+            clock: snapshot.clock,
+            body: snapshot.body,
+            mass: MassProperties::new(1.0, [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])?,
+        })
+    }
 }

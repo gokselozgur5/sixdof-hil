@@ -245,3 +245,31 @@ fn repeated_overlapping_replays_emit_identical_logs() {
         assert_eq!(replay_log(), first, "run {run}");
     }
 }
+
+fn first_mismatch(
+    actual: &[(u64, Option<u64>, u8)],
+    expected: &[(u64, Option<u64>, u8)],
+) -> Option<usize> {
+    actual
+        .iter()
+        .zip(expected)
+        .position(|(left, right)| left != right)
+}
+
+#[test]
+fn overlapping_timeline_keeps_the_smallest_mismatch() {
+    let (samples, _) = replay_log();
+    let expected: Vec<_> = (1..=8)
+        .map(|tick| {
+            let tag = if (3..6).contains(&tick) { 0 } else { 2 };
+            (tick, expected_quality(tick).map(f64::to_bits), tag)
+        })
+        .collect();
+    assert_eq!(first_mismatch(&samples, &expected), None);
+
+    let mut changed = expected.clone();
+    changed[5].2 = 0;
+    assert_eq!(first_mismatch(&samples, &changed), Some(5));
+    changed[0].1 = Some(0);
+    assert_eq!(first_mismatch(&samples, &changed), Some(0));
+}

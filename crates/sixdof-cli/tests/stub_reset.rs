@@ -1,10 +1,13 @@
 #![forbid(unsafe_code)]
 
-use sixdof_cli::{Scenario, Simulation};
+use sixdof_cli::{ControllerAdapter, Scenario, Simulation};
+use sixdof_hil_proto::ack::Ack;
 
 const STEP_NS: u64 = 100_000_000;
 const START_NS: u64 = 2_000_000_000;
 const INITIAL: [u64; 3] = [10, 20, 30];
+const EXPECTED_TICKS: [u64; 3] = [1, 2, 3];
+const EXPECTED_TIME_NS: u64 = START_NS + 3 * STEP_NS;
 
 fn fixture() -> Simulation {
     let scenario = Scenario::from_toml(
@@ -26,4 +29,35 @@ fn adapter_fixture_starts_the_known_initial_sequence() {
     assert_eq!(simulation.clock.tick, 0);
     assert_eq!(simulation.clock.time_ns, START_NS);
     assert_eq!(simulation.clock.dt_ns, STEP_NS);
+}
+
+fn replay_initial(simulation: &mut Simulation) -> (Vec<u64>, Vec<u64>) {
+    let mut adapter = ControllerAdapter::new(simulation.clock.tick);
+    let mut released = Vec::new();
+    let mut ticks = Vec::new();
+    for command in INITIAL {
+        adapter.issue(command).unwrap();
+        let response = adapter
+            .complete_step(
+                simulation,
+                Some(Ack {
+                    tick: adapter.tick(),
+                }),
+            )
+            .unwrap()
+            .unwrap();
+        released.push(response);
+        ticks.push(adapter.tick());
+    }
+    (released, ticks)
+}
+
+#[test]
+fn known_initial_sequence_matches_independent_ticks() {
+    let mut simulation = fixture();
+    let (released, ticks) = replay_initial(&mut simulation);
+    assert_eq!(released, INITIAL);
+    assert_eq!(ticks, EXPECTED_TICKS);
+    assert_eq!(simulation.clock.tick, 3);
+    assert_eq!(simulation.clock.time_ns, EXPECTED_TIME_NS);
 }

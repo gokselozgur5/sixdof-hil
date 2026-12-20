@@ -46,3 +46,24 @@ fn scales_area_independently_at_fixed_dimensionless_conditions() {
         assert!((actual - expected).abs() < 1e-10);
     }
 }
+
+#[test]
+fn scales_length_independently_at_fixed_dimensionless_conditions() {
+    let (f0, m0) = wrench(2.0, 4.0, 0.5);
+    let (f_span, m_span) = wrench(2.0, 8.0, 0.5);
+    let (f_chord, m_chord) = wrench(2.0, 4.0, 1.0);
+    assert_eq!(f_span, f0);
+    assert_eq!(f_chord, f0);
+    for (actual, expected) in m_span.into_iter().zip([864.0, -72.0, 720.0]) {
+        assert!((actual - expected).abs() < 1e-10);
+    }
+    for (actual, expected) in m_chord.into_iter().zip([432.0, -144.0, 360.0]) {
+        assert!((actual - expected).abs() < 1e-10);
+    }
+    assert!((m_span[0] / m0[0] - 2.0).abs() < 1e-10);
+    assert!((m_span[2] / m0[2] - 2.0).abs() < 1e-10);
+    assert!((m_chord[1] / m0[1] - 2.0).abs() < 1e-10);
+    assert!((m_span[1] / m0[1] - 1.0).abs() < 1e-10);
+    assert!((m_chord[0] / m0[0] - 1.0).abs() < 1e-10);
+    assert!((m_chord[2] / m0[2] - 1.0).abs() < 1e-10);
+}

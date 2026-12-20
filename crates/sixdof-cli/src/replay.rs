@@ -43,3 +43,28 @@ pub struct ReplayError {
     pub last_completed_tick: u64,
     pub failure: ReplayFailure,
 }
+
+/// Ordered transcript of accepted local controller decisions.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LocalTranscript<C> {
+    records: Vec<LocalDecision<C>>,
+}
+
+impl<C> LocalTranscript<C> {
+    /// Starts an empty transcript.
+    pub const fn new() -> Self {
+        Self {
+            records: Vec::new(),
+        }
+    }
+
+    /// Returns the recorded decisions in simulation order.
+    pub fn records(&self) -> &[LocalDecision<C>] {
+        &self.records
+    }
+
+    /// Appends one accepted decision.
+    pub fn push(&mut self, decision: LocalDecision<C>) {
+        self.records.push(decision);
+    }
+}

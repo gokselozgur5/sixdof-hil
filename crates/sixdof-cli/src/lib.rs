@@ -11,6 +11,7 @@ mod simulation;
 mod sweep;
 mod wire_digest;
 
+pub use adapter::{AdapterError, AdapterFailure, ControllerAdapter};
 pub use batch::{run_batch, CaseReport};
 pub use compare::{
     compare_trials, CompareError, MetricDelta, MetricField, OmittedCase, OutcomeChange,

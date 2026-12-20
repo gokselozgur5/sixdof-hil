@@ -214,3 +214,34 @@ fn overlapping_replay_leaves_the_ground_truth_trajectory_unchanged() {
     }
     assert_eq!(truth_bytes(&source), before);
 }
+
+fn replay_log() -> (Vec<(u64, Option<u64>, u8)>, Vec<AuditRecord>) {
+    let source = recording();
+    let changes = quality_series();
+    let quality = QualityReplay::new(&changes).unwrap();
+    let rules = outage_rules();
+    let mut navigation = NavigationReplay::new(&rules);
+    let annotations = markers();
+    let mut events = AnnotationReplay::<16>::new(&annotations);
+    let mut samples = Vec::new();
+    for tick in 1..=8 {
+        let record = source[(tick - 1) as usize];
+        events.observe(clock(tick), tick).unwrap();
+        let observed = navigation.observe(clock(tick), Some(&record)).unwrap();
+        let tag = match observed {
+            ReplayObservation::Unavailable => 0,
+            ReplayObservation::Stale(_) => 1,
+            ReplayObservation::Fresh(_) => 2,
+        };
+        samples.push((tick, quality.quality_at(clock(tick)).map(f64::to_bits), tag));
+    }
+    (samples, events.records().collect())
+}
+
+#[test]
+fn repeated_overlapping_replays_emit_identical_logs() {
+    let first = replay_log();
+    for run in 2..=3 {
+        assert_eq!(replay_log(), first, "run {run}");
+    }
+}

@@ -198,7 +198,10 @@ fn ordinary_and_coincident_ticks_cover_the_whole_run() {
     assert_eq!(coincident.last().copied(), Some(10_120));
 }
 
-fn measure_partitioned() -> (Vec<(u64, u64)>, Vec<(u64, u64)>, u128, u128) {
+type TimedSample = (u64, u64);
+type TimedGroup = Vec<TimedSample>;
+
+fn measure_partitioned() -> (TimedGroup, TimedGroup, u128, u128) {
     let setup_start = Instant::now();
     let (mut plant, mut gust, mut link) = warmed_harness();
     let setup_ns = setup_start.elapsed().as_nanos();
@@ -237,14 +240,14 @@ fn nearest_rank(sorted: &[u64], percentile: f64) -> u64 {
     sorted[rank.saturating_sub(1).min(sorted.len() - 1)]
 }
 
-fn worst_sample(samples: &[(u64, u64)]) -> (u64, u64) {
+fn worst_sample(samples: &[TimedSample]) -> TimedSample {
     *samples
         .iter()
         .max_by_key(|sample| sample.1)
         .expect("nonempty group")
 }
 
-fn report_group(label: &str, samples: &[(u64, u64)]) {
+fn report_group(label: &str, samples: &[TimedSample]) {
     let mut latencies: Vec<u64> = samples.iter().map(|sample| sample.1).collect();
     latencies.sort_unstable();
     let (worst_tick, worst_ns) = worst_sample(samples);

@@ -211,6 +211,7 @@ pub struct ImuSensor {
 }
 
 impl ImuSensor {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         period_ns: NonZeroU64,
         first_ns: u64,

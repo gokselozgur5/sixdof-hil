@@ -215,7 +215,10 @@ fn overlapping_replay_leaves_the_ground_truth_trajectory_unchanged() {
     assert_eq!(truth_bytes(&source), before);
 }
 
-fn replay_log() -> (Vec<(u64, Option<u64>, u8)>, Vec<AuditRecord>) {
+type Sample = (u64, Option<u64>, u8);
+type ReplayLog = (Vec<Sample>, Vec<AuditRecord>);
+
+fn replay_log() -> ReplayLog {
     let source = recording();
     let changes = quality_series();
     let quality = QualityReplay::new(&changes).unwrap();
@@ -246,10 +249,7 @@ fn repeated_overlapping_replays_emit_identical_logs() {
     }
 }
 
-fn first_mismatch(
-    actual: &[(u64, Option<u64>, u8)],
-    expected: &[(u64, Option<u64>, u8)],
-) -> Option<usize> {
+fn first_mismatch(actual: &[Sample], expected: &[Sample]) -> Option<usize> {
     actual
         .iter()
         .zip(expected)

@@ -2,6 +2,7 @@
 
 //! Configuration and execution for deterministic offline scenarios.
 
+mod adapter;
 mod batch;
 mod compare;
 mod config;

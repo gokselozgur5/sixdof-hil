@@ -41,6 +41,32 @@ impl LocalNed {
             cos_lon,
         })
     }
+
+    /// Project an ECEF position in meters into this frame as [north, east, down].
+    ///
+    /// # Errors
+    /// Rejects nonfinite inputs and unrepresentable results.
+    pub fn ecef_to_ned(&self, ecef_m: [f64; 3]) -> Result<[f64; 3], NedError> {
+        if !ecef_m.into_iter().all(f64::is_finite) {
+            return Err(NedError::NonFiniteInput);
+        }
+        let dx = ecef_m[0] - self.origin_ecef_m[0];
+        let dy = ecef_m[1] - self.origin_ecef_m[1];
+        let dz = ecef_m[2] - self.origin_ecef_m[2];
+        if ![dx, dy, dz].into_iter().all(f64::is_finite) {
+            return Err(NedError::UnrepresentableOutput);
+        }
+        let north =
+            -self.sin_lat * self.cos_lon * dx - self.sin_lat * self.sin_lon * dy + self.cos_lat * dz;
+        let east = -self.sin_lon * dx + self.cos_lon * dy;
+        let down =
+            -self.cos_lat * self.cos_lon * dx - self.cos_lat * self.sin_lon * dy - self.sin_lat * dz;
+        let ned_m = [north, east, down];
+        if !ned_m.into_iter().all(f64::is_finite) {
+            return Err(NedError::UnrepresentableOutput);
+        }
+        Ok(ned_m)
+    }
 }
 
 fn map_ecef_error(error: EcefError) -> NedError {

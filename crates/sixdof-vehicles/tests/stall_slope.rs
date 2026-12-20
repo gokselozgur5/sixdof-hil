@@ -47,6 +47,31 @@ fn one_sided(blend: &StallBlend, alpha: f64, side: f64) -> WingCoefficients {
     }
 }
 
+fn segment(alpha: f64) -> &'static str {
+    let attack = alpha.abs();
+    if attack <= INTERVAL[0] {
+        "pre-stall"
+    } else if attack >= INTERVAL[1] {
+        "post-stall"
+    } else {
+        "transition"
+    }
+}
+
+fn slope_jump(blend: &StallBlend, alpha: f64) -> Option<(&'static str, &'static str)> {
+    let left_value = blend.evaluate(alpha - STEP, BETA).unwrap();
+    let right_value = blend.evaluate(alpha + STEP, BETA).unwrap();
+    let continuous = components(left_value)
+        .zip(components(right_value))
+        .all(|(left, right)| (left - right).abs() < 1e-4);
+    let left = one_sided(blend, alpha, -1.0);
+    let right = one_sided(blend, alpha, 1.0);
+    let jumped = components(left)
+        .zip(components(right))
+        .any(|(a, b)| (a - b).abs() > 1e-3);
+    (continuous && jumped).then_some((segment(alpha - STEP), segment(alpha + STEP)))
+}
+
 #[test]
 fn smooth_fixture_matches_independent_knot_values_at_both_ends() {
     let blend = StallBlend::new(table(1.0), table(1.0), INTERVAL).unwrap();
@@ -73,5 +98,28 @@ fn smooth_fixture_one_sided_slopes_match_at_both_ends() {
                 }
             }
         }
+    }
+}
+
+#[test]
+fn continuous_kink_reports_the_pre_stall_transition_segment() {
+    let blend = StallBlend::new(table(1.0), table(0.5), INTERVAL).unwrap();
+    let alpha = INTERVAL[0];
+    let jump = slope_jump(&blend, alpha).expect("start must jump");
+    assert_eq!(jump, ("pre-stall", "transition"));
+    let pre = knot_coefficients(1.0, alpha);
+    let post = knot_coefficients(0.5, alpha);
+    let width = INTERVAL[1] - INTERVAL[0];
+    let left = one_sided(&blend, alpha, -1.0);
+    let right = one_sided(&blend, alpha, 1.0);
+    for (i, ((got_l, got_r), (p, q))) in components(left)
+        .zip(components(right))
+        .zip(components(pre).zip(components(post)))
+        .enumerate()
+    {
+        let want_l = components(knot_slope(1.0)).nth(i).unwrap();
+        let want_r = want_l + (q - p) / width;
+        assert!((got_l - want_l).abs() < 1e-8, "left component {i}");
+        assert!((got_r - want_r).abs() < 1e-5, "right component {i}");
     }
 }

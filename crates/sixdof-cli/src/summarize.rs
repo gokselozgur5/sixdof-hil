@@ -201,3 +201,32 @@ fn summarize_metric(
         p95: nearest_rank(&samples, 95),
     })
 }
+
+/// Aggregates trial outcomes by reason and seed.
+/// Failed and missing runs stay in the denominator of every metric.
+pub fn summarize_trials(
+    reports: &[CaseReport],
+    missing: &[CaseManifest],
+) -> Result<TrialSummary, SummarizeError> {
+    let reports = index_reports(reports)?;
+    let missing = index_missing(missing, &reports)?;
+    let success_count = reports
+        .values()
+        .filter(|report| report.outcome.is_ok())
+        .count() as u64;
+    let failed_count = reports.len() as u64 - success_count;
+    let missing_count = missing.len() as u64;
+    let trial_count = reports.len() as u64 + missing_count;
+    let mut metrics = Vec::with_capacity(METRIC_FIELDS.len());
+    for field in METRIC_FIELDS {
+        metrics.push(summarize_metric(&reports, field, trial_count)?);
+    }
+    Ok(TrialSummary {
+        trial_count,
+        success_count,
+        failed_count,
+        missing_count,
+        by_reason_and_seed: count_reasons(&reports, &missing),
+        metrics,
+    })
+}

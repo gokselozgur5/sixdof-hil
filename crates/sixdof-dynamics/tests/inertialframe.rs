@@ -1,6 +1,24 @@
+use sixdof_dynamics::{MassProperties, RigidBody6Dof, SimClock, Wrench};
+
+const STEPS: u64 = 2_000;
 const INERTIA: [[f64; 3]; 3] = [[4.0, 1.0, 0.5], [1.0, 3.0, 0.25], [0.5, 0.25, 5.0]];
 const OMEGA: [f64; 3] = [0.2, -0.3, 0.4];
 const IDENTITY: [f64; 4] = [1.0, 0.0, 0.0, 0.0];
+const INITIAL: RigidBody6Dof = RigidBody6Dof {
+    pos_ned: [0.0; 3],
+    vel_b: [0.0; 3],
+    quat_nb: IDENTITY,
+    omega_b: OMEGA,
+};
+const CLOCK: SimClock = SimClock {
+    tick: 0,
+    time_ns: 0,
+    dt_ns: 1_000_000,
+};
+const ZERO: Wrench = Wrench {
+    force_b: [0.0; 3],
+    torque_b: [0.0; 3],
+};
 
 fn rotate(quat: [f64; 4], [hx, hy, hz]: [f64; 3]) -> [f64; 3] {
     let [w, x, y, z] = quat;
@@ -24,9 +42,38 @@ fn inertial_momentum(quat: [f64; 4], omega: [f64; 3], inertia: [[f64; 3]; 3]) ->
     rotate(quat, inertia_mul(inertia, omega))
 }
 
+fn norm(vector: [f64; 3]) -> f64 {
+    vector
+        .into_iter()
+        .map(|value| value * value)
+        .sum::<f64>()
+        .sqrt()
+}
+
+fn advance(state: &mut RigidBody6Dof, clock: &mut SimClock, inertia: [[f64; 3]; 3]) {
+    let mass = MassProperties::new(1.0, inertia).unwrap();
+    state.step(clock, &mass, ZERO, [0.0; 3]).unwrap();
+}
+
 #[test]
 fn identity_attitude_keeps_body_momentum_in_ned() {
     let body = inertia_mul(INERTIA, OMEGA);
     assert_eq!(body, [0.7, -0.6, 2.025]);
     assert_eq!(inertial_momentum(IDENTITY, OMEGA, INERTIA), body);
+}
+
+#[test]
+fn torque_free_tumble_conserves_independent_inertial_momentum() {
+    let (mut state, mut clock) = (INITIAL, CLOCK);
+    let initial = inertial_momentum(IDENTITY, OMEGA, INERTIA);
+    let mut first_failed = None;
+    for tick in 1..=STEPS {
+        advance(&mut state, &mut clock, INERTIA);
+        let momentum = inertial_momentum(state.quat_nb, state.omega_b, INERTIA);
+        let drift = norm(std::array::from_fn(|i| momentum[i] - initial[i])) / norm(initial);
+        if drift >= 1e-9 {
+            first_failed.get_or_insert((tick, drift, state.omega_b));
+        }
+    }
+    assert_eq!(first_failed, None, "first failing input {first_failed:?}");
 }

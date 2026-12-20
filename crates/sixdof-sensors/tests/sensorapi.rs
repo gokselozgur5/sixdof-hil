@@ -361,3 +361,18 @@ fn clock_guards_and_nonfinite_imu_leave_streams_unchanged() {
     trial.pvt.sample(clock_at(2), &STATE, &mut rng).unwrap();
     assert_same_tick(&mut trial, &mut control, 3);
 }
+
+#[test]
+fn two_imu_deadlines_in_one_sample_are_out_of_order() {
+    let mut q = Quartet::new();
+    let mut rng = 0u64;
+    assert_eq!(
+        q.imu.sample(clock_at(3), &STATE, &mut rng),
+        Err(SimError::OutOfOrderTick)
+    );
+    assert!(q
+        .imu
+        .sample(clock_at(1), &STATE, &mut rng)
+        .unwrap()
+        .is_some());
+}

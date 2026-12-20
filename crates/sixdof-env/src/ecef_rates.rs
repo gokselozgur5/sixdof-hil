@@ -1,5 +1,7 @@
 use crate::geodesy::{ECCENTRICITY_SQUARED, SEMI_MAJOR_AXIS_M};
 
+const DEG_TO_RAD: f64 = std::f64::consts::PI / 180.0;
+
 /// Errors from evaluating the geodetic Jacobian or mapping ECEF rates.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EcefRatesError {
@@ -52,4 +54,43 @@ fn curvature_terms(lat_deg: f64, height_m: f64) -> (f64, f64, f64, f64, f64) {
     let d_z = dn * (1.0 - ECCENTRICITY_SQUARED) * sin_lat
         + (n * (1.0 - ECCENTRICITY_SQUARED) + height_m) * cos_lat;
     (radial, d_radial, d_z, sin_lat, cos_lat)
+}
+
+/// Evaluate the WGS 84 Jacobian of ECEF meters with respect to latitude and
+/// longitude in degrees and ellipsoidal height in meters.
+///
+/// Longitude wraps to [-180, 180) degrees. Rank is two at the poles, where a
+/// longitude change does not move the ECEF position.
+///
+/// # Errors
+/// Rejects nonfinite inputs, out-of-range latitude, and nonfinite results.
+pub fn geodetic_jacobian(
+    lat_deg: f64,
+    lon_deg: f64,
+    height_m: f64,
+) -> Result<GeodeticJacobian, EcefRatesError> {
+    validate_geodetic(lat_deg, lon_deg, height_m)?;
+    let (sin_lon, cos_lon) = wrap_longitude_deg(lon_deg).to_radians().sin_cos();
+    let (radial, d_radial, d_z, sin_lat, cos_lat) = curvature_terms(lat_deg, height_m);
+    let lon_m_per_deg = radial * DEG_TO_RAD;
+    let j = [
+        [
+            d_radial * cos_lon * DEG_TO_RAD,
+            -lon_m_per_deg * sin_lon,
+            cos_lat * cos_lon,
+        ],
+        [
+            d_radial * sin_lon * DEG_TO_RAD,
+            lon_m_per_deg * cos_lon,
+            cos_lat * sin_lon,
+        ],
+        [d_z * DEG_TO_RAD, 0.0, sin_lat],
+    ];
+    if !j.iter().flatten().copied().all(f64::is_finite) {
+        return Err(EcefRatesError::UnrepresentableOutput);
+    }
+    Ok(GeodeticJacobian {
+        ecef_m_per_unit: j,
+        rank: if lat_deg.abs() == 90.0 { 2 } else { 3 },
+    })
 }

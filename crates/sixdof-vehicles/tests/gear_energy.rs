@@ -30,7 +30,14 @@ fn independent_compression_balances_drop_energy() {
     assert!((spring_j - gravity_j).abs() < 1e-12);
 }
 
-fn drop_once(damping_n_s_per_m: f64) -> (f64, f64, f64) {
+fn mechanical_energy_j(state: &RigidBody6Dof) -> f64 {
+    let speed2 = state.vel_b.iter().map(|speed| speed * speed).sum::<f64>();
+    let compression_m = state.pos_ned[2].max(0.0);
+    0.5 * MASS_KG * speed2 - MASS_KG * GRAVITY_M_S2 * state.pos_ned[2]
+        + 0.5 * STIFFNESS_N_PER_M * compression_m * compression_m
+}
+
+fn drop_once(damping_n_s_per_m: f64) -> (f64, f64, f64, f64) {
     let gear = GearContact::new([0.0; 3], 0.0, STIFFNESS_N_PER_M, damping_n_s_per_m).unwrap();
     let mass =
         MassProperties::new(MASS_KG, [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]).unwrap();
@@ -43,6 +50,8 @@ fn drop_once(damping_n_s_per_m: f64) -> (f64, f64, f64) {
     let mut max_down_m: f64 = 0.0;
     let mut spring_j: f64 = 0.0;
     let mut work_j = 0.0;
+    let initial_j = mechanical_energy_j(&state);
+    let mut gain_j: f64 = 0.0;
     for _ in 0..4_000 {
         let load = gear.load(&state).unwrap();
         let wrench = load.map_or(
@@ -58,11 +67,18 @@ fn drop_once(damping_n_s_per_m: f64) -> (f64, f64, f64) {
         if load.is_some() {
             work_j += damping_n_s_per_m * state.vel_b[2] * state.vel_b[2] * DT_S;
         }
+        gain_j = gain_j.max(mechanical_energy_j(&state) + work_j - initial_j);
         state
             .step(&mut clock, &mass, wrench, [0.0, 0.0, GRAVITY_M_S2])
             .unwrap();
     }
-    (max_down_m, spring_j, work_j)
+    (max_down_m, spring_j, work_j, gain_j)
+}
+
+#[test]
+fn drop_rejects_spontaneous_energy_gain() {
+    assert!(drop_once(0.0).3 < 0.03);
+    assert!(drop_once(20.0).3 < 0.03);
 }
 
 #[test]

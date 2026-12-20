@@ -39,11 +39,37 @@ fn distinguishes_clean_eof_from_partial_code_or_checksum() {
     let mut encoded = [0; 16];
     let mut decoded = [0; 16];
     let mut decoder = StreamDecoder::new(&mut encoded, &mut decoded);
-    decoder.push(&complete[..1], |_| panic!("partial checksum has no delimiter"));
+    decoder.push(&complete[..1], |_| {
+        panic!("partial checksum has no delimiter")
+    });
     assert_eq!(
         decoder.finish(),
         StreamFinish::Incomplete {
             offset: 0,
+            error: StreamError::Record(records::RecordError::TruncatedRecord),
+        }
+    );
+}
+
+#[test]
+fn keeps_completed_frames_and_reports_the_incomplete_suffix_offset() {
+    let tick = 256_u64.to_le_bytes();
+    let complete = frame(&tick);
+    let suffix = [1, 1, 1];
+    let wire = [&complete[..], &suffix[..]].concat();
+
+    let mut encoded = [0; 16];
+    let mut decoded = [0; 16];
+    let mut decoder = StreamDecoder::new(&mut encoded, &mut decoded);
+    let mut frames = Vec::new();
+    decoder.push(&wire, |outcome| {
+        frames.push(outcome.unwrap().to_vec());
+    });
+    assert_eq!(frames, [tick.to_vec()]);
+    assert_eq!(
+        decoder.finish(),
+        StreamFinish::Incomplete {
+            offset: complete.len(),
             error: StreamError::Record(records::RecordError::TruncatedRecord),
         }
     );

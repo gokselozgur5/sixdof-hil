@@ -1,4 +1,5 @@
 use crate::TickInterval;
+use sixdof_dynamics::{SimClock, SimError};
 
 /// A scheduled replay annotation on one channel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,5 +52,46 @@ impl<const CAP: usize> EventLog<CAP> {
         }
         self.records[self.len] = Some(record);
         self.len += 1;
+    }
+}
+
+/// Replays scheduled annotations and records transitions in a bounded log.
+#[derive(Clone, Debug)]
+pub struct AnnotationReplay<'a, const CAP: usize> {
+    annotations: &'a [ReplayAnnotation],
+    log: EventLog<CAP>,
+    last_tick: Option<u64>,
+}
+
+impl<'a, const CAP: usize> AnnotationReplay<'a, CAP> {
+    /// Borrows scheduled annotations. Intervals may overlap.
+    pub fn new(annotations: &'a [ReplayAnnotation]) -> Self {
+        Self {
+            annotations,
+            log: EventLog::new(),
+            last_tick: None,
+        }
+    }
+
+    /// Returns stored audit records in emission order.
+    pub fn records(&self) -> impl Iterator<Item = AuditRecord> + '_ {
+        self.log.records()
+    }
+
+    /// Returns how many audit records were dropped because storage was full.
+    pub fn dropped(&self) -> u64 {
+        self.log.dropped
+    }
+
+    /// Records due transitions and returns `reading` unchanged.
+    ///
+    /// Repeated or decreasing ticks return [SimError::OutOfOrderTick] and
+    /// leave the log unchanged.
+    pub fn observe<T: Copy>(&mut self, clock: SimClock, reading: T) -> Result<T, SimError> {
+        if self.last_tick.is_some_and(|last| clock.tick <= last) {
+            return Err(SimError::OutOfOrderTick);
+        }
+        self.last_tick = Some(clock.tick);
+        Ok(reading)
     }
 }

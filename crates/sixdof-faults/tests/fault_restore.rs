@@ -1,9 +1,12 @@
 use sixdof_dynamics::SimClock;
+use sixdof_faults::{ObservationRule, SensorFault, SensorReplay, TickInterval, TimedReading};
 use sixdof_sensors::ImuBiasWalk;
 
 const SEED: u64 = 7;
 const INTERVAL_NS: u64 = 10;
 const HORIZON: u64 = 6;
+const FREEZE_START: u64 = 2;
+const FREEZE_END: u64 = 5;
 
 fn clock(tick: u64) -> SimClock {
     SimClock {
@@ -26,6 +29,26 @@ fn unobstructed_hidden() -> Vec<f64> {
     (0..HORIZON).map(|_| hidden_gyro_x(&mut walk)).collect()
 }
 
+fn freeze_rules() -> [ObservationRule<SensorFault>; 1] {
+    [ObservationRule {
+        interval: TickInterval::new(FREEZE_START, FREEZE_END).unwrap(),
+        replacement: SensorFault::Freeze,
+    }]
+}
+
+fn replay_hidden(rules: &[ObservationRule<SensorFault>]) -> (Vec<f64>, Vec<TimedReading>) {
+    let mut walk = new_walk();
+    let mut replay = SensorReplay::new(rules);
+    let mut hidden = Vec::new();
+    let mut observed = Vec::new();
+    for tick in 0..HORIZON {
+        let value = hidden_gyro_x(&mut walk);
+        hidden.push(value);
+        observed.push(replay.observe(clock(tick), value).unwrap().unwrap());
+    }
+    (hidden, observed)
+}
+
 #[test]
 fn unobstructed_walk_keeps_a_changing_hidden_trace() {
     let hidden = unobstructed_hidden();
@@ -33,5 +56,28 @@ fn unobstructed_walk_keeps_a_changing_hidden_trace() {
     assert_eq!(clock(0).dt_ns, INTERVAL_NS);
     for pair in hidden.windows(2) {
         assert_ne!(pair[0].to_bits(), pair[1].to_bits());
+    }
+}
+
+#[test]
+fn frozen_stream_matches_unobstructed_sensor_outside_the_hold() {
+    let hidden = unobstructed_hidden();
+    let (open_hidden, open) = replay_hidden(&[]);
+    let (frozen_hidden, frozen) = replay_hidden(&freeze_rules());
+    assert_eq!(open_hidden, hidden);
+    assert_eq!(frozen_hidden, hidden);
+    let held = hidden[(FREEZE_START - 1) as usize];
+    for tick in 0..HORIZON {
+        let index = tick as usize;
+        assert_eq!(open[index].value.to_bits(), hidden[index].to_bits());
+        assert_eq!(open[index].clock, clock(tick));
+        if (FREEZE_START..FREEZE_END).contains(&tick) {
+            assert_eq!(frozen[index].value.to_bits(), held.to_bits());
+            assert_eq!(frozen[index].clock, clock(FREEZE_START - 1));
+            assert_ne!(frozen[index].value.to_bits(), hidden[index].to_bits());
+        } else {
+            assert_eq!(frozen[index].value.to_bits(), open[index].value.to_bits());
+            assert_eq!(frozen[index].clock, open[index].clock);
+        }
     }
 }

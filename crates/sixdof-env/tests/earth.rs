@@ -91,7 +91,7 @@ fn longitude_delta_deg(a: f64, b: f64) -> f64 {
 #[test]
 fn polar_direction_ambiguity_is_not_physical_distance() {
     let mut worst_distance = (0.0, 0.0, 0.0, 0.0);
-    let mut worst_direction_deg = 0.0;
+    let mut worst_direction_deg: f64 = 0.0;
     let mut state = SEED ^ 0x51;
     for lat in [-90.0, -89.999, 89.999, 90.0] {
         for lon in [-180.0, -90.0, 0.0, 23.0, 90.0, 179.999] {
@@ -107,7 +107,9 @@ fn polar_direction_ambiguity_is_not_physical_distance() {
             );
             let radial_m = reconstructed[0].hypot(reconstructed[1]);
             let direction_deg = longitude_delta_deg(recovered[1], lon);
-            if lat.abs() == 90.0 {
+            let on_axis =
+                lat.to_bits() == 90.0_f64.to_bits() || lat.to_bits() == (-90.0_f64).to_bits();
+            if on_axis {
                 worst_direction_deg = worst_direction_deg.max(direction_deg);
                 assert!(radial_m < CARTESIAN_LIMIT_M, "pole radial_m={radial_m}");
             } else {

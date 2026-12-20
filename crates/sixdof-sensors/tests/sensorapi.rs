@@ -324,3 +324,40 @@ fn invalid_mag_and_pvt_leave_other_streams_unchanged() {
     trial.baro.sample(clock, &STATE, &mut rng).unwrap();
     assert_same_tick(&mut trial, &mut control, 101);
 }
+
+#[test]
+fn clock_guards_and_nonfinite_imu_leave_streams_unchanged() {
+    let mut control = Quartet::new();
+    let mut trial = Quartet::new();
+    drive(&mut control, 1, &STATE);
+    drive(&mut trial, 1, &STATE);
+    let clock = clock_at(1);
+    let mut rng = 0u64;
+    assert_eq!(trial.imu.sample(clock, &STATE, &mut rng).unwrap(), None);
+    let mut zero_dt = clock_at(2);
+    zero_dt.dt_ns = 0;
+    assert_eq!(
+        trial.imu.sample(zero_dt, &STATE, &mut rng),
+        Err(SimError::InvalidStepSize)
+    );
+    let mut back = clock_at(2);
+    back.time_ns = 0;
+    assert_eq!(
+        trial.baro.sample(back, &STATE, &mut rng),
+        Err(SimError::OutOfOrderTick)
+    );
+    let mut nan_omega = STATE;
+    nan_omega.omega_b[1] = f64::NAN;
+    assert_eq!(
+        trial.imu.sample(clock_at(2), &nan_omega, &mut rng),
+        Err(SimError::NonFiniteState)
+    );
+    let mut zero_quat = STATE;
+    zero_quat.quat_nb = [0.0; 4];
+    assert!(trial.baro.sample(clock_at(2), &zero_quat, &mut rng).is_ok());
+    drive(&mut control, 2, &STATE);
+    trial.imu.sample(clock_at(2), &STATE, &mut rng).unwrap();
+    trial.mag.sample(clock_at(2), &STATE, &mut rng).unwrap();
+    trial.pvt.sample(clock_at(2), &STATE, &mut rng).unwrap();
+    assert_same_tick(&mut trial, &mut control, 3);
+}

@@ -105,3 +105,15 @@ fn late_measurement_change_locates_first_block_and_tick() {
     assert_eq!(mismatch.tick, baseline[10].tick);
     assert_eq!(mismatch.tick, 11);
 }
+
+#[test]
+fn unequal_length_histories_sharing_a_prefix_are_not_identical() {
+    let commands = [0_u8, 6, 0, 6, 0, 6, 0, 6, 0, 6, 0, 6];
+    let baseline = replay(&commands);
+    let prefix = replay(&commands[..8]);
+    assert_eq!(&baseline[..8], prefix.as_slice());
+    let mismatch = locate_divergence(&baseline, &prefix).expect("length must diverge");
+    assert_eq!(mismatch.block, 8 / TRACE_BLOCK_TICKS);
+    assert_eq!(mismatch.tick, baseline[8].tick);
+    assert_ne!(locate_divergence(&prefix, &baseline), None);
+}

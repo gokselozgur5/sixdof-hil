@@ -82,3 +82,40 @@ fn opposite_signs_match_independent_rotation_action() {
     let gap = action_gap(plus, minus);
     assert!(gap < 1e-12, "opposite-sign action gap={gap:.16e}");
 }
+
+fn body(sign: f64) -> RigidBody6Dof {
+    RigidBody6Dof {
+        pos_ned: [0.0; 3],
+        vel_b: [1.0, -0.4, 0.2],
+        quat_nb: [0.5, -0.5, 0.5, 0.5].map(|c| sign * c),
+        omega_b: [6.0, -4.5, 5.5],
+    }
+}
+
+#[test]
+fn opposite_sign_attitudes_keep_the_same_rotation_action() {
+    let mass = mass();
+    let mut plus = body(1.0);
+    let mut minus = body(-1.0);
+    let mut plus_clock = SimClock {
+        tick: 0,
+        time_ns: 0,
+        dt_ns: 1_000_000,
+    };
+    let mut minus_clock = plus_clock;
+    for _ in 0..20_000 {
+        let tick = plus_clock.tick;
+        let wrench = wrench_at(tick);
+        plus.step(&mut plus_clock, &mass, wrench, [0.0, 0.0, 9.81])
+            .unwrap_or_else(|error| panic!("first failing input tick {tick}: {error:?}"));
+        minus
+            .step(&mut minus_clock, &mass, wrench, [0.0, 0.0, 9.81])
+            .unwrap_or_else(|error| panic!("first failing input tick {tick}: {error:?}"));
+        let gap = action_gap(plus.quat_nb, minus.quat_nb);
+        assert!(
+            gap < 1e-12,
+            "first failing input tick {}: action gap={gap:.16e}",
+            plus_clock.tick
+        );
+    }
+}

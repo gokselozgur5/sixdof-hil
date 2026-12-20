@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-use sixdof_cli::{ControllerAdapter, Scenario, Simulation};
+use sixdof_cli::{AdapterError, AdapterFailure, ControllerAdapter, Scenario, Simulation};
 use sixdof_hil_proto::ack::Ack;
 
 const STEP_NS: u64 = 100_000_000;
@@ -60,4 +60,23 @@ fn known_initial_sequence_matches_independent_ticks() {
     assert_eq!(ticks, EXPECTED_TICKS);
     assert_eq!(simulation.clock.tick, 3);
     assert_eq!(simulation.clock.time_ns, EXPECTED_TIME_NS);
+}
+
+#[test]
+fn interrupt_leaves_the_pending_command_and_clock() {
+    let mut simulation = fixture();
+    let mut adapter = ControllerAdapter::new(simulation.clock.tick);
+    adapter.issue(INITIAL[0]).unwrap();
+    let timeout = adapter.complete_step(&mut simulation, None).unwrap_err();
+    assert_eq!(
+        timeout,
+        AdapterError {
+            last_completed_tick: 0,
+            failure: AdapterFailure::Timeout,
+        }
+    );
+    assert_eq!(adapter.pending(), Some(&INITIAL[0]));
+    assert_eq!(adapter.tick(), 0);
+    assert_eq!(simulation.clock.tick, 0);
+    assert_eq!(simulation.clock.time_ns, START_NS);
 }

@@ -5,6 +5,7 @@
 mod baro;
 mod errors;
 mod ideal;
+mod latency_order;
 mod mag;
 mod pvt;
 mod schedule;
@@ -14,6 +15,7 @@ mod white;
 pub use baro::{pressure_altitude, simulated_pressure, BarometerError};
 pub use errors::{AxisCalibration, ImuCalibrationError};
 pub use ideal::{ideal_imu, IdealImuSample, ImuCalibration};
+pub use latency_order::LatencyOrderQueue;
 pub use mag::{magnetic_reading, MagnetometerError};
 pub use pvt::{ideal_pvt, PvtObservation, PvtQueue, PvtQueueError, PvtSample};
 pub use schedule::{ClockOrderError, DeadlineOverflow, PeriodicSchedule};

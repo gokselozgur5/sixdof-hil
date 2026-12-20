@@ -43,6 +43,19 @@ fn inertial_momentum(quat: [f64; 4], omega: [f64; 3], inertia: [[f64; 3]; 3]) ->
     rotate(quat, inertia_mul(inertia, omega))
 }
 
+fn inertial_gap(
+    left: RigidBody6Dof,
+    left_j: [[f64; 3]; 3],
+    right: RigidBody6Dof,
+    right_j: [[f64; 3]; 3],
+) -> f64 {
+    let momentum =
+        |state: RigidBody6Dof, inertia| inertial_momentum(state.quat_nb, state.omega_b, inertia);
+    let rate = |state: RigidBody6Dof| rotate(state.quat_nb, state.omega_b);
+    let delta = |a: [f64; 3], b: [f64; 3]| norm(std::array::from_fn(|i| a[i] - b[i]));
+    delta(momentum(left, left_j), momentum(right, right_j)).max(delta(rate(left), rate(right)))
+}
+
 fn norm(vector: [f64; 3]) -> f64 {
     vector
         .into_iter()
@@ -103,4 +116,26 @@ fn transformed_basis_matches_initial_inertial_momentum() {
     let gap = norm(std::array::from_fn(|i| mapped[i] - original[i]));
     assert!(gap < 1e-12, "first failing input BASIS gap {gap}");
     assert_ne!(inertia, INERTIA);
+}
+
+#[test]
+fn transformed_basis_matches_the_original_inertial_trajectory() {
+    let inertia = transform_inertia(INERTIA);
+    let (mut original, mut original_clock) = (INITIAL, CLOCK);
+    let mut mapped = RigidBody6Dof {
+        quat_nb: BASIS,
+        omega_b: transform_spin(OMEGA),
+        ..INITIAL
+    };
+    let mut mapped_clock = CLOCK;
+    let mut first_failed = None;
+    for tick in 1..=STEPS {
+        advance(&mut original, &mut original_clock, INERTIA);
+        advance(&mut mapped, &mut mapped_clock, inertia);
+        let gap = inertial_gap(original, INERTIA, mapped, inertia);
+        if gap >= 1e-9 {
+            first_failed.get_or_insert((tick, gap, original.omega_b, mapped.omega_b));
+        }
+    }
+    assert_eq!(first_failed, None, "first failing input {first_failed:?}");
 }

@@ -4,9 +4,9 @@ use sixdof_cli::{
     at_sensor_boundary, restore_checkpoint, save_checkpoint, CheckpointError, ControllerAdapter,
     Scenario, ScenarioCheckpoint, Simulation, CHECKPOINT_MODEL_REVISION,
 };
-use sixdof_hil_proto::crc::crc32c;
 use sixdof_dynamics::SimClock;
 use sixdof_env::DrydenGust;
+use sixdof_hil_proto::crc::crc32c;
 use sixdof_sensors::{ideal_pvt, IdealImuSample, ImuWhiteNoise, PvtQueue, PvtSample};
 
 const SCENARIO: &str = r#"
@@ -203,6 +203,7 @@ fn saved_checkpoint_keeps_filter_queue_generator_and_pending_exchange() {
     .expect("save at sensor boundary");
     assert_eq!(checkpoint.exchange.pending, Some(10));
     assert_eq!(checkpoint.latency.pending.len(), 1);
+    assert_eq!(checkpoint.latency.last_measurement_ns, Some(START_NS));
     let restored = restore_checkpoint(checkpoint).expect("compatible revision");
     assert_eq!(restored.adapter.pending(), Some(&10));
     let bytes = observe_bytes(noise, gust, None);

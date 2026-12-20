@@ -4,6 +4,15 @@ const SEMI_MAJOR_AXIS_M: f64 = 6_378_137.0;
 const FLATTENING: f64 = 1.0 / 298.257_223_563;
 const ECCENTRICITY_SQUARED: f64 = FLATTENING * (2.0 - FLATTENING);
 const CARTESIAN_LIMIT_M: f64 = 1e-4;
+const SEED: u64 = 61;
+
+fn unit_interval(state: &mut u64) -> f64 {
+    *state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    let mut word = *state;
+    word = (word ^ (word >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    word = (word ^ (word >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    ((word ^ (word >> 31)) >> 11) as f64 / ((1_u64 << 53) as f64)
+}
 
 fn independent_ecef(lat_deg: f64, lon_deg: f64, height_m: f64) -> [f64; 3] {
     let (sin_lat, cos_lat) = lat_deg.to_radians().sin_cos();
@@ -57,6 +66,13 @@ fn seeded_grid_reconstructs_cartesian_positions() {
                 require_reconstruction(lat, lon, height, &mut worst);
             }
         }
+    }
+    let mut state = SEED;
+    for _ in 0..256 {
+        let lat = unit_interval(&mut state) * 180.0 - 90.0;
+        let lon = unit_interval(&mut state) * 360.0 - 180.0;
+        let height = unit_interval(&mut state) * 21_000.0 - 1_000.0;
+        require_reconstruction(lat, lon, height, &mut worst);
     }
     assert!(
         worst.0 < CARTESIAN_LIMIT_M,

@@ -182,8 +182,10 @@ fn short_torque_free_run_records_seed_duration_and_model() {
 
 #[test]
 fn reference_run_reports_drifts_within_specified_thresholds() {
+    let scenario = Scenario::from_toml(SCENARIO).unwrap();
     let samples = record_tumble(1_000_000);
-    let certificate = certify(42, 1_000_000_000, &samples);
+    let duration_ns = 1_000_000 * scenario.clock.dt_ns;
+    let certificate = certify(42, duration_ns, &samples);
     eprintln!(
         "seed={} duration_ns={} model={} initial_energy={:.16e} worst_energy={:.16e} initial_momentum={:.16e} worst_momentum={:.16e} quaternion={:.16e} worst_tick={}",
         certificate.seed,

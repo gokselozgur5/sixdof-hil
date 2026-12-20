@@ -38,11 +38,16 @@ fn rigid_baseline_matches_recorded_attitudes() {
             origin[1] + expected[1],
             origin[2] + expected[2],
         ];
-        let observed =
-            observe_baseline(antenna(origin, 2_000_000, true), antenna(secondary, 2_000_000, true))
-                .unwrap();
+        let observed = observe_baseline(
+            antenna(origin, 2_000_000, true),
+            antenna(secondary, 2_000_000, true),
+        )
+        .unwrap();
         for (actual, want) in observed.vector_ned_m.into_iter().zip(expected) {
-            assert!((actual - want).abs() < 1e-12, "{observed:?} != {expected:?}");
+            assert!(
+                (actual - want).abs() < 1e-12,
+                "{observed:?} != {expected:?}"
+            );
         }
         assert!((observed.length_m - 1.25).abs() < 1e-12, "{observed:?}");
         assert_eq!(observed.measurement_ns, 2_000_000);

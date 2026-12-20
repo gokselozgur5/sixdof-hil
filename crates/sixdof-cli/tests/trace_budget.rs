@@ -9,7 +9,7 @@ use sixdof_hil_proto::{
     wire::{HilWireFrame, WireError},
 };
 use sixdof_sensors::{ideal_imu, simulated_pressure, IdealImuSample};
-use std::{hint::black_box, time::Instant};
+use std::{env::consts, hint::black_box, process::Command, time::Instant};
 
 const FRAME_CAPACITY: usize = 32;
 
@@ -289,6 +289,22 @@ fn tracing_overhead_records_setup_apart_from_samples() {
     let (mut plain, plain_ns, plain_setup) = measure_ticks::<{ SAMPLES as usize }>(None);
     let mut trace = MemoryTrace::<FILL_CAPACITY>::new();
     let (mut traced, traced_ns, traced_setup) = measure_ticks(Some(&mut trace));
+    let compiler = Command::new(option_env!("RUSTC").unwrap_or("rustc"))
+        .arg("--version")
+        .output()
+        .expect("query rustc version");
+    assert!(compiler.status.success(), "rustc --version failed");
+    eprintln!(
+        "Target: {}-{}; compiler: {}; debug_assertions: {}; \
+         workload: synthetic RK4, ISA atmosphere, Dryden gusts (seed 17), \
+         barometer, ideal IMU, COBS/CRC-32C command and acknowledgment; \
+         step: {DT_NS} ns; warm-up: {WARMUP} ticks; samples: {SAMPLES} ticks; \
+         trace capacity: {FILL_CAPACITY}",
+        consts::ARCH,
+        consts::OS,
+        String::from_utf8_lossy(&compiler.stdout).trim(),
+        cfg!(debug_assertions)
+    );
     report_distribution(
         "tracing disabled",
         &mut plain,

@@ -1,4 +1,4 @@
-use crate::RunFailure;
+use crate::{MetricField, RunFailure};
 
 /// Outcome class used when grouping trials by reason and seed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -38,4 +38,35 @@ pub enum SummarizeError {
     DuplicateIndex { index: u64 },
     Overlap { index: u64 },
     NonFiniteMetric { index: u64 },
+}
+
+/// An extremum tied to the case that produced it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LinkedExtremum {
+    pub value: f64,
+    pub index: u64,
+    pub seed: u64,
+}
+
+/// Counts, extrema and nearest-rank quantiles for one metric field.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MetricSummary {
+    pub field: MetricField,
+    pub sample_count: u64,
+    pub denominator: u64,
+    pub min: Option<LinkedExtremum>,
+    pub max: Option<LinkedExtremum>,
+    pub p50: Option<f64>,
+    pub p95: Option<f64>,
+}
+
+/// Aggregated outcomes for one offline trial matrix.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TrialSummary {
+    pub trial_count: u64,
+    pub success_count: u64,
+    pub failed_count: u64,
+    pub missing_count: u64,
+    pub by_reason_and_seed: Vec<ReasonSeedCount>,
+    pub metrics: Vec<MetricSummary>,
 }

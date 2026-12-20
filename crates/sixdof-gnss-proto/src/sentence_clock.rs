@@ -175,3 +175,43 @@ fn next_day(date: CivilDate) -> Result<CivilDate, SentenceClockError> {
         day: 1,
     })
 }
+
+struct ParsedRecord {
+    tod_ns: u64,
+    date: Option<CivilDate>,
+}
+
+fn parse_gga(fields: &[&str]) -> Result<ParsedRecord, SentenceClockError> {
+    if fields.len() != 14 {
+        return Err(NmeaError::InvalidFieldCount.into());
+    }
+    Ok(ParsedRecord {
+        tod_ns: parse_tod(fields[0])?,
+        date: None,
+    })
+}
+
+fn parse_rmc(fields: &[&str]) -> Result<ParsedRecord, SentenceClockError> {
+    if !(11..=13).contains(&fields.len()) {
+        return Err(NmeaError::InvalidFieldCount.into());
+    }
+    let date = if fields[8].is_empty() {
+        None
+    } else {
+        Some(parse_rmc_date(fields[8])?)
+    };
+    Ok(ParsedRecord {
+        tod_ns: parse_tod(fields[0])?,
+        date,
+    })
+}
+
+fn parse_zda(fields: &[&str]) -> Result<ParsedRecord, SentenceClockError> {
+    if fields.len() != 6 {
+        return Err(NmeaError::InvalidFieldCount.into());
+    }
+    Ok(ParsedRecord {
+        tod_ns: parse_tod(fields[0])?,
+        date: Some(parse_zda_date(fields[1], fields[2], fields[3])?),
+    })
+}

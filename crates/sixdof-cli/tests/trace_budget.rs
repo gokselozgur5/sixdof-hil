@@ -247,6 +247,25 @@ fn filled_trace_reports_omitted_records_without_changing_state() {
     assert!(trace.omitted > 0);
 }
 
+fn nearest_rank(sorted: &[u64], percentile: f64) -> u64 {
+    let rank = ((percentile / 100.0) * sorted.len() as f64).ceil() as usize;
+    sorted[rank.saturating_sub(1).min(sorted.len() - 1)]
+}
+
+fn report_distribution(label: &str, samples_ns: &mut [u64], batch_ns: u128, setup_ns: u128) {
+    samples_ns.sort_unstable();
+    let mean_ns = batch_ns as f64 / SAMPLES as f64;
+    eprintln!(
+        "{label}: setup {setup_ns} ns; mean {mean_ns:.1} ns/tick; \
+         min/p50/p95/p99/max ns: {}/{}/{}/{}/{}",
+        samples_ns[0],
+        nearest_rank(samples_ns, 50.0),
+        nearest_rank(samples_ns, 95.0),
+        nearest_rank(samples_ns, 99.0),
+        samples_ns[samples_ns.len() - 1]
+    );
+}
+
 fn measure_ticks<const N: usize>(
     trace: Option<&mut MemoryTrace<N>>,
 ) -> (Vec<u64>, u128, std::time::Duration) {
@@ -267,9 +286,21 @@ fn measure_ticks<const N: usize>(
 
 #[test]
 fn tracing_overhead_records_setup_apart_from_samples() {
-    let (plain, plain_ns, plain_setup) = measure_ticks::<{ SAMPLES as usize }>(None);
+    let (mut plain, plain_ns, plain_setup) = measure_ticks::<{ SAMPLES as usize }>(None);
     let mut trace = MemoryTrace::<FILL_CAPACITY>::new();
-    let (traced, traced_ns, traced_setup) = measure_ticks(Some(&mut trace));
+    let (mut traced, traced_ns, traced_setup) = measure_ticks(Some(&mut trace));
+    report_distribution(
+        "tracing disabled",
+        &mut plain,
+        plain_ns,
+        plain_setup.as_nanos(),
+    );
+    report_distribution(
+        "in-memory trace",
+        &mut traced,
+        traced_ns,
+        traced_setup.as_nanos(),
+    );
     assert_eq!(
         (plain.len(), traced.len()),
         (SAMPLES as usize, SAMPLES as usize)

@@ -4,7 +4,7 @@ use sixdof_cli::{ControllerAdapter, Scenario, Simulation};
 use sixdof_dynamics::{MassProperties, Wrench};
 use sixdof_hil_proto::{
     ack::Ack,
-    header::FrameKind,
+    header::{FrameKind, Header},
     wire::HilWireFrame,
 };
 
@@ -95,6 +95,30 @@ fn replay_direct(commands: [u8; 3]) -> Vec<(u64, [u8; 128])> {
     samples
 }
 
+fn encode_force(tick: u64, force: u8) -> [u8; 17] {
+    let frame = HilWireFrame {
+        header: Header {
+            kind: FrameKind::Command,
+            tick,
+        },
+        payload: &[force],
+    };
+    let mut scratch = [0; 15];
+    let mut wire = [0; 17];
+    let len = frame
+        .encode_cobs_crc32c(&mut scratch, &mut wire)
+        .expect("command frame");
+    assert_eq!(len, 17);
+    wire
+}
+
+fn first_mismatch(left: &[(u64, [u8; 128])], right: &[(u64, [u8; 128])]) -> Option<usize> {
+    left.iter()
+        .zip(right)
+        .position(|(sample, other)| sample != other)
+        .or_else(|| (left.len() != right.len()).then_some(left.len().min(right.len())))
+}
+
 fn decode_force(wire: &[u8], tick: u64) -> u8 {
     let mut scratch = [0; 32];
     let frame = HilWireFrame::decode_cobs_crc32c(wire, tick, &mut scratch).expect("recorded frame");
@@ -176,4 +200,25 @@ fn recorded_codec_matches_independent_tick_order_and_state_digests() {
     let samples = replay_codec(RECORDED_WIRE);
     let expected: Vec<_> = (0..COMMANDS.len()).map(expected_after).collect();
     assert_eq!(samples, expected);
+}
+
+#[test]
+fn matching_tick_order_and_state_digests_keep_the_smallest_mismatch() {
+    let direct = replay_direct(COMMANDS);
+    let codec = replay_codec(RECORDED_WIRE);
+    assert_eq!(
+        direct.iter().map(|sample| sample.0).collect::<Vec<_>>(),
+        [1, 2, 3]
+    );
+    assert_eq!(
+        codec.iter().map(|sample| sample.0).collect::<Vec<_>>(),
+        [1, 2, 3]
+    );
+    assert_eq!(first_mismatch(&direct, &codec), None);
+
+    let mut changed = RECORDED_WIRE;
+    changed[1] = encode_force(1, 12);
+    assert_eq!(first_mismatch(&direct, &replay_codec(changed)), Some(1));
+    changed[0] = encode_force(0, 12);
+    assert_eq!(first_mismatch(&direct, &replay_codec(changed)), Some(0));
 }

@@ -100,3 +100,30 @@ fn index_missing(
     }
     Ok(indexed)
 }
+
+fn count_reasons(
+    reports: &BTreeMap<u64, &CaseReport>,
+    missing: &BTreeMap<u64, CaseManifest>,
+) -> Vec<ReasonSeedCount> {
+    let mut counts = BTreeMap::new();
+    for report in reports.values() {
+        let reason = match report.outcome {
+            Ok(_) => OutcomeReason::Success,
+            Err(error) => OutcomeReason::from_failure(error.failure),
+        };
+        *counts.entry((reason, report.manifest.seed)).or_insert(0) += 1;
+    }
+    for manifest in missing.values() {
+        *counts
+            .entry((OutcomeReason::Missing, manifest.seed))
+            .or_insert(0) += 1;
+    }
+    counts
+        .into_iter()
+        .map(|((reason, seed), count)| ReasonSeedCount {
+            reason,
+            seed,
+            count,
+        })
+        .collect()
+}

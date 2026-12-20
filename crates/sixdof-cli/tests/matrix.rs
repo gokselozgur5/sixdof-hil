@@ -50,6 +50,31 @@ fn clock_at(tick: u64) -> SimClock {
     }
 }
 
+#[derive(Clone, Copy)]
+struct FaultCase {
+    dropout: bool,
+    degraded: bool,
+}
+
+const MATRIX: [FaultCase; 4] = [
+    FaultCase {
+        dropout: false,
+        degraded: false,
+    },
+    FaultCase {
+        dropout: true,
+        degraded: false,
+    },
+    FaultCase {
+        dropout: false,
+        degraded: true,
+    },
+    FaultCase {
+        dropout: true,
+        degraded: true,
+    },
+];
+
 #[test]
 fn fault_matrix_fixture_starts_at_the_known_clock() {
     let simulation = fixture();
@@ -60,4 +85,6 @@ fn fault_matrix_fixture_starts_at_the_known_clock() {
     assert_ne!(manifest(0).seed, manifest(1).seed);
     assert_eq!(recording()[0].sample.position_ned, [0.0, 2.0, -3.0]);
     assert_eq!(clock_at(0).time_ns, START_NS);
+    assert_eq!(MATRIX.len(), 4);
+    assert!(MATRIX[3].dropout && MATRIX[3].degraded);
 }

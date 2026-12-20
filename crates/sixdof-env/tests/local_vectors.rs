@@ -64,3 +64,29 @@ fn velocity_position_and_covariance_share_one_local_origin() {
         assert_vec(covariance_ned[row], expected[row]);
     }
 }
+
+fn length(vector: [f64; 3]) -> f64 {
+    (vector[0] * vector[0] + vector[1] * vector[1] + vector[2] * vector[2]).sqrt()
+}
+
+fn trace(covariance: [[f64; 3]; 3]) -> f64 {
+    covariance[0][0] + covariance[1][1] + covariance[2][2]
+}
+
+#[test]
+fn length_and_trace_survive_while_positions_include_the_origin() {
+    let origin = [37.5, -122.3, 40.0];
+    let frame = LocalNed::from_geodetic(origin[0], origin[1], origin[2]).unwrap();
+    let origin_ecef = geodetic_to_ecef(origin[0], origin[1], origin[2]).unwrap();
+    let velocity_ecef = [4.0, -1.5, 2.25];
+    let covariance_ecef = [[4.0, 1.2, 0.3], [1.2, 3.0, -0.4], [0.3, -0.4, 2.0]];
+    let position_ned = frame.ecef_to_ned(origin_ecef).unwrap();
+    let velocity_ned = ecef_velocity_to_ned(&frame, velocity_ecef).unwrap();
+    let covariance_ned = ecef_covariance_to_ned(&frame, covariance_ecef).unwrap();
+
+    assert_vec(position_ned, [0.0, 0.0, 0.0]);
+    assert!((length(velocity_ned) - length(velocity_ecef)).abs() < 1.0e-12);
+    assert!((trace(covariance_ned) - trace(covariance_ecef)).abs() < 1.0e-12);
+    let translated_velocity = frame.ecef_to_ned(velocity_ecef).unwrap();
+    assert!((length(translated_velocity) - length(velocity_ecef)).abs() > 1.0);
+}

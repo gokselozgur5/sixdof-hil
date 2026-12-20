@@ -201,4 +201,22 @@ fn reference_run_reports_drifts_within_specified_thresholds() {
     assert!(certificate.worst_energy_drift < 1e-9);
     assert!(certificate.worst_momentum_drift < 1e-9);
     assert!(certificate.quaternion_norm_deviation < 1e-12);
+    assert_eq!(certificate.first_failing_tick, None);
+}
+
+#[test]
+fn threshold_breach_reports_seed_duration_model_and_worst_tick() {
+    let mut drifted = INITIAL;
+    drifted.omega_b[0] = 0.3;
+    let samples = [(0, INITIAL), (1, INITIAL), (4, drifted)];
+    let certificate = certify(42, 4_000_000, &samples);
+    let report = failure_report(&certificate).expect("threshold breach");
+    assert_eq!(certificate.first_failing_tick, Some(4));
+    assert_eq!(certificate.worst_tick, 4);
+    assert!(certificate.worst_energy_drift >= 1e-9);
+    assert!(report.contains("seed=42"));
+    assert!(report.contains("duration_ns=4000000"));
+    assert!(report.contains("model=diag(2,3,4)-torque-free"));
+    assert!(report.contains("worst_tick=4"));
+    assert!(report.contains("first_failing_tick=4"));
 }

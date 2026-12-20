@@ -30,12 +30,7 @@ fn series() -> [QualityChange; 3] {
 fn reports_recorded_quality_at_exact_boundaries() {
     let changes = series();
     let replay = QualityReplay::new(&changes).unwrap();
-    let expected = [
-        (1, None),
-        (2, Some(45.0)),
-        (4, Some(28.0)),
-        (6, Some(45.0)),
-    ];
+    let expected = [(1, None), (2, Some(45.0)), (4, Some(28.0)), (6, Some(45.0))];
     for (tick, quality) in expected {
         assert_eq!(replay.quality_at(clock(tick)), quality, "tick {tick}");
     }

@@ -76,6 +76,13 @@ fn failed_and_missing_runs_stay_in_the_denominator() {
     assert_eq!(summary.success_count, 2);
     assert_eq!(summary.failed_count, 1);
     assert_eq!(summary.missing_count, 1);
+    assert!(summary.by_reason_and_seed.iter().any(|row| {
+        row.reason == OutcomeReason::MissingAck && row.seed == 22 && row.count == 1
+    }));
+    assert!(summary
+        .by_reason_and_seed
+        .iter()
+        .any(|row| { row.reason == OutcomeReason::Missing && row.seed == 44 && row.count == 1 }));
     let north = summary
         .metrics
         .iter()
@@ -83,6 +90,14 @@ fn failed_and_missing_runs_stay_in_the_denominator() {
         .unwrap();
     assert_eq!(north.sample_count, 2);
     assert_eq!(north.denominator, 4);
+    assert_eq!(
+        north.min,
+        Some(LinkedExtremum {
+            value: 1.0,
+            index: 0,
+            seed: 11,
+        })
+    );
     assert_eq!(
         north.max,
         Some(LinkedExtremum {

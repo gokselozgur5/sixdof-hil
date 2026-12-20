@@ -1,5 +1,9 @@
 use sixdof_dynamics::SimClock;
-use sixdof_faults::{QualityChange, QualityReplay};
+use sixdof_faults::{
+    NavigationReplay, ObservationRule, QualityChange, QualityReplay, ReplayGap, ReplayObservation,
+    TickInterval,
+};
+use sixdof_sensors::{PvtObservation, PvtSample};
 
 fn clock(tick: u64) -> SimClock {
     SimClock {
@@ -26,6 +30,25 @@ fn quality_series() -> [QualityChange; 3] {
     ]
 }
 
+fn outage_rules() -> [ObservationRule<ReplayGap>; 1] {
+    [ObservationRule {
+        interval: TickInterval::new(3, 6).unwrap(),
+        replacement: ReplayGap::Unavailable,
+    }]
+}
+
+fn recording() -> [PvtObservation; 8] {
+    std::array::from_fn(|index| PvtObservation {
+        sample: PvtSample {
+            position_ned: [index as f64, 2.0, -3.0],
+            velocity_ned: [-0.0, index as f64, 4.0],
+        },
+        measurement_ns: 10 * index as u64 + 1,
+        deadline_ns: 10 * index as u64 + 3,
+        delivery_ns: 10 * index as u64 + 10,
+    })
+}
+
 fn expected_quality(tick: u64) -> Option<f64> {
     match tick {
         0 => None,
@@ -46,4 +69,24 @@ fn restores_quality_when_the_degraded_interval_finishes() {
             "tick {tick}"
         );
     }
+}
+
+#[test]
+fn restores_outage_when_quality_and_outage_finish_together() {
+    let source = recording();
+    let changes = quality_series();
+    let quality = QualityReplay::new(&changes).unwrap();
+    let rules = outage_rules();
+    let mut navigation = NavigationReplay::new(&rules);
+    for tick in 1..=8 {
+        let record = &source[(tick - 1) as usize];
+        let observed = navigation.observe(clock(tick), Some(record)).unwrap();
+        assert_eq!(quality.quality_at(clock(tick)), expected_quality(tick));
+        if (3..6).contains(&tick) {
+            assert_eq!(observed, ReplayObservation::Unavailable, "tick {tick}");
+        } else {
+            assert_eq!(observed, ReplayObservation::Fresh(*record), "tick {tick}");
+        }
+    }
+    assert_eq!(quality.quality_at(clock(6)), Some(45.0));
 }

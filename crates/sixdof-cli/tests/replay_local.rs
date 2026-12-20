@@ -148,3 +148,39 @@ fn missing_record_stops_at_the_first_unmatched_tick() {
     assert!(report.contains(&expected_time_ns.to_string()));
     assert!(report.contains(&found_time_ns.to_string()));
 }
+
+#[test]
+fn truncated_transcript_reports_both_time_values() {
+    let mut live = fixture();
+    let mut live_adapter = ControllerAdapter::new(live.clock.tick);
+    let recorded = record_local(
+        &mut live,
+        &mut live_adapter,
+        DURATION_NS,
+        decide,
+        acknowledge,
+    )
+    .unwrap();
+    let mut transcript = LocalTranscript::new();
+    transcript.push(recorded.records()[0].clone());
+    transcript.push(recorded.records()[1].clone());
+
+    let mut simulation = fixture();
+    let mut adapter = ControllerAdapter::new(simulation.clock.tick);
+    let error = replay_local(&mut simulation, &mut adapter, DURATION_NS, &transcript).unwrap_err();
+    let expected_time_ns = START_NS + 2 * STEP_NS;
+    let found_time_ns = START_NS + STEP_NS;
+    assert_eq!(
+        error.failure,
+        ReplayFailure::MissingRecord {
+            tick: 2,
+            expected_time_ns,
+            found_time_ns,
+        }
+    );
+    assert_eq!(error.last_completed_tick, 2);
+    assert_eq!(simulation.clock.tick, 2);
+    let report = error.to_string();
+    assert!(report.contains(&expected_time_ns.to_string()));
+    assert!(report.contains(&found_time_ns.to_string()));
+}

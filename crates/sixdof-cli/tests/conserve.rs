@@ -58,17 +58,20 @@ struct Certificate {
     worst_energy_drift: f64,
     worst_momentum_drift: f64,
     quaternion_norm_deviation: f64,
+    worst_tick: u64,
 }
 
 fn certify(seed: u64, duration_ns: u64, samples: &[(u64, RigidBody6Dof)]) -> Certificate {
     let initial = samples[0].1;
     let start = relative_drifts(initial, initial);
     let mut worst = start;
-    for &(_, state) in samples {
+    let mut worst_tick = samples[0].0;
+    for &(tick, state) in samples {
         let drifts = relative_drifts(initial, state);
         for index in 0..3 {
             if drifts[index] > worst[index] {
                 worst[index] = drifts[index];
+                worst_tick = tick;
             }
         }
     }
@@ -81,6 +84,7 @@ fn certify(seed: u64, duration_ns: u64, samples: &[(u64, RigidBody6Dof)]) -> Cer
         worst_energy_drift: worst[0],
         worst_momentum_drift: worst[1],
         quaternion_norm_deviation: worst[2],
+        worst_tick,
     }
 }
 
@@ -151,4 +155,27 @@ fn short_torque_free_run_records_seed_duration_and_model() {
     assert_eq!(certificate.duration_ns, 8_000_000);
     assert_eq!(certificate.model, "diag(2,3,4)-torque-free");
     assert!(certificate.worst_energy_drift < 1e-9);
+}
+
+#[test]
+fn reference_run_reports_drifts_within_specified_thresholds() {
+    let samples = record_tumble(1_000_000);
+    let certificate = certify(42, 1_000_000_000, &samples);
+    eprintln!(
+        "seed={} duration_ns={} model={} initial_energy={:.16e} worst_energy={:.16e} initial_momentum={:.16e} worst_momentum={:.16e} quaternion={:.16e} worst_tick={}",
+        certificate.seed,
+        certificate.duration_ns,
+        certificate.model,
+        certificate.initial_energy_drift,
+        certificate.worst_energy_drift,
+        certificate.initial_momentum_drift,
+        certificate.worst_momentum_drift,
+        certificate.quaternion_norm_deviation,
+        certificate.worst_tick
+    );
+    assert_eq!(certificate.initial_energy_drift, 0.0);
+    assert_eq!(certificate.initial_momentum_drift, 0.0);
+    assert!(certificate.worst_energy_drift < 1e-9);
+    assert!(certificate.worst_momentum_drift < 1e-9);
+    assert!(certificate.quaternion_norm_deviation < 1e-12);
 }

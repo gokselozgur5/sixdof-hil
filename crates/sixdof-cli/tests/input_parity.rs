@@ -165,6 +165,13 @@ fn direct_stub_matches_independent_tick_order_and_state_digests() {
 }
 
 #[test]
+fn identical_prerecorded_commands_feed_direct_stub_and_record_codec() {
+    let expected: Vec<_> = (0..COMMANDS.len()).map(expected_after).collect();
+    assert_eq!(replay_direct(COMMANDS), expected);
+    assert_eq!(replay_codec(RECORDED_WIRE), expected);
+}
+
+#[test]
 fn recorded_codec_matches_independent_tick_order_and_state_digests() {
     let samples = replay_codec(RECORDED_WIRE);
     let expected: Vec<_> = (0..COMMANDS.len()).map(expected_after).collect();

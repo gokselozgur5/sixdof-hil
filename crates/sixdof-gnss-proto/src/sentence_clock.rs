@@ -57,9 +57,42 @@ impl SentenceClock {
     pub fn new() -> Self {
         Self::default()
     }
+
+    /// Reads one checksummed GGA, RMC or ZDA sentence.
+    ///
+    /// Time-only records keep the last retained date. A prefix before the
+    /// first date-bearing record stays undated. A backward jump larger than
+    /// twelve hours is midnight rollover. A smaller backward jump is out of
+    /// order and leaves the clock unchanged.
+    pub fn observe(&mut self, sentence: &str) -> Result<SentenceTime, SentenceClockError> {
+        let record = parse_record(sentence)?;
+        let mut date = self.date;
+        if let Some(previous) = self.last_tod_ns {
+            if record.tod_ns < previous {
+                if previous - record.tod_ns > HALF_DAY_NS {
+                    date = date.map(next_day).transpose()?;
+                } else {
+                    return Err(SentenceClockError::OutOfOrder);
+                }
+            }
+        }
+        if let Some(record_date) = record.date {
+            if date.is_some_and(|current| record_date < current) {
+                return Err(SentenceClockError::OutOfOrder);
+            }
+            date = Some(record_date);
+        }
+        self.date = date;
+        self.last_tod_ns = Some(record.tod_ns);
+        Ok(SentenceTime {
+            date,
+            tod_ns: record.tod_ns,
+        })
+    }
 }
 
 const DAY_NS: u64 = 86_400_000_000_000;
+const HALF_DAY_NS: u64 = DAY_NS / 2;
 
 fn parse_tod(field: &str) -> Result<u64, SentenceClockError> {
     let (whole, fraction) = match field.split_once('.') {

@@ -42,3 +42,21 @@ fn compares_delivery_stamps_for_nonuniform_latency() {
     );
     assert_eq!(queue.pop_ready(clock(40)), None);
 }
+
+#[test]
+fn resolves_tied_delivery_without_rewriting_source_timestamps() {
+    let mut queue = LatencyOrderQueue::<2>::new();
+    let sample = sample();
+    queue.push(clock(10), sample, 10).unwrap();
+    queue.push(clock(15), sample, 5).unwrap();
+
+    let first = queue.pop_ready(clock(20)).unwrap();
+    let second = queue.pop_ready(clock(20)).unwrap();
+    assert_eq!(first.measurement_ns, 10);
+    assert_eq!(second.measurement_ns, 15);
+    assert_eq!(first.deadline_ns, 20);
+    assert_eq!(second.deadline_ns, 20);
+    assert_eq!(first.delivery_ns, 20);
+    assert_eq!(second.delivery_ns, 20);
+    assert_eq!(queue.pop_ready(clock(20)), None);
+}

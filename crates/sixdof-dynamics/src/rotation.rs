@@ -79,3 +79,41 @@ pub fn ned_to_body(quat_nb: [f64; 4], vector_n: [f64; 3]) -> Result<[f64; 3], Si
     let [w, x, y, z] = quat_nb;
     body_to_ned([w, -x, -y, -z], vector_n)
 }
+
+/// Return the shortest rotation vector in radians, expressed in the previous body axes.
+///
+/// Both attitudes rotate body coordinates into NED. The interval in
+/// nanoseconds must be positive; its magnitude does not scale displacement.
+/// At exactly half a turn the first nonzero axis component is positive.
+pub fn relative_angular_displacement(
+    previous_nb: [f64; 4],
+    current_nb: [f64; 4],
+    dt_ns: u64,
+) -> Result<[f64; 3], SimError> {
+    if dt_ns == 0 {
+        return Err(SimError::InvalidStepSize);
+    }
+    let previous = normalize_quaternion(previous_nb)?;
+    let current = normalize_quaternion(current_nb)?;
+    if previous == current || previous == current.map(|component| -component) {
+        return Ok([0.0; 3]);
+    }
+
+    let [w, x, y, z] = previous;
+    let mut relative = hamilton_product([w, -x, -y, -z], current)?;
+    if relative
+        .iter()
+        .find(|component| **component != 0.0)
+        .is_some_and(|component| *component < 0.0)
+    {
+        relative = relative.map(|component| -component);
+    }
+    let [scalar, x, y, z] = relative;
+    let magnitude = x.hypot(y).hypot(z);
+    let scale = if magnitude == 0.0 {
+        2.0
+    } else {
+        2.0 * magnitude.atan2(scalar) / magnitude
+    };
+    Ok([x, y, z].map(|component| component * scale))
+}

@@ -84,7 +84,8 @@ pub fn ned_to_body(quat_nb: [f64; 4], vector_n: [f64; 3]) -> Result<[f64; 3], Si
 ///
 /// Both attitudes rotate body coordinates into NED. The interval in
 /// nanoseconds must be positive; its magnitude does not scale displacement.
-/// At exactly half a turn the first nonzero axis component is positive.
+/// When the relative scalar is zero at floating-point precision, the first
+/// nonzero axis component is positive.
 pub fn relative_angular_displacement(
     previous_nb: [f64; 4],
     current_nb: [f64; 4],
@@ -100,7 +101,12 @@ pub fn relative_angular_displacement(
     }
 
     let [w, x, y, z] = previous;
-    let mut relative = hamilton_product([w, -x, -y, -z], current)?;
+    let mut relative = [
+        compensated_dot(previous, current),
+        compensated_dot([-x, w, z, -y], current),
+        compensated_dot([-y, -z, w, x], current),
+        compensated_dot([-z, y, -x, w], current),
+    ];
     if relative
         .iter()
         .find(|component| **component != 0.0)
@@ -125,4 +131,22 @@ fn scale_quaternion_by_exponent(quat: [f64; 4]) -> Result<[f64; 4], SimError> {
     let exponent = largest.to_bits() & f64::INFINITY.to_bits();
     let scale = f64::from_bits(exponent).max(f64::MIN_POSITIVE);
     Ok(quat.map(|component| component / scale))
+}
+
+fn compensated_dot(lhs: [f64; 4], rhs: [f64; 4]) -> f64 {
+    let mut sum: f64 = 0.0;
+    let mut correction = 0.0;
+    for (a, b) in lhs.into_iter().zip(rhs) {
+        let product = a * b;
+        let next = sum + product;
+        // Recover rounding errors of both the product and the addition.
+        correction += a.mul_add(b, -product);
+        correction += if sum.abs() >= product.abs() {
+            (sum - next) + product
+        } else {
+            (product - next) + sum
+        };
+        sum = next;
+    }
+    sum + correction
 }

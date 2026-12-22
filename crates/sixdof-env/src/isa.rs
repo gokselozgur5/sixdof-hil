@@ -24,6 +24,11 @@ const LAYERS: [(f64, f64); 7] = [
 const MAX_ALTITUDE_M: f64 = LAYERS[LAYERS.len() - 1].0;
 const HYDROSTATIC_K_PER_M: f64 = 9.80665 * 28.9644 / 8314.32;
 
+const SEA_LEVEL: IsaAtmosphere = IsaAtmosphere {
+    temperature_k: 288.15,
+    pressure_pa: 101_325.0,
+};
+
 fn advance_layer(start: IsaAtmosphere, height_m: f64, lapse_k_per_m: f64) -> IsaAtmosphere {
     let temperature_k = start.temperature_k + lapse_k_per_m * height_m;
     let pressure_ratio = if lapse_k_per_m == 0.0 {
@@ -86,12 +91,47 @@ pub fn density_altitude(state: IsaAtmosphere) -> Result<Option<f64>, AirProperti
     Ok(Some(f64::midpoint(lower_m, upper_m)))
 }
 
+/// Find the geopotential altitude whose ISA static pressure matches `pressure_pa`.
+/// The inclusive pressure interval corresponds to 0–84,852 geopotential meters.
+/// Positive finite pressures outside the interval return `Ok(None)`.
+/// A layer owns the pressure at its ceiling, which returns that ceiling exactly.
+///
+/// # Errors
+/// Returns [AirPropertiesError::InvalidPressure] for nonpositive or nonfinite pressure.
+pub fn pressure_altitude(pressure_pa: f64) -> Result<Option<f64>, AirPropertiesError> {
+    if !pressure_pa.is_finite() || pressure_pa <= 0.0 {
+        return Err(AirPropertiesError::InvalidPressure);
+    }
+    if pressure_pa > SEA_LEVEL.pressure_pa {
+        return Ok(None);
+    }
+
+    let mut base_m = 0.0;
+    let mut base = SEA_LEVEL;
+    for (ceiling_m, lapse_k_per_m) in LAYERS {
+        let ceiling = advance_layer(base, ceiling_m - base_m, lapse_k_per_m);
+        if pressure_pa == ceiling.pressure_pa {
+            return Ok(Some(ceiling_m));
+        }
+        if pressure_pa > ceiling.pressure_pa {
+            let log_ratio = (pressure_pa / base.pressure_pa).ln();
+            let height_m = if lapse_k_per_m == 0.0 {
+                -base.temperature_k * log_ratio / HYDROSTATIC_K_PER_M
+            } else {
+                let exponent = -lapse_k_per_m * log_ratio / HYDROSTATIC_K_PER_M;
+                base.temperature_k * exponent.exp_m1() / lapse_k_per_m
+            };
+            return Ok(Some((base_m + height_m).clamp(base_m, ceiling_m)));
+        }
+        base_m = ceiling_m;
+        base = ceiling;
+    }
+    Ok(None)
+}
+
 fn conditions_at(altitude_m: f64) -> IsaAtmosphere {
     let mut base_m = 0.0;
-    let mut conditions = IsaAtmosphere {
-        temperature_k: 288.15,
-        pressure_pa: 101_325.0,
-    };
+    let mut conditions = SEA_LEVEL;
     for (ceiling_m, lapse_k_per_m) in LAYERS {
         let height_m = altitude_m.min(ceiling_m) - base_m;
         conditions = advance_layer(conditions, height_m, lapse_k_per_m);

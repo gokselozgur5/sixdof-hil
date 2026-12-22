@@ -1,3 +1,4 @@
+use crate::types::cross;
 use crate::{body_to_ned, ned_to_body, MassProperties, RigidBody6Dof, SimError, Wrench};
 
 /// Time derivatives of a rigid-body state for fixed-step integration.
@@ -57,8 +58,4 @@ impl RigidBody6Dof {
             omega_dot_b,
         })
     }
-}
-
-fn cross([x, y, z]: [f64; 3], [a, b, c]: [f64; 3]) -> [f64; 3] {
-    [y * c - z * b, z * a - x * c, x * b - y * a]
 }

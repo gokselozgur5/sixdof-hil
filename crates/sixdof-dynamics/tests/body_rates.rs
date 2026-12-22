@@ -1,6 +1,6 @@
 use std::f64::consts::FRAC_PI_2;
 
-use sixdof_dynamics::{SimError, relative_angular_displacement};
+use sixdof_dynamics::{relative_angular_displacement, SimError};
 
 #[test]
 fn incremental_rotation_crosses_quaternion_sign_boundary() {
@@ -38,4 +38,22 @@ fn displacement_is_expressed_in_previous_body_axes() {
     for (observed, expected) in actual.into_iter().zip([0.0, FRAC_PI_2, 0.0]) {
         assert!((observed - expected).abs() < 1e-14);
     }
+}
+
+#[test]
+fn half_turn_uses_the_same_axis_for_both_quaternion_signs() {
+    let start = [1.0, 0.0, 0.0, 0.0];
+    for axis in [-1.0, 1.0] {
+        let end = [0.0, 0.0, axis, 0.0];
+        let actual = relative_angular_displacement(start, end, 1).unwrap();
+        assert_eq!(actual, [0.0, std::f64::consts::PI, 0.0]);
+    }
+}
+
+#[test]
+fn very_small_rotation_preserves_a_nonzero_displacement() {
+    let start = [1.0, 0.0, 0.0, 0.0];
+    let end = [1.0, 1e-200, 0.0, 0.0];
+    let actual = relative_angular_displacement(start, end, 1).unwrap();
+    assert_eq!(actual, [2e-200, 0.0, 0.0]);
 }

@@ -32,7 +32,7 @@ pub use field::{geomagnetic_field, FieldError, GeomagneticField};
 pub use geodetic::{ecef_to_geodetic, GeodeticError};
 pub use gravity::uniform_gravity_force;
 pub use gust::{DrydenGust, GustError};
-pub use isa::{isa_atmosphere, IsaAtmosphere};
+pub use isa::{density_altitude, isa_atmosphere, IsaAtmosphere};
 pub use lag::{ActuatorLag, LagError};
 pub use local_vectors::{ecef_covariance_to_ned, ecef_velocity_to_ned, LocalVectorError};
 pub use longitude::{unwrap_longitude_series, LongitudeError};

@@ -57,3 +57,25 @@ fn very_small_rotation_preserves_a_nonzero_displacement() {
     let actual = relative_angular_displacement(start, end, 1).unwrap();
     assert_eq!(actual, [2e-200, 0.0, 0.0]);
 }
+
+#[test]
+fn nonidentity_half_turn_preserves_axis_tie_break() {
+    let cases = [
+        (
+            [1.0, 1.0, 1.0, 2.0],
+            [-1.0, -2.0, 1.0, 1.0],
+            [0.0, 1.0, 0.0],
+        ),
+        (
+            [1.0, 1.0, 2.0, 3.0],
+            [-3.0, 2.0, -1.0, 1.0],
+            [0.0, 0.0, 1.0],
+        ),
+    ];
+    for (start, end, axis) in cases {
+        for sign in [-1.0, 1.0] {
+            let actual = relative_angular_displacement(start, end.map(|x| sign * x), 1).unwrap();
+            assert_eq!(actual, axis.map(|x| x * std::f64::consts::PI));
+        }
+    }
+}

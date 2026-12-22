@@ -79,3 +79,39 @@ fn nonidentity_half_turn_preserves_axis_tie_break() {
         }
     }
 }
+
+#[test]
+fn unit_attitudes_preserve_half_turn_axis_tie_break() {
+    use sixdof_dynamics::normalize_quaternion;
+
+    let previous_y = normalize_quaternion([1.0, 1.0, 1.0, 2.0]).unwrap();
+    let [w, x, y, z] = previous_y;
+    let first = relative_angular_displacement(previous_y, [-y, -z, w, x], 1).unwrap();
+    assert_eq!(first, [0.0, std::f64::consts::PI, 0.0]);
+
+    let previous_z = normalize_quaternion([1.0, 1.0, 2.0, 3.0]).unwrap();
+    let [w, x, y, z] = previous_z;
+    let second = relative_angular_displacement(previous_z, [-z, y, -x, w], 1).unwrap();
+    assert_eq!(second, [0.0, 0.0, std::f64::consts::PI]);
+}
+
+#[test]
+fn near_half_turn_keeps_the_shortest_axis() {
+    let identity = [1.0, 0.0, 0.0, 0.0];
+    let actual =
+        relative_angular_displacement(identity, [-f64::EPSILON, 1.0, 0.0, 0.0], 1).unwrap();
+    assert!(actual[0] < 0.0);
+    assert!(actual[0].abs() < std::f64::consts::PI);
+}
+
+#[test]
+fn rejects_invalid_attitudes_on_either_side() {
+    let valid = [1.0, 0.0, 0.0, 0.0];
+    for (invalid, error) in [
+        ([0.0; 4], SimError::QuaternionDegenerate),
+        ([1.0, f64::NAN, 0.0, 0.0], SimError::NonFiniteState),
+    ] {
+        assert_eq!(relative_angular_displacement(valid, invalid, 1), Err(error));
+        assert_eq!(relative_angular_displacement(invalid, valid, 1), Err(error));
+    }
+}

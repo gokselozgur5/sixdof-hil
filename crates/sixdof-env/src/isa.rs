@@ -1,5 +1,7 @@
 use sixdof_dynamics::SimError;
 
+use crate::air::{air_density, AirPropertiesError};
+
 /// Standard atmosphere conditions at a geopotential altitude.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct IsaAtmosphere {
@@ -47,6 +49,44 @@ pub fn isa_atmosphere(altitude_m: f64) -> Result<Option<IsaAtmosphere>, SimError
     if !(0.0..=MAX_ALTITUDE_M).contains(&altitude_m) {
         return Ok(None);
     }
+    Ok(Some(conditions_at(altitude_m)))
+}
+
+/// Find the geopotential altitude whose ISA density matches the observed dry air.
+/// Returns `Ok(None)` when density lies outside the modeled ISA interval.
+///
+/// # Errors
+/// Returns an [AirPropertiesError] if the observed air density cannot be computed.
+pub fn density_altitude(state: IsaAtmosphere) -> Result<Option<f64>, AirPropertiesError> {
+    let observed = air_density(state)?;
+    let mut lower_m = 0.0;
+    let mut upper_m = MAX_ALTITUDE_M;
+    let high_density = air_density(conditions_at(lower_m))?;
+    let low_density = air_density(conditions_at(upper_m))?;
+    if !(low_density..=high_density).contains(&observed) {
+        return Ok(None);
+    }
+    if observed == high_density {
+        return Ok(Some(lower_m));
+    }
+    if observed == low_density {
+        return Ok(Some(upper_m));
+    }
+
+    // ISA density decreases across the supported layers. Forty halvings
+    // reduce the initial altitude interval to less than a micrometer.
+    for _ in 0..40 {
+        let mid_m = f64::midpoint(lower_m, upper_m);
+        if air_density(conditions_at(mid_m))? > observed {
+            lower_m = mid_m;
+        } else {
+            upper_m = mid_m;
+        }
+    }
+    Ok(Some(f64::midpoint(lower_m, upper_m)))
+}
+
+fn conditions_at(altitude_m: f64) -> IsaAtmosphere {
     let mut base_m = 0.0;
     let mut conditions = IsaAtmosphere {
         temperature_k: 288.15,
@@ -60,5 +100,5 @@ pub fn isa_atmosphere(altitude_m: f64) -> Result<Option<IsaAtmosphere>, SimError
         }
         base_m = ceiling_m;
     }
-    Ok(Some(conditions))
+    conditions
 }

@@ -187,6 +187,28 @@ impl TryFrom<ScenarioInput> for Scenario {
 }
 
 impl Scenario {
+    /// Returns a versioned identity for normalized values, preserving sensor order.
+    ///
+    /// The bytes depend only on scenario fields and can be compared directly.
+    pub fn canonical_identity(&self) -> Vec<u8> {
+        let mut identity = b"sixdof-scenario-v1".to_vec();
+        for value in [
+            self.seed,
+            self.clock.tick,
+            self.clock.time_ns,
+            self.clock.dt_ns,
+        ] {
+            identity.extend_from_slice(&value.to_le_bytes());
+        }
+        for sensor in &self.sensors {
+            let id = sensor.id.as_bytes();
+            identity.extend_from_slice(&(id.len() as u64).to_le_bytes());
+            identity.extend_from_slice(id);
+            identity.extend_from_slice(&sensor.period_ns.get().to_le_bytes());
+        }
+        identity
+    }
+
     /// Loads a TOML scenario. Use a decimal string for seeds above TOML's signed integer range.
     pub fn from_toml(input: &str) -> Result<Self, ConfigError> {
         toml::from_str::<ScenarioInput>(input)

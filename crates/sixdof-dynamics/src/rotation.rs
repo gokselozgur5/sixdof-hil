@@ -93,8 +93,8 @@ pub fn relative_angular_displacement(
     if dt_ns == 0 {
         return Err(SimError::InvalidStepSize);
     }
-    let previous = normalize_quaternion(previous_nb)?;
-    let current = normalize_quaternion(current_nb)?;
+    let previous = scale_quaternion_by_exponent(previous_nb)?;
+    let current = scale_quaternion_by_exponent(current_nb)?;
     if previous == current || previous == current.map(|component| -component) {
         return Ok([0.0; 3]);
     }
@@ -116,4 +116,13 @@ pub fn relative_angular_displacement(
         2.0 * magnitude.atan2(scalar) / magnitude
     };
     Ok([x, y, z].map(|component| component * scale))
+}
+
+fn scale_quaternion_by_exponent(quat: [f64; 4]) -> Result<[f64; 4], SimError> {
+    let largest = quaternion_scale(quat)?;
+    // Round the scale to a power of two to avoid rounding ratios before
+    // the cancellations that determine the relative rotation's sign.
+    let exponent = largest.to_bits() & f64::INFINITY.to_bits();
+    let scale = f64::from_bits(exponent).max(f64::MIN_POSITIVE);
+    Ok(quat.map(|component| component / scale))
 }

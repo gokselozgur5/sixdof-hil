@@ -19,6 +19,7 @@ mod isa;
 mod lag;
 mod local_vectors;
 mod longitude;
+mod mach;
 mod ned;
 mod noise;
 mod somigliana;
@@ -36,6 +37,7 @@ pub use isa::{density_altitude, isa_atmosphere, pressure_altitude, IsaAtmosphere
 pub use lag::{ActuatorLag, LagError};
 pub use local_vectors::{ecef_covariance_to_ned, ecef_velocity_to_ned, LocalVectorError};
 pub use longitude::{unwrap_longitude_series, LongitudeError};
+pub use mach::{airflow_diagnostics, AirflowDiagnostics, AirflowError};
 pub use ned::{LocalNed, NedError};
 pub use somigliana::{somigliana_gravity_m_s2, SomiglianaError};
 pub use wind::{relative_air_velocity, wind_shear_ned, WindShearError};

@@ -7,12 +7,19 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use crate::{run_batch, CaseManifest, Scenario};
+use crate::{replay_case, CaseManifest, CaseReport, Scenario};
 
 #[derive(Deserialize, Serialize)]
 struct BatchIdentity {
     scenario: Vec<u8>,
     cases: Vec<CaseManifest>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct CaseRecord {
+    scenario: Vec<u8>,
+    // Keep the original JSON bytes for the CLI report stream.
+    report: String,
 }
 
 /// Writes a batch report in index order, retaining completed reports in a
@@ -52,9 +59,33 @@ pub fn write_resumable_batch(
         return Err(invalid("checkpoint case list differs"));
     }
 
-    let reports = run_batch(scenario, identity.cases);
-    serde_json::to_writer(&mut output, &reports)?;
-    output.write_all(b"\n")
+    for &manifest in &identity.cases {
+        let path = directory.join(format!("case-{}.json", manifest.index));
+        if !path.try_exists()? {
+            let report = CaseReport {
+                manifest,
+                outcome: replay_case(scenario, manifest),
+            };
+            publish(
+                &path,
+                &CaseRecord {
+                    scenario: identity.scenario.clone(),
+                    report: serde_json::to_string(&report)?,
+                },
+            )?;
+        }
+    }
+
+    output.write_all(b"[")?;
+    for manifest in identity.cases {
+        let bytes = fs::read(directory.join(format!("case-{}.json", manifest.index)))?;
+        let record: CaseRecord = serde_json::from_slice(&bytes)?;
+        if manifest.index != 0 {
+            output.write_all(b",")?;
+        }
+        output.write_all(record.report.as_bytes())?;
+    }
+    output.write_all(b"]\n")
 }
 
 fn invalid(message: impl Into<String>) -> io::Error {

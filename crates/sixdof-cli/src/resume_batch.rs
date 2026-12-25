@@ -55,6 +55,7 @@ where
 
 #[derive(Deserialize)]
 struct RecordedCase {
+    #[serde(deserialize_with = "named")]
     manifest: CaseManifest,
     #[serde(rename = "outcome")]
     _outcome: RecordedOutcome,
@@ -62,12 +63,14 @@ struct RecordedCase {
 
 #[derive(Deserialize)]
 enum RecordedOutcome {
-    Ok(
-        #[serde(with = "CaseStateWire")]
-        #[allow(dead_code)]
-        CaseState,
-    ),
+    Ok(#[allow(dead_code)] RecordedState),
     Err(#[allow(dead_code)] RecordedError),
+}
+
+#[derive(Deserialize)]
+struct RecordedState {
+    #[serde(flatten, with = "CaseStateWire")]
+    _state: CaseState,
 }
 
 #[derive(Deserialize)]
@@ -132,7 +135,7 @@ pub fn write_resumable_batch(
         }
         publish(&header, &identity)?;
     }
-    let recorded: BatchIdentity = serde_json::from_slice(&fs::read(header)?)?;
+    let Named(recorded): Named<BatchIdentity> = serde_json::from_slice(&fs::read(header)?)?;
     if recorded.scenario != identity.scenario {
         return Err(invalid("checkpoint scenario differs"));
     }
@@ -181,14 +184,14 @@ pub fn write_resumable_batch(
 }
 
 fn validate_case(bytes: &[u8], scenario: &[u8], manifest: CaseManifest) -> io::Result<CaseRecord> {
-    let record: CaseRecord = serde_json::from_slice(bytes)?;
+    let Named(record): Named<CaseRecord> = serde_json::from_slice(bytes)?;
     if record.scenario != scenario {
         return Err(invalid(format!(
             "checkpoint case {} scenario differs",
             manifest.index
         )));
     }
-    let report: RecordedCase = serde_json::from_str(&record.report)?;
+    let Named(report): Named<RecordedCase> = serde_json::from_str(&record.report)?;
     if report.manifest != manifest {
         return Err(invalid(format!(
             "checkpoint case {} manifest differs",

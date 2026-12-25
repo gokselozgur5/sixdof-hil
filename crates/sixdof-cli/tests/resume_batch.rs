@@ -95,3 +95,33 @@ fn resumes_an_interrupted_sweep_with_original_seeds() {
     assert!(interrupted.join("case-0.json").is_file());
     assert!(interrupted.join("case-2.json").is_file());
 }
+
+#[test]
+fn rejects_stale_scenario_and_seed_list_before_running_cases() {
+    let fixture = Fixture::new();
+    assert!(fixture.batch("3", "saved").status.success());
+    let saved = fixture.0.join("saved");
+    fs::remove_file(saved.join("case-0.json")).unwrap();
+
+    fs::write(
+        fixture.0.join("scenario.toml"),
+        SCENARIO.replace("value = 2", "value = 3"),
+    )
+    .unwrap();
+    let stale = fixture.batch("3", "saved");
+    assert!(!stale.status.success());
+    assert!(String::from_utf8_lossy(&stale.stderr).contains("scenario differs"));
+    assert!(stale.stdout.is_empty());
+    assert!(!saved.join("case-0.json").exists());
+
+    fs::write(fixture.0.join("scenario.toml"), SCENARIO).unwrap();
+    let header = saved.join("batch.json");
+    let mut metadata: Value = serde_json::from_slice(&fs::read(&header).unwrap()).unwrap();
+    metadata["cases"][2]["seed"] = Value::from(0);
+    fs::write(header, serde_json::to_vec(&metadata).unwrap()).unwrap();
+    let stale = fixture.batch("3", "saved");
+    assert!(!stale.status.success());
+    assert!(String::from_utf8_lossy(&stale.stderr).contains("case list differs"));
+    assert!(stale.stdout.is_empty());
+    assert!(!saved.join("case-0.json").exists());
+}

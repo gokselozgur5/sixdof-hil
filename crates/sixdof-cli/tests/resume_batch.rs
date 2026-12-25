@@ -3,7 +3,10 @@ use std::{
     path::PathBuf,
     process::{Command, Output},
     sync::atomic::{AtomicU64, Ordering},
+    time::{SystemTime, UNIX_EPOCH},
 };
+
+use serde_json::Value;
 
 const SCENARIO: &str = r#"
 seed = 42
@@ -18,8 +21,9 @@ impl Fixture {
     fn new() -> Self {
         static NEXT_DIRECTORY: AtomicU64 = AtomicU64::new(0);
         let sequence = NEXT_DIRECTORY.fetch_add(1, Ordering::Relaxed);
+        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
         let path = std::env::temp_dir().join(format!(
-            "resume-{}-{sequence}",
+            "resume-{}-{nonce:?}-{sequence}",
             std::process::id()
         ));
         fs::create_dir(&path).unwrap();
@@ -30,8 +34,14 @@ impl Fixture {
     fn batch(&self, count: &str, checkpoint: &str) -> Output {
         Command::new(env!("CARGO_BIN_EXE_sixdof-cli"))
             .current_dir(&self.0)
-            .args(["batch", "scenario.toml", "100000000", count])
-            .args(["--checkpoint", checkpoint])
+            .args([
+                "batch",
+                "scenario.toml",
+                "100000000",
+                count,
+                "--checkpoint",
+                checkpoint,
+            ])
             .output()
             .unwrap()
     }

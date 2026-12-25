@@ -125,3 +125,29 @@ fn rejects_stale_scenario_and_seed_list_before_running_cases() {
     assert!(stale.stdout.is_empty());
     assert!(!saved.join("case-0.json").exists());
 }
+
+#[test]
+fn rejects_malformed_saved_outcomes_before_filling_a_missing_case() {
+    let fixture = Fixture::new();
+    assert!(fixture.batch("2", "saved").status.success());
+    let saved = fixture.0.join("saved");
+    let missing = saved.join("case-0.json");
+    fs::remove_file(&missing).unwrap();
+    let case = saved.join("case-1.json");
+    let mut record: Value = serde_json::from_slice(&fs::read(&case).unwrap()).unwrap();
+
+    let mut report: Value = serde_json::from_str(record["report"].as_str().unwrap()).unwrap();
+
+    for outcome in [
+        serde_json::json!({"Ok": null}),
+        serde_json::json!({"Err": {}}),
+    ] {
+        report["outcome"] = outcome;
+        record["report"] = Value::String(serde_json::to_string(&report).unwrap());
+        fs::write(&case, serde_json::to_vec(&record).unwrap()).unwrap();
+        let resumed = fixture.batch("2", "saved");
+        assert!(!resumed.status.success(), "{resumed:?}");
+        assert!(resumed.stdout.is_empty());
+        assert!(!missing.exists());
+    }
+}

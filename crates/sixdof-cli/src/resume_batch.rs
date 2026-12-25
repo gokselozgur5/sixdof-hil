@@ -1,11 +1,16 @@
 use std::{
+    fmt,
     fs::{self, OpenOptions},
     io::{self, Write},
+    marker::PhantomData,
     path::Path,
     sync::atomic::{AtomicU64, Ordering},
 };
 
-use serde::{Deserialize, Serialize};
+use serde::{
+    de::{value::MapAccessDeserializer, MapAccess, Visitor},
+    Deserialize, Deserializer, Serialize,
+};
 
 use crate::{replay_case, CaseManifest, CaseReport, CaseState, Scenario};
 
@@ -20,6 +25,32 @@ struct CaseRecord {
     scenario: Vec<u8>,
     // Keep the original JSON bytes for the CLI report stream.
     report: String,
+}
+
+#[derive(Deserialize)]
+#[serde(bound(deserialize = "T: Deserialize<'de>"))]
+struct Named<T>(#[serde(deserialize_with = "named")] T);
+
+fn named<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    struct NamedFields<T>(PhantomData<T>);
+
+    impl<'de, T: Deserialize<'de>> Visitor<'de> for NamedFields<T> {
+        type Value = T;
+
+        fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+            formatter.write_str("a JSON object with named fields")
+        }
+
+        fn visit_map<M: MapAccess<'de>>(self, map: M) -> Result<T, M::Error> {
+            T::deserialize(MapAccessDeserializer::new(map))
+        }
+    }
+
+    deserializer.deserialize_map(NamedFields(PhantomData))
 }
 
 #[derive(Deserialize)]

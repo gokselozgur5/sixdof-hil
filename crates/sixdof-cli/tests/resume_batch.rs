@@ -56,5 +56,42 @@ impl Drop for Fixture {
 #[test]
 fn resumes_an_interrupted_sweep_with_original_seeds() {
     let fixture = Fixture::new();
-    assert!(fixture.batch("3", "baseline").status.success());
+    let baseline = fixture.batch("3", "baseline");
+    assert!(baseline.status.success(), "{:?}", baseline);
+    let mut expected: Value = serde_json::from_slice(&baseline.stdout).unwrap();
+
+    // Recreate an interrupted directory with only the middle case published.
+    let interrupted = fixture.0.join("interrupted");
+    fs::create_dir(&interrupted).unwrap();
+    fs::copy(
+        fixture.0.join("baseline/batch.json"),
+        interrupted.join("batch.json"),
+    )
+    .unwrap();
+    // A distinguishable recorded outcome detects accidentally replaying this index.
+    expected[1]["outcome"]["Ok"]["tick"] = Value::from(99);
+    let mut record: Value =
+        serde_json::from_slice(&fs::read(fixture.0.join("baseline/case-1.json")).unwrap()).unwrap();
+    record["report"] = Value::String(serde_json::to_string(&expected[1]).unwrap());
+    fs::write(
+        interrupted.join("case-1.json"),
+        serde_json::to_vec(&record).unwrap(),
+    )
+    .unwrap();
+
+    fs::write(interrupted.join(".pending-123-0"), b"{").unwrap();
+    fs::write(
+        fixture.0.join("scenario.toml"),
+        SCENARIO.replace(r#"value = 2, unit = "s""#, r#"value = 2000, unit = "ms""#),
+    )
+    .unwrap();
+
+    let resumed = fixture.batch("3", "interrupted");
+    assert!(resumed.status.success(), "{:?}", resumed);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&resumed.stdout).unwrap(),
+        expected
+    );
+    assert!(interrupted.join("case-0.json").is_file());
+    assert!(interrupted.join("case-2.json").is_file());
 }

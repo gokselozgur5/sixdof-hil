@@ -5,9 +5,9 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
-use serde::{de::IgnoredAny, Deserialize, Serialize};
+use serde::{Deserialize, Serialize};
 
-use crate::{replay_case, CaseManifest, CaseReport, Scenario};
+use crate::{replay_case, CaseManifest, CaseReport, CaseState, Scenario};
 
 #[derive(Deserialize, Serialize)]
 struct BatchIdentity {
@@ -26,7 +26,50 @@ struct CaseRecord {
 struct RecordedCase {
     manifest: CaseManifest,
     #[serde(rename = "outcome")]
-    _outcome: Result<IgnoredAny, IgnoredAny>,
+    _outcome: RecordedOutcome,
+}
+
+#[derive(Deserialize)]
+enum RecordedOutcome {
+    Ok(
+        #[serde(with = "CaseStateWire")]
+        #[allow(dead_code)]
+        CaseState,
+    ),
+    Err(#[allow(dead_code)] RecordedError),
+}
+
+#[derive(Deserialize)]
+#[serde(remote = "CaseState")]
+struct CaseStateWire {
+    tick: u64,
+    time_ns: u64,
+    position_ned: [f64; 3],
+    velocity_body: [f64; 3],
+}
+
+#[derive(Deserialize)]
+struct RecordedError {
+    #[serde(rename = "last_completed_tick")]
+    _last_completed_tick: u64,
+    #[serde(flatten)]
+    _failure: RecordedFailure,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum RecordedFailure {
+    UnalignedDuration,
+    ClockOverflow,
+    MissingAck,
+    UnexpectedAck {
+        #[serde(rename = "received")]
+        _received: u64,
+    },
+    Dynamics {
+        #[serde(rename = "detail")]
+        _detail: String,
+    },
 }
 
 /// Writes a batch report in index order, retaining completed reports in a

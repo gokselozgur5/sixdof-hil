@@ -151,3 +151,26 @@ fn rejects_malformed_saved_outcomes_before_filling_a_missing_case() {
         assert!(!missing.exists());
     }
 }
+
+#[test]
+fn rejects_a_case_from_another_scenario_with_the_same_manifest() {
+    let fixture = Fixture::new();
+    assert!(fixture.batch("2", "saved").status.success());
+    let scenario = fixture.0.join("scenario.toml");
+    fs::write(&scenario, SCENARIO.replace("value = 2", "value = 3")).unwrap();
+    assert!(fixture.batch("2", "foreign").status.success());
+    fs::write(&scenario, SCENARIO).unwrap();
+
+    let missing = fixture.0.join("saved/case-0.json");
+    fs::remove_file(&missing).unwrap();
+    fs::copy(
+        fixture.0.join("foreign/case-1.json"),
+        fixture.0.join("saved/case-1.json"),
+    )
+    .unwrap();
+
+    let resumed = fixture.batch("2", "saved");
+    assert!(!resumed.status.success(), "{resumed:?}");
+    assert!(resumed.stdout.is_empty());
+    assert!(!missing.exists());
+}

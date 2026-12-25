@@ -8,6 +8,7 @@ mod checkpoint;
 mod compare;
 mod config;
 mod replay;
+mod resume_batch;
 mod runner;
 mod simulation;
 mod summarize;
@@ -28,6 +29,7 @@ pub use config::{ConfigError, Scenario, SensorConfig};
 pub use replay::{
     record_local, replay_local, LocalDecision, LocalTranscript, ReplayError, ReplayFailure,
 };
+pub use resume_batch::write_resumable_batch;
 pub use runner::{run, step_acknowledged, RunError, RunFailure};
 pub use simulation::{Simulation, SimulationSnapshot};
 pub use summarize::{

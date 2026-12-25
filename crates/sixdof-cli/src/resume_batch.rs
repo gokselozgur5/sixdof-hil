@@ -5,7 +5,7 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
-use serde::{Deserialize, Serialize};
+use serde::{de::IgnoredAny, Deserialize, Serialize};
 
 use crate::{replay_case, CaseManifest, CaseReport, Scenario};
 
@@ -20,6 +20,13 @@ struct CaseRecord {
     scenario: Vec<u8>,
     // Keep the original JSON bytes for the CLI report stream.
     report: String,
+}
+
+#[derive(Deserialize)]
+struct RecordedCase {
+    manifest: CaseManifest,
+    #[serde(rename = "outcome")]
+    _outcome: Result<IgnoredAny, IgnoredAny>,
 }
 
 /// Writes a batch report in index order, retaining completed reports in a
@@ -59,7 +66,18 @@ pub fn write_resumable_batch(
         return Err(invalid("checkpoint case list differs"));
     }
 
+    let mut missing = Vec::new();
     for &manifest in &identity.cases {
+        let path = directory.join(format!("case-{}.json", manifest.index));
+        match fs::read(&path) {
+            Ok(bytes) => {
+                validate_case(&bytes, &identity.scenario, manifest)?;
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => missing.push(manifest),
+            Err(error) => return Err(error),
+        }
+    }
+    for manifest in missing {
         let path = directory.join(format!("case-{}.json", manifest.index));
         if !path.try_exists()? {
             let report = CaseReport {
@@ -79,13 +97,31 @@ pub fn write_resumable_batch(
     output.write_all(b"[")?;
     for manifest in identity.cases {
         let bytes = fs::read(directory.join(format!("case-{}.json", manifest.index)))?;
-        let record: CaseRecord = serde_json::from_slice(&bytes)?;
+        let record = validate_case(&bytes, &identity.scenario, manifest)?;
         if manifest.index != 0 {
             output.write_all(b",")?;
         }
         output.write_all(record.report.as_bytes())?;
     }
     output.write_all(b"]\n")
+}
+
+fn validate_case(bytes: &[u8], scenario: &[u8], manifest: CaseManifest) -> io::Result<CaseRecord> {
+    let record: CaseRecord = serde_json::from_slice(bytes)?;
+    if record.scenario != scenario {
+        return Err(invalid(format!(
+            "checkpoint case {} scenario differs",
+            manifest.index
+        )));
+    }
+    let report: RecordedCase = serde_json::from_str(&record.report)?;
+    if report.manifest != manifest {
+        return Err(invalid(format!(
+            "checkpoint case {} manifest differs",
+            manifest.index
+        )));
+    }
+    Ok(record)
 }
 
 fn invalid(message: impl Into<String>) -> io::Error {

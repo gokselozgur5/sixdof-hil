@@ -174,3 +174,50 @@ fn rejects_a_case_from_another_scenario_with_the_same_manifest() {
     assert!(resumed.stdout.is_empty());
     assert!(!missing.exists());
 }
+
+#[test]
+fn rejects_positional_checkpoint_records_before_filling_a_missing_case() {
+    let fixture = Fixture::new();
+    assert!(fixture.batch("2", "saved").status.success());
+    let saved = fixture.0.join("saved");
+    let missing = saved.join("case-0.json");
+    fs::remove_file(&missing).unwrap();
+    let path = saved.join("case-1.json");
+    let record: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let report: Value = serde_json::from_str(record["report"].as_str().unwrap()).unwrap();
+    let manifest = &report["manifest"];
+    let outcome = &report["outcome"];
+    let mut positional_manifest = report.clone();
+    positional_manifest["manifest"] =
+        serde_json::json!([manifest["index"], manifest["seed"], manifest["duration_ns"]]);
+    let ok = &outcome["Ok"];
+    let mut positional_state = report.clone();
+    positional_state["outcome"]["Ok"] = serde_json::json!([
+        ok["tick"],
+        ok["time_ns"],
+        ok["position_ned"],
+        ok["velocity_body"]
+    ]);
+
+    let mut invalid = Vec::new();
+    invalid.push((
+        "envelope",
+        serde_json::json!([record["scenario"], record["report"]]),
+    ));
+    for (label, report) in [
+        ("report", serde_json::json!([manifest, outcome])),
+        ("manifest", positional_manifest),
+        ("state", positional_state),
+    ] {
+        let mut record = record.clone();
+        record["report"] = Value::String(serde_json::to_string(&report).unwrap());
+        invalid.push((label, record));
+    }
+    for (label, record) in invalid {
+        fs::write(&path, serde_json::to_vec(&record).unwrap()).unwrap();
+        let resumed = fixture.batch("2", "saved");
+        assert!(!resumed.status.success(), "{label}: {resumed:?}");
+        assert!(resumed.stdout.is_empty());
+        assert!(!missing.exists());
+    }
+}

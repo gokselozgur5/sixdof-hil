@@ -80,6 +80,34 @@ pub fn ned_to_body(quat_nb: [f64; 4], vector_n: [f64; 3]) -> Result<[f64; 3], Si
     body_to_ned([w, -x, -y, -z], vector_n)
 }
 
+/// Why a matrix was refused as a rotation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RotationError {
+    NonFinite,
+    NotOrthonormal,
+    Reflection,
+}
+
+/// Check for a finite, right-handed frame with rows orthonormal within `1e-9`.
+pub fn validate_rotation(rows: [[f64; 3]; 3]) -> Result<(), RotationError> {
+    if !rows.iter().flatten().all(|v| v.is_finite()) {
+        return Err(RotationError::NonFinite);
+    }
+    let dot = |u: [f64; 3], v: [f64; 3]| u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+    let [x, y, z] = rows;
+    let orthonormal = (0..3).all(|i| {
+        (i..3).all(|j| (dot(rows[i], rows[j]) - f64::from(u8::from(i == j))).abs() <= 1e-9)
+    });
+    if !orthonormal {
+        return Err(RotationError::NotOrthonormal);
+    }
+    // Orthonormal rows leave a determinant near +1 or -1.
+    if dot(x, crate::types::cross(y, z)) < 0.0 {
+        return Err(RotationError::Reflection);
+    }
+    Ok(())
+}
+
 /// Return the shortest rotation vector in radians, expressed in the previous body axes.
 ///
 /// Both attitudes rotate body coordinates into NED. The interval in

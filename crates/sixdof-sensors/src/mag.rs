@@ -13,7 +13,7 @@ pub enum MagnetometerError {
 impl fmt::Display for MagnetometerError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Rotation(error) => write!(f, "magnetic field rotation failed: {error:?}"),
+            Self::Rotation(error) => write!(f, "magnetic field rotation failed: {error}"),
             Self::NonFiniteCalibration => {
                 f.write_str("magnetometer calibration coefficients must be finite")
             }
@@ -22,7 +22,14 @@ impl fmt::Display for MagnetometerError {
     }
 }
 
-impl std::error::Error for MagnetometerError {}
+impl std::error::Error for MagnetometerError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Rotation(error) => Some(error),
+            Self::NonFiniteCalibration | Self::NonFiniteReading => None,
+        }
+    }
+}
 
 /// Synthesize a magnetic reading in forward/right/down body axes.
 ///

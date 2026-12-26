@@ -90,10 +90,28 @@ impl<'a> WindProfile<'a> {
     /// Validate a table without copying it.
     ///
     /// # Errors
-    /// Rejects an empty table.
+    /// Rejects an empty table, non-finite values or spacing, and heights
+    /// that repeat or decrease.
     pub fn new(layers: &'a [WindLayer]) -> Result<Self, WindProfileError> {
         if layers.is_empty() {
             return Err(WindProfileError::EmptyTable);
+        }
+        let finite = |l: &WindLayer| {
+            [l.height_agl_m, l.north_m_s, l.east_m_s]
+                .into_iter()
+                .all(f64::is_finite)
+        };
+        if !layers.iter().all(finite) {
+            return Err(WindProfileError::NonFiniteInput);
+        }
+        for pair in layers.windows(2) {
+            let spacing_m = pair[1].height_agl_m - pair[0].height_agl_m;
+            if spacing_m <= 0.0 {
+                return Err(WindProfileError::NonIncreasingHeights);
+            }
+            if !spacing_m.is_finite() {
+                return Err(WindProfileError::NonFiniteInput);
+            }
         }
         Ok(Self { layers })
     }

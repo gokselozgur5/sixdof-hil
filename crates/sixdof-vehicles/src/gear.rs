@@ -8,6 +8,7 @@ pub enum GearError {
     NonPositiveStiffness,
     NegativeDamping,
     DegenerateNormal,
+    NonUpwardNormal,
     Dynamics(sixdof_dynamics::SimError),
 }
 
@@ -58,7 +59,8 @@ impl GearContact {
     /// normal need not have unit length. A new contact is level: `[0, 0, -1]`.
     ///
     /// # Errors
-    /// The normal must be finite and nonzero.
+    /// The normal must be finite and nonzero, and the stored unit normal must
+    /// have a strictly negative down component.
     pub fn with_normal(self, normal_ned: [f64; 3]) -> Result<Self, GearError> {
         if !normal_ned.into_iter().all(f64::is_finite) {
             return Err(GearError::NonFiniteParameter);
@@ -70,8 +72,13 @@ impl GearContact {
         }
         let scaled = normal_ned.map(|axis| axis / largest);
         let length = dot(scaled, scaled).sqrt();
+        let unit = scaled.map(|axis| axis / length);
+        // Test the stored value: scaling can round a tiny down component to zero.
+        if unit[2] >= 0.0 {
+            return Err(GearError::NonUpwardNormal);
+        }
         Ok(Self {
-            normal_ned: scaled.map(|axis| axis / length),
+            normal_ned: unit,
             ..self
         })
     }

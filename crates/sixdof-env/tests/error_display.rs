@@ -2,7 +2,9 @@
 
 use std::error::Error;
 
-use sixdof_env::{AirPropertiesError, EcefError, EcefRatesError, FieldError};
+use sixdof_env::{
+    AirPropertiesError, EcefError, EcefRatesError, FieldError, GeodeticError, LongitudeError,
+};
 
 /// Walk the variants through `next` and check each boxed message.
 fn check<E: Error + Copy + 'static>(first: E, next: fn(E) -> Option<E>) {
@@ -51,5 +53,25 @@ fn field_error_messages_are_distinct() {
         FieldError::InvalidLatitude => Some(FieldError::UnavailableEpoch),
         FieldError::UnavailableEpoch => Some(FieldError::UnrepresentableOutput),
         FieldError::UnrepresentableOutput => None,
+    });
+}
+
+#[test]
+fn geodetic_error_messages_are_distinct() {
+    check(GeodeticError::NonFiniteInput, |v| match v {
+        GeodeticError::NonFiniteInput => Some(GeodeticError::EarthCenter),
+        GeodeticError::EarthCenter => Some(GeodeticError::DeepInterior),
+        GeodeticError::DeepInterior => Some(GeodeticError::NoConvergence),
+        GeodeticError::NoConvergence => Some(GeodeticError::UnrepresentableOutput),
+        GeodeticError::UnrepresentableOutput => None,
+    });
+}
+
+#[test]
+fn longitude_error_messages_are_distinct() {
+    check(LongitudeError::NonFiniteInput, |v| match v {
+        LongitudeError::NonFiniteInput => Some(LongitudeError::LengthMismatch),
+        LongitudeError::LengthMismatch => Some(LongitudeError::UnrepresentableOutput),
+        LongitudeError::UnrepresentableOutput => None,
     });
 }

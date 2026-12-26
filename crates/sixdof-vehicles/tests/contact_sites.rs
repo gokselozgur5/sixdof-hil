@@ -27,3 +27,16 @@ fn three_loaded_contacts_balance_moments() {
     let wrench = contact_wrench(&contacts([FRONT, RIGHT, LEFT]), &LEVEL).unwrap();
     assert_wrench(wrench, [0.0, 0.0, -30.0], [0.0; 3]);
 }
+
+#[test]
+fn cleared_contact_drops_its_own_arm_from_any_slot() {
+    let raised = [1.0, 0.0, 0.05];
+    for offsets in [
+        [raised, RIGHT, LEFT],
+        [RIGHT, raised, LEFT],
+        [RIGHT, LEFT, raised],
+    ] {
+        let wrench = contact_wrench(&contacts(offsets), &LEVEL).unwrap();
+        assert_wrench(wrench, [0.0, 0.0, -20.0], [0.0, -10.0, 0.0]);
+    }
+}

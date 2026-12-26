@@ -7,6 +7,13 @@ use sixdof_dynamics::{RigidBody6Dof, SimClock, SimError};
 use std::num::NonZeroU64;
 
 /// Common mixed-rate sampling interface for simulated sensors.
+///
+/// # Errors
+/// In the wrappers of this crate, one call that covers more than one deadline
+/// returns [`SimError::OutOfOrderTick`]. A failed call stores neither the clock
+/// nor the schedule, so every call at the same or a later time covers those
+/// deadlines again. The error is permanent for a clock that only moves forward,
+/// and the sensor must be rebuilt.
 pub trait SensorModel<Rng> {
     type Sample: Copy;
     fn sample(

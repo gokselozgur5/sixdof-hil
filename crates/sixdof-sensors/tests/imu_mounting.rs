@@ -55,3 +55,36 @@ fn offset_adds_centripetal_force() {
     imu.set_mounting_offset(R, [0.0; 3]).unwrap();
     assert_eq!(sample(&mut imu, 2.0).specific_force_b, [-2.0, 0.0, -9.8]);
 }
+
+#[test]
+fn offset_is_applied_before_calibration() {
+    let mut imu = sensor(0.0);
+    let mut calibration = ImuCalibration::IDENTITY;
+    calibration.accelerometer.matrix[0][0] = 2.0;
+    imu.set_calibration(calibration).unwrap();
+    imu.set_mounting_offset(R, [0.0; 3]).unwrap();
+    assert_eq!(sample(&mut imu, 2.0).specific_force_b, [-4.0, 0.0, -9.8]);
+}
+
+#[test]
+fn angular_acceleration_adds_tangential_force() {
+    let mut imu = sensor(0.0);
+    imu.set_mounting_offset(R, [0.0, 0.0, 3.0]).unwrap();
+    assert_eq!(sample(&mut imu, 0.0).specific_force_b, [0.0, 1.5, -9.8]);
+}
+
+#[test]
+fn non_finite_mounting_is_rejected_without_side_effects() {
+    let untouched = sample(&mut sensor(0.1), 2.0);
+    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let cases = [([bad, 0.0, 0.0], [0.0; 3]), (R, [0.0, 0.0, bad])];
+        for (offset, alpha) in cases {
+            let mut imu = sensor(0.1);
+            assert_eq!(
+                imu.set_mounting_offset(offset, alpha),
+                Err(SimError::NonFiniteState)
+            );
+            assert_eq!(sample(&mut imu, 2.0), untouched);
+        }
+    }
+}

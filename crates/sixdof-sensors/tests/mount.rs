@@ -1,4 +1,4 @@
-use sixdof_sensors::{imu_in_mount_frame, IdealImuSample};
+use sixdof_sensors::{imu_in_mount_frame, IdealImuSample, MountError};
 
 const IDENTITY: [[f64; 3]; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
 const SAMPLE: IdealImuSample = IdealImuSample {
@@ -28,4 +28,44 @@ fn identity_returns_the_input_bit_for_bit() {
         )
     };
     assert_eq!(bits(mounted), bits(input));
+}
+
+#[test]
+fn nonrigid_transform_is_rejected_and_the_truth_sample_is_kept() {
+    let stretch = [[2.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    // Orthogonal with determinant -1, so orthogonality alone would accept it.
+    let reflection = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, -1.0]];
+    let truth = SAMPLE;
+    for matrix in [stretch, reflection, [[0.0; 3]; 3], [[f64::MAX; 3]; 3]] {
+        let result = imu_in_mount_frame(truth, matrix);
+        assert_eq!(result, Err(MountError::NotRigid), "{matrix:?}");
+    }
+    assert_eq!(truth, SAMPLE);
+}
+
+#[test]
+fn non_finite_inputs_are_rejected() {
+    for value in [f64::NAN, f64::INFINITY] {
+        let mut matrix = IDENTITY;
+        matrix[1][2] = value;
+        let result = imu_in_mount_frame(SAMPLE, matrix);
+        assert_eq!(result, Err(MountError::NonFinite));
+        let mut sample = SAMPLE;
+        sample.angular_rate_b[2] = value;
+        let result = imu_in_mount_frame(sample, IDENTITY);
+        assert_eq!(result, Err(MountError::NonFinite));
+    }
+}
+
+#[test]
+fn errors_describe_the_rejection() {
+    let error: &dyn std::error::Error = &MountError::NotRigid;
+    assert_eq!(
+        error.to_string(),
+        "mounting transform must be a proper rotation"
+    );
+    assert_eq!(
+        MountError::NonFinite.to_string(),
+        "mounting transform and IMU readings must be finite"
+    );
 }

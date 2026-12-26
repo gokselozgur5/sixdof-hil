@@ -1,7 +1,7 @@
 //! Independent sample phases through the sensor wrappers. Times are in ms.
 
 use sixdof_dynamics::{RigidBody6Dof, SimClock};
-use sixdof_sensors::{BaroSensor, MagSensor, PvtSensor, SensorModel};
+use sixdof_sensors::{BaroSensor, ImuSensor, MagSensor, PvtSensor, SensorModel};
 use std::num::NonZeroU64;
 
 const MS: u64 = 1_000_000;
@@ -75,6 +75,24 @@ fn mag(period: u64, first: u64, start: SimClock) -> MagSensor {
     MagSensor::new(ns(period), first * MS, start, field, iron, [0.0; 3])
 }
 
+fn imu(period: u64, first: u64, start: SimClock) -> ImuSensor {
+    let (rest, gravity, zero) = ([0.0; 3], [0.0, 0.0, 9.81], [0.0; 3]);
+    ImuSensor::new(
+        ns(period),
+        first * MS,
+        start,
+        rest,
+        gravity,
+        1,
+        2,
+        zero,
+        zero,
+        zero,
+        zero,
+    )
+    .unwrap()
+}
+
 fn assert_row(period: u64, tick: u64, first: u64, start: u64) {
     let origin = clock(0, start, tick);
     let expected = reference(period, tick, first, start);
@@ -82,6 +100,7 @@ fn assert_row(period: u64, tick: u64, first: u64, start: u64) {
         run(pvt(period, first, origin), tick, start),
         run(baro(period, first, origin), tick, start),
         run(mag(period, first, origin), tick, start),
+        run(imu(period, first, origin), tick, start),
     ];
     for (wrapper, times) in wrappers.into_iter().enumerate() {
         assert_eq!(times, expected, "wrapper {wrapper}, first {first}");

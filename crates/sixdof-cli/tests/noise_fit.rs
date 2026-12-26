@@ -66,3 +66,13 @@ fn equal_cluster_times_have_no_fit() {
     assert!((slope + 0.5).abs() < 1e-9, "slope {slope}");
     assert!((coefficient - 0.01).abs() < 1e-9, "value {coefficient}");
 }
+
+#[test]
+fn cluster_times_with_equal_logarithms_have_no_fit() {
+    let next = f64::from_bits(4.5_f64.to_bits() + 1);
+    assert_eq!(4.5_f64.ln(), next.ln());
+    let points = [(4.5, 0.010), (4.5, 0.011), (next, 0.012)];
+    let (slope, coefficient) = fit_power_law(&points);
+    assert!(slope.is_nan(), "slope {slope}");
+    assert!(coefficient.is_nan(), "value {coefficient}");
+}

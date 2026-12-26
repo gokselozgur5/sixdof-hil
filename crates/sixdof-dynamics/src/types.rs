@@ -31,6 +31,24 @@ impl Wrench {
             torque_b,
         })
     }
+
+    /// Returns the translational and rotational power of this load in watts.
+    ///
+    /// The pair is the force dotted with the body velocity and the torque
+    /// dotted with the body rate, both about the mass center in body axes.
+    /// Gravity is not part of the wrench, so its power is not included.
+    /// Transport and gyroscopic terms perform no work and do not appear.
+    ///
+    /// # Errors
+    /// Returns [SimError::NonFiniteState] for non-finite inputs or arithmetic.
+    pub fn power(self, vel_b: [f64; 3], omega_b: [f64; 3]) -> Result<(f64, f64), SimError> {
+        let translational = dot(self.force_b, vel_b);
+        let rotational = dot(self.torque_b, omega_b);
+        if !translational.is_finite() || !rotational.is_finite() {
+            return Err(SimError::NonFiniteState);
+        }
+        Ok((translational, rotational))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -55,4 +73,8 @@ pub enum SimError {
 
 pub(crate) fn cross([x, y, z]: [f64; 3], [a, b, c]: [f64; 3]) -> [f64; 3] {
     [y * c - z * b, z * a - x * c, x * b - y * a]
+}
+
+fn dot([x, y, z]: [f64; 3], [a, b, c]: [f64; 3]) -> f64 {
+    x * a + y * b + z * c
 }

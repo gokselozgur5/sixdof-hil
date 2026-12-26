@@ -25,11 +25,13 @@ fn fit_power_law(points: &[Point]) -> (f64, f64) {
 #[derive(Debug, PartialEq)]
 enum Event {
     Excluded(f64),
+    Rejected { usable: usize, required: usize },
     Passed,
     Failed,
 }
 
 const FIT_RANGE_S: (f64, f64) = (1.0, 50.0);
+const MIN_CLUSTERS: usize = 3;
 const TOLERANCE: f64 = 1e-9;
 
 /// Logs every point outside the fitting range, then the verdict on the rest.
@@ -38,6 +40,13 @@ fn evaluate(table: &[Point]) -> Vec<Event> {
         .iter()
         .partition(|p| (FIT_RANGE_S.0..=FIT_RANGE_S.1).contains(&p.0));
     let mut log: Vec<Event> = excluded.iter().map(|p| Event::Excluded(p.0)).collect();
+    if usable.len() < MIN_CLUSTERS {
+        log.push(Event::Rejected {
+            usable: usable.len(),
+            required: MIN_CLUSTERS,
+        });
+        return log;
+    }
     let (slope, coefficient) = fit_power_law(&usable);
     let matches = (slope + 0.5).abs() < TOLERANCE && (coefficient - 0.01).abs() < TOLERANCE;
     log.push(if matches {
@@ -69,4 +78,16 @@ fn wrong_slope_in_range_fails() {
         .map(|p| (p.0, 0.01 * p.0.sqrt()))
         .collect();
     assert_eq!(evaluate(&table), [Event::Failed]);
+}
+
+#[test]
+fn too_few_usable_clusters_are_rejected() {
+    let mut table = analytic_table()[..2].to_vec();
+    table.push((100.0, 0.5));
+    let rejected = Event::Rejected {
+        usable: 2,
+        required: 3,
+    };
+    assert_eq!(evaluate(&table), [Event::Excluded(100.0), rejected]);
+    assert_eq!(evaluate(&analytic_table()[..3]), [Event::Passed]);
 }

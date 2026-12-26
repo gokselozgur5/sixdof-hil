@@ -14,6 +14,17 @@ pub enum SomiglianaError {
     InvalidLatitude,
 }
 
+impl std::fmt::Display for SomiglianaError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::NonFiniteInput => "gravity latitude must be finite",
+            Self::InvalidLatitude => "gravity latitude must be within [-90, 90] degrees",
+        })
+    }
+}
+
+impl std::error::Error for SomiglianaError {}
+
 /// Evaluate WGS 84 normal gravity on the ellipsoid from geodetic latitude
 /// in degrees. Returns local downward acceleration in meters per second
 /// squared. The result is independent of longitude and ellipsoidal height.

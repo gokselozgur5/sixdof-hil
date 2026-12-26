@@ -25,6 +25,8 @@ struct BatchIdentity {
 
 #[derive(Deserialize, Serialize)]
 struct CaseRecord {
+    // Absent in older records, which are rejected rather than assumed current.
+    model_revision: Option<u32>,
     scenario: Vec<u8>,
     // Keep the original JSON bytes for the CLI report stream.
     report: String,
@@ -171,6 +173,7 @@ pub fn write_resumable_batch(
             publish(
                 &path,
                 &CaseRecord {
+                    model_revision: Some(identity.model_revision),
                     scenario: identity.scenario.clone(),
                     report: serde_json::to_string(&report)?,
                 },
@@ -192,6 +195,12 @@ pub fn write_resumable_batch(
 
 fn validate_case(bytes: &[u8], scenario: &[u8], manifest: CaseManifest) -> io::Result<CaseRecord> {
     let Named(record): Named<CaseRecord> = serde_json::from_slice(bytes)?;
+    if record.model_revision != Some(CHECKPOINT_MODEL_REVISION) {
+        return Err(invalid(format!(
+            "checkpoint case {} model revision differs",
+            manifest.index
+        )));
+    }
     if record.scenario != scenario {
         return Err(invalid(format!(
             "checkpoint case {} scenario differs",

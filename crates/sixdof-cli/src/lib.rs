@@ -3,6 +3,7 @@
 //! Configuration and execution for deterministic offline scenarios.
 
 mod adapter;
+mod allan_fit;
 mod batch;
 mod checkpoint;
 mod compare;
@@ -16,6 +17,7 @@ mod sweep;
 mod wire_digest;
 
 pub use adapter::{AdapterError, AdapterFailure, ControllerAdapter};
+pub use allan_fit::fit_power_law;
 pub use batch::{run_batch, CaseReport};
 pub use checkpoint::{
     at_sensor_boundary, restore_checkpoint, save_checkpoint, CheckpointError, ExchangeSnapshot,

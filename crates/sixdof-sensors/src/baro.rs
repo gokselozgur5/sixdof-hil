@@ -1,5 +1,6 @@
 use sixdof_dynamics::SimError;
 use sixdof_env::isa_atmosphere;
+use std::fmt;
 
 // Inclusive upper bound of the atmosphere model, in geopotential meters.
 const MAX_ALTITUDE_M: f64 = 84_852.0;
@@ -41,6 +42,19 @@ pub enum BarometerError {
     InvalidReferencePressure,
     PressureOutOfRange,
 }
+
+impl fmt::Display for BarometerError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::InvalidAltitude => "altitude must be finite and within the ISA model range",
+            Self::InvalidPressure => "pressure must be finite and positive",
+            Self::InvalidReferencePressure => "reference pressure must be finite and positive",
+            Self::PressureOutOfRange => "pressure is outside the range of the scaled ISA curve",
+        })
+    }
+}
+
+impl std::error::Error for BarometerError {}
 
 /// Simulate ideal static pressure in pascals at an ISA geopotential altitude.
 ///

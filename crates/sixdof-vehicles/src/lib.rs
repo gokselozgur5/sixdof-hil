@@ -15,7 +15,7 @@ mod wing;
 
 pub use airdata::{air_data, AirData, AirDataError};
 pub use coefficients::WingCoefficients;
-pub use gear::{GearContact, GearError};
+pub use gear::{contact_wrench, GearContact, GearError};
 pub use loads::{WingLoadError, WingReference};
 pub use stall::{StallBlend, StallError};
 pub use table::{TableError, WingTable};

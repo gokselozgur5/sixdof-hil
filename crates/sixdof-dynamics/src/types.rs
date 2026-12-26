@@ -1,3 +1,5 @@
+use std::fmt;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SimClock {
     pub tick: u64,
@@ -70,6 +72,23 @@ pub enum SimError {
     Crc32cMismatch,
     OutOfOrderTick,
 }
+
+impl fmt::Display for SimError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::InvalidStepSize => "integration step size is invalid",
+            Self::NonPositiveMassOrInertia => "mass and inertia must be positive",
+            Self::NonFiniteState => "state or arithmetic result is not finite",
+            Self::QuaternionDegenerate => "quaternion is degenerate and cannot be normalized",
+            Self::BufferTooSmall => "buffer is too small",
+            Self::MalformedCobsFrame => "COBS frame is malformed",
+            Self::Crc32cMismatch => "CRC-32C checksum does not match",
+            Self::OutOfOrderTick => "tick arrived out of order",
+        })
+    }
+}
+
+impl std::error::Error for SimError {}
 
 pub(crate) fn cross([x, y, z]: [f64; 3], [a, b, c]: [f64; 3]) -> [f64; 3] {
     [y * c - z * b, z * a - x * c, x * b - y * a]

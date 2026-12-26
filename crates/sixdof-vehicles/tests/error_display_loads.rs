@@ -1,5 +1,5 @@
 use sixdof_dynamics::SimError;
-use sixdof_vehicles::GearError;
+use sixdof_vehicles::{GearError, StallError, WingLoadError};
 use std::error::Error;
 use std::fmt::Debug;
 
@@ -33,4 +33,21 @@ fn gear_exposes_only_the_dynamics_source() {
     let inner = SimError::NonFiniteState.to_string();
     assert!(boxed.to_string().contains(&inner));
     assert!(GearError::NonPositiveStiffness.source().is_none());
+}
+
+#[test]
+fn wing_load_messages_are_distinct() {
+    use WingLoadError::*;
+    assert_messages(&[
+        InvalidReference,
+        InvalidPressure,
+        NonFiniteCoefficient,
+        Overflow,
+    ]);
+}
+
+#[test]
+fn stall_messages_are_distinct() {
+    use StallError::*;
+    assert_messages(&[InvalidInterval, InsufficientAttackCoverage]);
 }

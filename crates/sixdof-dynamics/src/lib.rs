@@ -12,7 +12,7 @@ pub use derivative::StateDerivative;
 pub use inertia::MassProperties;
 pub use point_state::PointState;
 pub use rotation::{
-    body_to_ned, hamilton_product, ned_to_body, normalize_quaternion,
+    body_to_ned, hamilton_product, ned_to_body, normalize_quaternion, quaternion_from_rotation,
     relative_angular_displacement, validate_rotation, RotationError,
 };
 pub use types::{RigidBody6Dof, SimClock, SimError, Wrench};

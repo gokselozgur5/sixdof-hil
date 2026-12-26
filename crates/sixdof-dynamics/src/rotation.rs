@@ -108,6 +108,32 @@ pub fn validate_rotation(rows: [[f64; 3]; 3]) -> Result<(), RotationError> {
     Ok(())
 }
 
+/// Recover the unit quaternion of a row-major body-to-NED rotation matrix.
+pub fn quaternion_from_rotation(rows: [[f64; 3]; 3]) -> Result<[f64; 4], RotationError> {
+    validate_rotation(rows)?;
+    let [[a, b, c], [d, e, f], [g, h, i]] = rows;
+    // Each row is the quaternion times four of one component. Dividing by the
+    // largest component keeps half turns (w = 0) well conditioned.
+    let candidates = [
+        [1.0 + a + e + i, h - f, c - g, d - b],
+        [h - f, 1.0 + a - e - i, b + d, c + g],
+        [c - g, b + d, 1.0 - a + e - i, f + h],
+        [d - b, c + g, f + h, 1.0 - a - e + i],
+    ];
+    let largest = (1..4).fold(0, |best, k| {
+        let larger = candidates[k][k] > candidates[best][best];
+        if larger {
+            k
+        } else {
+            best
+        }
+    });
+    let row = candidates[largest];
+    let norm = row.iter().map(|v| v * v).sum::<f64>().sqrt();
+    let quat = row.map(|v| v / norm);
+    Ok(quat)
+}
+
 /// Return the shortest rotation vector in radians, expressed in the previous body axes.
 ///
 /// Both attitudes rotate body coordinates into NED. The interval in

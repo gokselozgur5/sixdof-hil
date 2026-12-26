@@ -1,3 +1,5 @@
+use std::fmt;
+
 /// Errors from computing a tilt-compensated magnetic heading.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MagHeadingError {
@@ -7,6 +9,24 @@ pub enum MagHeadingError {
     UnobservableHeading,
     NonFiniteHeading,
 }
+
+impl fmt::Display for MagHeadingError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::NonFiniteInput => {
+                "magnetic field and gravity inputs must be finite and representable"
+            }
+            Self::DegenerateGravity => "gravity vector has zero length",
+            Self::DegenerateField => "magnetic field vector has zero length",
+            Self::UnobservableHeading => {
+                "heading is unobservable: magnetic field is parallel to gravity"
+            }
+            Self::NonFiniteHeading => "computed heading is not finite",
+        })
+    }
+}
+
+impl std::error::Error for MagHeadingError {}
 
 const UNOBSERVABLE_RATIO: f64 = 1e-6;
 

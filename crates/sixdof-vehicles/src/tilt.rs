@@ -1,5 +1,6 @@
 use sixdof_env::AppliedLoad;
 use std::f64::consts::FRAC_PI_2;
+use std::fmt;
 
 /// Invalid input to a tilting force source.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -8,6 +9,18 @@ pub enum TiltError {
     NegativeThrust,
     AngleOutOfRange,
 }
+
+impl fmt::Display for TiltError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::NonFiniteInput => "tilt input is not finite",
+            Self::NegativeThrust => "thrust is negative",
+            Self::AngleOutOfRange => "tilt angle is outside zero to pi/2 radians",
+        })
+    }
+}
+
+impl std::error::Error for TiltError {}
 
 /// Resolves thrust at a fixed body-frame offset in meters.
 ///

@@ -1,4 +1,4 @@
-use sixdof_dynamics::SimError;
+use sixdof_dynamics::{MassProperties, SimClock, SimError};
 
 // The match is exhaustive, so a new variant has to be added to this chain.
 fn next(error: SimError) -> Option<SimError> {
@@ -30,4 +30,19 @@ fn every_variant_has_its_own_message() {
 fn boxes_as_a_standard_error() {
     let boxed: Box<dyn std::error::Error> = Box::from(SimError::Crc32cMismatch);
     assert_eq!(boxed.to_string(), SimError::Crc32cMismatch.to_string());
+}
+
+#[test]
+fn messages_name_every_cause_of_a_variant() {
+    let mut clock = SimClock {
+        tick: u64::MAX,
+        time_ns: 0,
+        dt_ns: 1,
+    };
+    let message = clock.advance().unwrap_err().to_string();
+    assert!(message.contains("overflow"), "{message}");
+
+    let skewed = [[2.0, 0.1, 0.0], [0.0, 2.0, 0.0], [0.0, 0.0, 2.0]];
+    let message = MassProperties::new(1.0, skewed).unwrap_err().to_string();
+    assert!(message.contains("symmetric"), "{message}");
 }

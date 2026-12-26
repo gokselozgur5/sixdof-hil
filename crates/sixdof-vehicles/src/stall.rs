@@ -1,10 +1,26 @@
 use crate::{TableError, WingCoefficients, WingTable};
+use std::fmt;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StallError {
     InvalidInterval,
     InsufficientAttackCoverage,
 }
+
+impl fmt::Display for StallError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidInterval => {
+                f.write_str("stall interval must be finite, nonnegative and increasing")
+            }
+            Self::InsufficientAttackCoverage => {
+                f.write_str("tables do not reach the end of the stall interval")
+            }
+        }
+    }
+}
+
+impl std::error::Error for StallError {}
 
 /// Pre-stall and post-stall tables with a shared sideslip domain.
 #[derive(Clone, Debug, PartialEq)]

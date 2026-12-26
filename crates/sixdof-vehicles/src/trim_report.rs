@@ -1,6 +1,7 @@
 //! Equilibrium residuals reported by force and moment axis.
 
 use sixdof_dynamics::{ned_to_body, RigidBody6Dof, Wrench};
+use std::fmt;
 
 /// Invalid input to an equilibrium residual report.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -11,6 +12,25 @@ pub enum TrimReportError {
     NonPositiveMass,
     /// Attitude rotation rejected the supplied quaternion.
     Dynamics(sixdof_dynamics::SimError),
+}
+
+impl fmt::Display for TrimReportError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NonFiniteInput => f.write_str("trim report value is not finite"),
+            Self::NonPositiveMass => f.write_str("mass must be strictly positive"),
+            Self::Dynamics(error) => write!(f, "attitude rotation failed: {error}"),
+        }
+    }
+}
+
+impl std::error::Error for TrimReportError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Dynamics(error) => Some(error),
+            Self::NonFiniteInput | Self::NonPositiveMass => None,
+        }
+    }
 }
 
 /// One body-axis residual of force or moment.

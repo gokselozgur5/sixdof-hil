@@ -26,6 +26,7 @@ fn reference_matches_the_listed_rows() {
     assert_eq!(reference(4, 1, 4, 4)[..3], [8, 12, 16]);
     assert_eq!(reference(10, 3, 10, 0)[..4], [12, 21, 30, 42]);
     assert_eq!(reference(10, 3, 14, 0)[..4], [15, 24, 36, 45]);
+    assert_eq!(reference(4, 1, 4, 10)[..3], [12, 16, 20]);
 }
 
 fn ns(period: u64) -> NonZeroU64 {
@@ -116,6 +117,11 @@ fn equal_periods_keep_independent_phases() {
 #[test]
 fn deadline_at_the_start_time_is_excluded() {
     assert_row(4, 1, 4, 4);
+}
+
+#[test]
+fn deadlines_before_the_start_time_are_skipped_and_keep_the_phase() {
+    assert_row(4, 1, 4, 10);
 }
 
 #[test]

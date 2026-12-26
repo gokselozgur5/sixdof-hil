@@ -15,11 +15,11 @@ LEXEMES = r'''(r(#*)".*?"\2|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])')|//[^\n]*|/\*.*?\
 
 def entries(source, side):
     code = re.sub(LEXEMES, lambda m: m[1] or " ", source, flags=re.S)
-    tables = re.findall(r"\bconst\s+REFERENCE\s*:[^=]*=\s*&\s*\[(.*)", code, re.S)
-    if len(tables) != 1:
-        sys.exit(f"{side}: expected exactly one REFERENCE table, found {len(tables)}")
+    starts = list(re.finditer(r"\bconst\s+REFERENCE\s*:[^=]*=\s*&\s*\[", code))
+    if len(starts) != 1:
+        sys.exit(f"{side}: expected exactly one REFERENCE table, found {len(starts)}")
     found, depth, entry = [], 0, ""
-    for char in re.sub(r",(?=[\])])", "", "".join(tables[0].split())):
+    for char in re.sub(r",(?=[\])])", "", "".join(code[starts[0].end():].split())):
         depth += (char in "([") - (char in ")]")
         if depth < 0 or (depth == 0 and char == ","):
             found.append(entry)

@@ -1,4 +1,4 @@
-use sixdof_env::{WindLayer, WindProfile};
+use sixdof_env::{WindLayer, WindProfile, WindProfileError};
 
 fn layer(height_agl_m: f64, north_m_s: f64, east_m_s: f64) -> WindLayer {
     WindLayer {
@@ -44,4 +44,25 @@ fn holds_the_nearest_layer_outside_the_table() {
     assert_wind(&layers, 100.0, 7.0, 5.0);
     assert_wind(&layers, 5000.0, 7.0, 5.0);
     assert_wind(&layers[..1], 500.0, 3.0, -2.0);
+}
+
+#[test]
+fn rejects_invalid_tables_and_queries() {
+    use WindProfileError::{EmptyTable, NonFiniteInput, NonIncreasingHeights};
+    let rejects = |layers: &[WindLayer], error| {
+        assert_eq!(WindProfile::new(layers).err(), Some(error), "{layers:?}");
+    };
+    let low = layer(0.0, 1.0, 2.0);
+    rejects(&[], EmptyTable);
+    rejects(&[low, layer(0.0, 3.0, 4.0)], NonIncreasingHeights);
+    rejects(&[layer(9.0, 3.0, 4.0), low], NonIncreasingHeights);
+    let wide = [layer(-f64::MAX, 1.0, 2.0), layer(f64::MAX, 3.0, 4.0)];
+    rejects(&wide, NonFiniteInput);
+    let profile = WindProfile::new(std::slice::from_ref(&low)).expect("valid table");
+    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        rejects(&[layer(bad, 1.0, 2.0)], NonFiniteInput);
+        rejects(&[layer(0.0, bad, 2.0)], NonFiniteInput);
+        rejects(&[low, layer(1.0, 1.0, bad)], NonFiniteInput);
+        assert_eq!(profile.sample_ned(bad), Err(NonFiniteInput));
+    }
 }

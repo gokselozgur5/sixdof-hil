@@ -1,3 +1,5 @@
+use std::fmt;
+
 use crate::IsaAtmosphere;
 
 const DRY_AIR_GAS_CONSTANT: f64 = 8314.32 / 28.9644; // J/(kg K), using the ISA constants.
@@ -13,6 +15,18 @@ pub enum AirPropertiesError {
     /// A derived property cannot be represented as a positive finite value.
     UnrepresentableOutput,
 }
+
+impl fmt::Display for AirPropertiesError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::InvalidTemperature => "air temperature must be finite and positive",
+            Self::InvalidPressure => "air pressure must be finite and positive",
+            Self::UnrepresentableOutput => "derived air property is not a positive finite value",
+        })
+    }
+}
+
+impl std::error::Error for AirPropertiesError {}
 
 /// Derive ideal-gas density in kilograms per cubic meter from temperature in kelvins
 /// and pressure in pascals.

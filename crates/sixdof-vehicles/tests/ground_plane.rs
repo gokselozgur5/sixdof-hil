@@ -98,3 +98,23 @@ fn point_clear_of_the_inclined_plane_has_no_reaction() {
     let (gear, state) = rolled(0.625, 20.0);
     assert_eq!(gear.load(&state), Ok(None));
 }
+
+/// Checks the level scene's loads and clearance after one rotation.
+fn assert_level_loads(rows: [[f64; 3]; 3], quat_nb: [f64; 4], pos_ned: [f64; 3]) {
+    for (damping, force_down) in [(0.0, -100.0), (20.0, -180.0)] {
+        let (gear, state) = rotated(rows, quat_nb, 0.375, damping);
+        assert_near(state.pos_ned, pos_ned);
+        let load = gear.load(&state).unwrap().unwrap();
+        assert_near(load.force_b, [0.0, 0.0, force_down]);
+    }
+    let (gear, state) = rotated(rows, quat_nb, 0.625, 20.0);
+    assert_eq!(gear.load(&state), Ok(None));
+}
+
+#[test]
+fn pitched_plane_keeps_the_level_loads() {
+    // Sine 0.6 and cosine 0.8 about east; the normal is [-0.6, 0, -0.8].
+    let rows = [[0.8, 0.0, 0.6], [0.0, 1.0, 0.0], [-0.6, 0.0, 0.8]];
+    let quat_nb = [0.9_f64.sqrt(), 0.0, 0.1_f64.sqrt(), 0.0];
+    assert_level_loads(rows, quat_nb, [2.175, 2.0, 1.9]);
+}

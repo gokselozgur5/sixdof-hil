@@ -3,7 +3,8 @@
 use std::error::Error;
 
 use sixdof_env::{
-    AirPropertiesError, EcefError, EcefRatesError, FieldError, GeodeticError, LongitudeError,
+    AirPropertiesError, EcefError, EcefRatesError, FieldError, GeodeticError, LocalVectorError,
+    LongitudeError, NedError, SomiglianaError,
 };
 
 /// Walk the variants through `next` and check each boxed message.
@@ -73,5 +74,30 @@ fn longitude_error_messages_are_distinct() {
         LongitudeError::NonFiniteInput => Some(LongitudeError::LengthMismatch),
         LongitudeError::LengthMismatch => Some(LongitudeError::UnrepresentableOutput),
         LongitudeError::UnrepresentableOutput => None,
+    });
+}
+
+#[test]
+fn ned_error_messages_are_distinct() {
+    check(NedError::NonFiniteInput, |v| match v {
+        NedError::NonFiniteInput => Some(NedError::InvalidLatitude),
+        NedError::InvalidLatitude => Some(NedError::UnrepresentableOutput),
+        NedError::UnrepresentableOutput => None,
+    });
+}
+
+#[test]
+fn somigliana_error_messages_are_distinct() {
+    check(SomiglianaError::NonFiniteInput, |v| match v {
+        SomiglianaError::NonFiniteInput => Some(SomiglianaError::InvalidLatitude),
+        SomiglianaError::InvalidLatitude => None,
+    });
+}
+
+#[test]
+fn local_vector_error_messages_are_distinct() {
+    check(LocalVectorError::NonFiniteInput, |v| match v {
+        LocalVectorError::NonFiniteInput => Some(LocalVectorError::UnrepresentableOutput),
+        LocalVectorError::UnrepresentableOutput => None,
     });
 }

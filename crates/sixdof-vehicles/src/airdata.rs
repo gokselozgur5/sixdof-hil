@@ -1,6 +1,7 @@
 use crate::body_air_velocity;
 use sixdof_dynamics::{RigidBody6Dof, SimError};
 use sixdof_env::{air_density, AirPropertiesError, IsaAtmosphere};
+use std::fmt;
 
 /// Aerodynamic quantities derived from vehicle velocity relative to the air.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -20,6 +21,26 @@ pub enum AirDataError {
     Velocity(SimError),
     Atmosphere(AirPropertiesError),
     Overflow,
+}
+
+impl fmt::Display for AirDataError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Velocity(error) => write!(f, "air-relative velocity failed: {error}"),
+            Self::Atmosphere(error) => write!(f, "air density failed: {error}"),
+            Self::Overflow => f.write_str("air data is too large to represent"),
+        }
+    }
+}
+
+impl std::error::Error for AirDataError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Velocity(error) => Some(error),
+            Self::Atmosphere(error) => Some(error),
+            Self::Overflow => None,
+        }
+    }
 }
 
 /// Derives air data for the current state and NED wind in m/s.

@@ -41,3 +41,18 @@ fn reference_sites_share_ned_axes_under_independent_rotations() {
     let body = [-9.780_325_3, 0.0, 0.0];
     assert_axes("equator gravity", pitched, [0.0, 0.0, gravity], body, 5e-5);
 }
+
+#[test]
+fn field_height_is_in_meters_and_points_down_in_the_north() {
+    let surface = geomagnetic_field(45.0, 0.0, 0.0, 2025.0).unwrap();
+    let raised = geomagnetic_field(45.0, 0.0, 100_000.0, 2025.0).unwrap();
+    assert!(surface.field_ned_nt[2] > 0.0, "surface: {surface:?}");
+    assert!(raised.field_ned_nt[2] > 0.0, "100 km: {raised:?}");
+    // A dipole falls off with the cube of the geocentric radius (6371 km mean).
+    let expected = (6371.0_f64 / 6471.0).powi(3);
+    let ratio = raised.total_nt / surface.total_nt;
+    assert!(
+        (ratio - expected).abs() < 0.01,
+        "45N 100 km total ratio: expected {expected}, got {ratio}"
+    );
+}

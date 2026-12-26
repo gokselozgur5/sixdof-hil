@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+use sixdof_cli::fit_power_law;
+
 #[derive(Debug, PartialEq, Eq)]
 enum AllanError {
     InvalidCluster(usize),
@@ -46,25 +48,10 @@ fn analytic_trace_includes_the_last_overlapping_pair() {
     assert!((deviation - 11.25_f64.sqrt()).abs() < 1e-12);
 }
 
-fn log_log_slope(points: &[(f64, f64)]) -> f64 {
-    let count = points.len() as f64;
-    let mean_x = points.iter().map(|p| p.0).sum::<f64>() / count;
-    let mean_y = points.iter().map(|p| p.1).sum::<f64>() / count;
-    let covariance = points
-        .iter()
-        .map(|&(x, y)| (x - mean_x) * (y - mean_y))
-        .sum::<f64>();
-    let variance = points
-        .iter()
-        .map(|&(x, _)| (x - mean_x).powi(2))
-        .sum::<f64>();
-    covariance / variance
-}
-
 #[test]
 fn slope_fit_recovers_a_power_law() {
-    let points = [0.01_f64, 0.03, 0.1, 1.0].map(|tau| (tau.ln(), (2.0 / tau.sqrt()).ln()));
-    assert!((log_log_slope(&points) + 0.5).abs() < 1e-12);
+    let points = [0.01_f64, 0.03, 0.1, 1.0].map(|tau| (tau, 2.0 / tau.sqrt()));
+    assert!((fit_power_law(&points).0 + 0.5).abs() < 1e-12);
 }
 
 #[test]
@@ -95,9 +82,9 @@ fn fit_axis_slope(trace: &[f64], clusters: &[usize], period_ns: u64) -> Result<f
         if deviation.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
             return Err(AllanError::NonFiniteDeviation(cluster));
         }
-        points.push((cluster_time_s(cluster, period_ns).ln(), deviation.ln()));
+        points.push((cluster_time_s(cluster, period_ns), deviation));
     }
-    Ok(log_log_slope(&points))
+    Ok(fit_power_law(&points).0)
 }
 
 #[test]

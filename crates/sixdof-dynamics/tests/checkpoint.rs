@@ -61,3 +61,18 @@ fn resumed_trace_matches_from_every_split_tick() {
         }
     }
 }
+
+#[test]
+fn rejects_non_finite_body_values() {
+    for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let mut bodies = [BODY; 4];
+        bodies[0].pos_ned[2] = value;
+        bodies[1].vel_b[0] = value;
+        bodies[2].quat_nb[3] = value;
+        bodies[3].omega_b[1] = value;
+        for body in bodies {
+            let saved = Snapshot::new(body, clock(0, 0, 1));
+            assert_eq!(saved, Err(SimError::NonFiniteState));
+        }
+    }
+}

@@ -47,3 +47,41 @@ fn pressure_step_matches_exponential_at_scheduled_readings() {
         }
     }
 }
+
+#[test]
+fn invalid_resets_preserve_state_and_reset_restarts_the_response() {
+    let mut baro = sensor();
+    let mut control = sensor();
+    for sensor in [&mut baro, &mut control] {
+        sensor.reset_pressure_lag(INITIAL_PA, 0.5).unwrap();
+        for tick in 1..=2 {
+            let _ = sensor.sample(clock(tick), &STEP, &mut ()).unwrap();
+        }
+    }
+    for invalid in [0.0, -0.5, f64::NAN, f64::INFINITY] {
+        assert_eq!(
+            baro.reset_pressure_lag(95_000.0, invalid),
+            Err(SimError::InvalidStepSize)
+        );
+    }
+    for invalid in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        assert_eq!(
+            baro.reset_pressure_lag(invalid, 0.5),
+            Err(SimError::NonFiniteState)
+        );
+    }
+    for tick in 3..=4 {
+        assert_eq!(
+            baro.sample(clock(tick), &STEP, &mut ()).unwrap(),
+            control.sample(clock(tick), &STEP, &mut ()).unwrap()
+        );
+    }
+
+    let reset_pa = 95_000.0;
+    baro.reset_pressure_lag(reset_pa, 1.0).unwrap();
+    assert_eq!(baro.sample(clock(5), &STEP, &mut ()).unwrap(), None);
+    let actual = baro.sample(clock(6), &STEP, &mut ()).unwrap().unwrap();
+    let target = simulated_pressure(1000.0).unwrap();
+    let expected = target + (reset_pa - target) * (-0.25_f64).exp();
+    assert!((actual - expected).abs() < 1e-8);
+}

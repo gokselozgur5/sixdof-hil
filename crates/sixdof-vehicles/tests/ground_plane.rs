@@ -39,25 +39,38 @@ fn normal_length_does_not_scale_the_load() {
     }
 }
 
-/// Rolls the level scene about a north-pointing line in the ground plane.
+/// Rotates the level scene about the point where the ground crosses the down axis.
 ///
-/// `height_m` is the body origin above the ground before the rotation.
-fn rolled(height_m: f64, damping: f64) -> (GearContact, RigidBody6Dof) {
-    let (sin, cos) = (0.6, 0.8);
-    let roll = |[x, y, z]: [f64; 3]| [x, cos * y - sin * z, sin * y + cos * z];
+/// `rows` and `quat_nb` describe the same rotation, and `height_m` is the body
+/// origin above the ground before it.
+fn rotated(
+    rows: [[f64; 3]; 3],
+    quat_nb: [f64; 4],
+    height_m: f64,
+    damping: f64,
+) -> (GearContact, RigidBody6Dof) {
+    let turn = |v: [f64; 3]| rows.map(|row| row[0] * v[0] + row[1] * v[1] + row[2] * v[2]);
     let gear = GearContact::new([2.0, 1.0, 0.5], 4.0, 800.0, damping)
         .unwrap()
-        .with_normal(roll([0.0, 0.0, -1.0]))
+        .with_normal(turn([0.0, 0.0, -1.0]))
         .unwrap();
-    let [x, y, down] = roll([3.0, 2.0, -height_m]);
+    let [x, y, down] = turn([3.0, 2.0, -height_m]);
     let state = RigidBody6Dof {
         pos_ned: [x, y, 4.0 + down],
         vel_b: [1.0, 2.0, 3.0],
-        // Half of the roll angle whose sine is 0.6 and cosine is 0.8.
-        quat_nb: [0.9_f64.sqrt(), 0.1_f64.sqrt(), 0.0, 0.0],
+        quat_nb,
         omega_b: [0.5, -0.25, 1.0],
     };
     (gear, state)
+}
+
+/// Rolls the level scene about a north-pointing line in the ground plane.
+fn rolled(height_m: f64, damping: f64) -> (GearContact, RigidBody6Dof) {
+    let (sin, cos) = (0.6, 0.8);
+    let rows = [[1.0, 0.0, 0.0], [0.0, cos, -sin], [0.0, sin, cos]];
+    // Half of the roll angle whose sine is 0.6 and cosine is 0.8.
+    let quat_nb = [0.9_f64.sqrt(), 0.1_f64.sqrt(), 0.0, 0.0];
+    rotated(rows, quat_nb, height_m, damping)
 }
 
 fn assert_near(actual: [f64; 3], expected: [f64; 3]) {

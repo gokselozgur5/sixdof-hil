@@ -146,6 +146,33 @@ fn rejects_another_model_revision_before_running_cases() {
 }
 
 #[test]
+fn rejects_a_case_record_without_the_current_model_revision() {
+    let fixture = Fixture::new();
+    assert!(fixture.batch("2", "saved").status.success());
+    let saved = fixture.0.join("saved");
+    let missing = saved.join("case-0.json");
+    fs::remove_file(&missing).unwrap();
+    let case = saved.join("case-1.json");
+    let mut record: Value = serde_json::from_slice(&fs::read(&case).unwrap()).unwrap();
+
+    for revision in [Some(sixdof_cli::CHECKPOINT_MODEL_REVISION + 1), None] {
+        match revision {
+            Some(revision) => record["model_revision"] = Value::from(revision),
+            None => {
+                record.as_object_mut().unwrap().remove("model_revision");
+            }
+        }
+        fs::write(&case, serde_json::to_vec(&record).unwrap()).unwrap();
+
+        let resumed = fixture.batch("2", "saved");
+        assert!(!resumed.status.success(), "{revision:?}: {resumed:?}");
+        assert!(String::from_utf8_lossy(&resumed.stderr).contains("model revision differs"));
+        assert!(resumed.stdout.is_empty());
+        assert!(!missing.exists());
+    }
+}
+
+#[test]
 fn rejects_malformed_saved_outcomes_before_filling_a_missing_case() {
     let fixture = Fixture::new();
     assert!(fixture.batch("2", "saved").status.success());

@@ -4,12 +4,33 @@ use crate::{
 };
 use sixdof_dynamics::RigidBody6Dof;
 use sixdof_env::{AppliedLoad, IsaAtmosphere};
+use std::fmt;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WingError {
     AirData(AirDataError),
     Table(TableError),
     Load(WingLoadError),
+}
+
+impl fmt::Display for WingError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::AirData(error) => write!(f, "wing air data failed: {error}"),
+            Self::Table(error) => write!(f, "wing coefficient lookup failed: {error}"),
+            Self::Load(error) => write!(f, "wing load failed: {error}"),
+        }
+    }
+}
+
+impl std::error::Error for WingError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::AirData(error) => Some(error),
+            Self::Table(error) => Some(error),
+            Self::Load(error) => Some(error),
+        }
+    }
 }
 
 /// Evaluates the wing at the current simulation state and NED wind in m/s.

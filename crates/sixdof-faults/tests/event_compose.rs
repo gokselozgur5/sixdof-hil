@@ -1,0 +1,50 @@
+use sixdof_dynamics::SimClock;
+use sixdof_faults::{AnnotationReplay, AuditKind, AuditRecord, ReplayAnnotation, TickInterval};
+
+const SOURCE: [f64; 9] = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0];
+
+fn annotation(channel: usize, start: u64, end: u64) -> ReplayAnnotation {
+    let interval = TickInterval::new(start, end).unwrap();
+    ReplayAnnotation { channel, interval }
+}
+
+/// Observes every tick and checks that each reading comes back bit for bit.
+fn replay(annotations: &[ReplayAnnotation]) -> Vec<AuditRecord> {
+    let source = SOURCE;
+    let mut replay = AnnotationReplay::<16>::new(annotations);
+    for (tick, reading) in (0..).zip(&source) {
+        let clock = SimClock {
+            tick,
+            time_ns: tick * 10,
+            dt_ns: 10,
+        };
+        let observed = replay.observe(clock, *reading).unwrap();
+        assert_eq!(observed.to_bits(), SOURCE[tick as usize].to_bits());
+    }
+    assert_eq!(source.map(f64::to_bits), SOURCE.map(f64::to_bits));
+    assert_eq!(replay.dropped(), 0);
+    replay.records().collect()
+}
+
+fn record(tick: u64, channel: usize, kind: AuditKind) -> AuditRecord {
+    AuditRecord {
+        tick,
+        channel,
+        kind,
+    }
+}
+
+#[test]
+fn slice_order_does_not_change_the_records() {
+    let (first, second) = (annotation(0, 2, 5), annotation(1, 3, 7));
+    let expected = [
+        record(2, 0, AuditKind::Start),
+        record(3, 1, AuditKind::Start),
+        record(3, 0, AuditKind::Overlap),
+        record(3, 1, AuditKind::Overlap),
+        record(5, 0, AuditKind::End),
+        record(7, 1, AuditKind::End),
+    ];
+    assert_eq!(replay(&[first, second]), expected);
+    assert_eq!(replay(&[second, first]), expected);
+}

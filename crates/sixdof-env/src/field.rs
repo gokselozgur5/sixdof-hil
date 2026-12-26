@@ -1,3 +1,5 @@
+use std::fmt;
+
 /// Errors from evaluating the epoch-bounded geomagnetic reference field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FieldError {
@@ -10,6 +12,19 @@ pub enum FieldError {
     /// A field component cannot be represented as a finite value.
     UnrepresentableOutput,
 }
+
+impl fmt::Display for FieldError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::NonFiniteInput => "geomagnetic position and epoch must be finite",
+            Self::InvalidLatitude => "geomagnetic latitude must be within [-90, 90] degrees",
+            Self::UnavailableEpoch => "date is invalid or outside the geomagnetic model epoch",
+            Self::UnrepresentableOutput => "geomagnetic field is not finite",
+        })
+    }
+}
+
+impl std::error::Error for FieldError {}
 
 /// Geomagnetic field in local north, east and down axes.
 ///

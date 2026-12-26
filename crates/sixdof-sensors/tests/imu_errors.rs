@@ -78,3 +78,17 @@ fn rejected_scale_leaves_the_sensor_untouched() {
         assert_eq!(first_sample(&mut imu), first_sample(&mut untouched));
     }
 }
+
+#[test]
+fn quantizes_accel_and_leaves_the_rate_unclipped() {
+    let mut imu = sensor(0.0);
+    let accel = AxisQuantizer {
+        limit: [4; 3],
+        ..GYRO
+    };
+    imu.set_quantizers(None, Some(accel)).unwrap();
+    let sample = first_sample(&mut imu);
+    assert_eq!(sample.specific_force_b, [0.0, 0.0, -2.0]);
+    assert_eq!(sample.angular_rate_b, [0.25, -0.25, 1.3]);
+    assert_eq!(imu.saturated(), [[false; 3], [false, false, true]]);
+}

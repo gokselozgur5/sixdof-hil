@@ -1,11 +1,15 @@
 use sixdof_dynamics::{RigidBody6Dof, SimClock};
-use sixdof_sensors::{IdealImuSample, ImuSensor, SensorModel};
+use sixdof_sensors::{AxisQuantizer, IdealImuSample, ImuCalibration, ImuSensor, SensorModel};
 use std::num::NonZeroU64;
 
 const START: SimClock = SimClock {
     tick: 0,
     time_ns: 0,
     dt_ns: 100,
+};
+const GYRO: AxisQuantizer = AxisQuantizer {
+    scale: [0.5; 3],
+    limit: [2; 3],
 };
 
 fn sensor(noise: f64) -> ImuSensor {
@@ -42,4 +46,19 @@ fn first_sample(imu: &mut ImuSensor) -> IdealImuSample {
 fn default_sensor_reports_the_ideal_rate() {
     let sample = first_sample(&mut sensor(0.0));
     assert_eq!(sample.angular_rate_b, [0.25, -0.25, 1.3]);
+}
+
+#[test]
+fn calibrates_before_quantizing_and_leaves_accel_unclipped() {
+    for offset in [0.0, 0.25] {
+        let mut imu = sensor(0.0);
+        let mut calibration = ImuCalibration::IDENTITY;
+        calibration.gyro.offset[0] = offset;
+        imu.set_calibration(calibration).unwrap();
+        imu.set_quantizers(Some(GYRO), None).unwrap();
+        let sample = first_sample(&mut imu);
+        assert_eq!(sample.angular_rate_b, [0.5, -0.5, 1.0]);
+        assert_eq!(sample.specific_force_b, [0.0, 0.0, -9.8]);
+        assert_eq!(imu.saturated(), [[false, false, true], [false; 3]]);
+    }
 }

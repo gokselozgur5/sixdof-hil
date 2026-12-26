@@ -1,3 +1,5 @@
+use std::fmt;
+
 use crate::geodesy::{ECCENTRICITY_SQUARED, SEMI_MAJOR_AXIS_M};
 
 /// Errors from converting WGS 84 geodetic coordinates to ECEF.
@@ -10,6 +12,18 @@ pub enum EcefError {
     /// A Cartesian component is not finite.
     UnrepresentableOutput,
 }
+
+impl fmt::Display for EcefError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::NonFiniteInput => "geodetic latitude, longitude and height must be finite",
+            Self::InvalidLatitude => "geodetic latitude must be within [-90, 90] degrees",
+            Self::UnrepresentableOutput => "ECEF position is not finite",
+        })
+    }
+}
+
+impl std::error::Error for EcefError {}
 
 /// Convert WGS 84 latitude and east longitude in degrees and ellipsoidal height
 /// in meters to ECEF [X, Y, Z] in meters. X crosses the equator at Greenwich,

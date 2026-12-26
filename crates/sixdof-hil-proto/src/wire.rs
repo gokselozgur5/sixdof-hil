@@ -40,7 +40,7 @@ impl From<WireError> for SimError {
 impl core::fmt::Display for WireError {
     fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::Simulation(error) => write!(formatter, "invalid wire frame: {error:?}"),
+            Self::Simulation(error) => write!(formatter, "invalid wire frame: {error}"),
             Self::UnsupportedVersion(version) => {
                 write!(formatter, "unsupported wire version {version}")
             }
@@ -49,7 +49,14 @@ impl core::fmt::Display for WireError {
     }
 }
 
-impl std::error::Error for WireError {}
+impl std::error::Error for WireError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Simulation(error) => Some(error),
+            Self::UnsupportedVersion(_) | Self::UnknownKind(_) => None,
+        }
+    }
+}
 
 impl HilWireFrame<'_> {
     /// Returns the worst-case encoded length for a payload of `payload_len` bytes.

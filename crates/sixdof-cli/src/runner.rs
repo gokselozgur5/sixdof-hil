@@ -63,20 +63,38 @@ pub fn run(
     Ok(())
 }
 
-impl std::fmt::Display for RunError {
+impl std::fmt::Display for RunFailure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "last completed tick {}: ", self.last_completed_tick)?;
-        match self.failure {
-            RunFailure::UnalignedDuration => {
+        match self {
+            Self::UnalignedDuration => {
                 f.write_str("duration must be a multiple of a positive clock step")
             }
-            RunFailure::ClockOverflow => f.write_str("duration exceeds the simulation clock range"),
-            RunFailure::MissingAck => f.write_str("missing acknowledgment"),
-            RunFailure::UnexpectedAck { received } => {
+            Self::ClockOverflow => f.write_str("duration exceeds the simulation clock range"),
+            Self::MissingAck => f.write_str("missing acknowledgment"),
+            Self::UnexpectedAck { received } => {
                 write!(f, "unexpected acknowledgment for tick {received}")
             }
-            RunFailure::Dynamics(err) => write!(f, "dynamics transition failed: {err}"),
+            Self::Dynamics(err) => write!(f, "dynamics transition failed: {err}"),
         }
+    }
+}
+
+impl std::error::Error for RunFailure {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Dynamics(error) => Some(error),
+            Self::UnalignedDuration
+            | Self::ClockOverflow
+            | Self::MissingAck
+            | Self::UnexpectedAck { .. } => None,
+        }
+    }
+}
+
+impl std::fmt::Display for RunError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let tick = self.last_completed_tick;
+        write!(f, "last completed tick {tick}: {}", self.failure)
     }
 }
 

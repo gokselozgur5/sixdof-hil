@@ -45,3 +45,15 @@ fn magnetic_errors_have_distinct_messages() {
         MagHeadingError::NonFiniteHeading,
     ]);
 }
+
+#[test]
+fn magnetometer_rotation_error_exposes_its_source() {
+    for inner in [SimError::QuaternionDegenerate, SimError::NonFiniteState] {
+        let error = MagnetometerError::Rotation(inner);
+        let source = error.source().expect("rotation has a source");
+        assert_eq!(source.downcast_ref::<SimError>(), Some(&inner));
+        assert!(!error.to_string().contains(&format!("{inner:?}")));
+    }
+    assert!(MagnetometerError::NonFiniteCalibration.source().is_none());
+    assert!(MagnetometerError::NonFiniteReading.source().is_none());
+}

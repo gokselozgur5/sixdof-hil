@@ -65,6 +65,13 @@ fn analytic_table_recovers_slope_and_coefficient() {
 }
 
 #[test]
+fn library_fit_is_least_squares_on_log_log_axes() {
+    let (slope, coefficient) = sixdof_cli::fit_power_law(&[(1.0, 0.01), (4.0, 0.005)]);
+    assert!((slope + 0.5).abs() < 1e-9, "slope {slope}");
+    assert!((coefficient - 0.01).abs() < 1e-9, "value {coefficient}");
+}
+
+#[test]
 fn out_of_range_point_is_reported_before_the_verdict() {
     let mut table = analytic_table();
     table.push((100.0, 0.5));

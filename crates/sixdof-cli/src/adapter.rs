@@ -23,6 +23,50 @@ pub struct AdapterError {
     pub failure: AdapterFailure,
 }
 
+impl std::fmt::Display for AdapterFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Closed => f.write_str("adapter is closed"),
+            Self::Timeout => f.write_str("timed out waiting for an acknowledgment"),
+            Self::ClockMismatch { expected, received } => write!(
+                f,
+                "simulation clock is at tick {received}, expected {expected}"
+            ),
+            Self::FutureAck { expected, received } => write!(
+                f,
+                "acknowledgment for future tick {received}, expected {expected}"
+            ),
+            Self::CommandPending => f.write_str("a command is already pending"),
+            Self::NoPendingCommand => f.write_str("no command is pending"),
+            Self::TickOverflow => f.write_str("tick counter overflowed"),
+            Self::Dynamics(error) => write!(f, "dynamics transition failed: {error}"),
+        }
+    }
+}
+
+impl std::error::Error for AdapterFailure {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Dynamics(error) => Some(error),
+            _ => None,
+        }
+    }
+}
+
+impl std::fmt::Display for AdapterError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let tick = self.last_completed_tick;
+        write!(f, "last completed tick {tick}: {}", self.failure)
+    }
+}
+
+impl std::error::Error for AdapterError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        // The failure text is already part of this message, so skip to its cause.
+        std::error::Error::source(&self.failure)
+    }
+}
+
 /// Connects a local controller fixture to a lockstep exchange.
 #[derive(Debug)]
 pub struct ControllerAdapter<C> {

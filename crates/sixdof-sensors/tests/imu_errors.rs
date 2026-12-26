@@ -1,4 +1,4 @@
-use sixdof_dynamics::{RigidBody6Dof, SimClock};
+use sixdof_dynamics::{RigidBody6Dof, SimClock, SimError};
 use sixdof_sensors::{
     AxisQuantizer, IdealImuSample, ImuCalibration, ImuSensor, QuantizeError, SensorModel,
 };
@@ -33,15 +33,19 @@ fn sensor(noise: f64) -> ImuSensor {
 }
 
 fn first_sample(imu: &mut ImuSensor) -> IdealImuSample {
+    try_sample(imu, [0.25, -0.25, 1.3]).unwrap().unwrap()
+}
+
+fn try_sample(imu: &mut ImuSensor, omega_b: [f64; 3]) -> Result<Option<IdealImuSample>, SimError> {
     let state = RigidBody6Dof {
         pos_ned: [0.0; 3],
         vel_b: [0.0; 3],
         quat_nb: [1.0, 0.0, 0.0, 0.0],
-        omega_b: [0.25, -0.25, 1.3],
+        omega_b,
     };
     let mut clock = START;
     clock.advance().unwrap();
-    imu.sample(clock, &state, &mut ()).unwrap().unwrap()
+    imu.sample(clock, &state, &mut ())
 }
 
 #[test]
@@ -91,4 +95,28 @@ fn quantizes_accel_and_leaves_the_rate_unclipped() {
     assert_eq!(sample.specific_force_b, [0.0, 0.0, -2.0]);
     assert_eq!(sample.angular_rate_b, [0.25, -0.25, 1.3]);
     assert_eq!(imu.saturated(), [[false; 3], [false, false, true]]);
+}
+
+#[test]
+fn failed_sample_restores_the_noise_state() {
+    let huge = [1.7e308; 3];
+    let expected = first_sample(&mut sensor(0.1));
+
+    let mut imu = sensor(0.1);
+    let overflow = AxisQuantizer {
+        scale: [1e308; 3],
+        limit: [9; 3],
+    };
+    imu.set_quantizers(Some(overflow), None).unwrap();
+    assert_eq!(try_sample(&mut imu, huge), Err(SimError::NonFiniteState));
+    imu.set_quantizers(None, None).unwrap();
+    assert_eq!(first_sample(&mut imu), expected);
+
+    let mut imu = sensor(0.1);
+    let mut calibration = ImuCalibration::IDENTITY;
+    calibration.gyro.offset[0] = 1.7e308;
+    imu.set_calibration(calibration).unwrap();
+    assert_eq!(try_sample(&mut imu, huge), Err(SimError::NonFiniteState));
+    imu.set_calibration(ImuCalibration::IDENTITY).unwrap();
+    assert_eq!(first_sample(&mut imu), expected);
 }

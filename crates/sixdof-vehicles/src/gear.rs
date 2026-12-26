@@ -1,5 +1,6 @@
 use sixdof_dynamics::{body_to_ned, ned_to_body, RigidBody6Dof, SimError, Wrench};
 use sixdof_env::{sum_body_wrench, AppliedLoad};
+use std::fmt;
 
 /// Error evaluating a landing-gear contact.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -10,6 +11,32 @@ pub enum GearError {
     DegenerateNormal,
     NonUpwardNormal,
     Dynamics(sixdof_dynamics::SimError),
+}
+
+impl fmt::Display for GearError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NonFiniteParameter => f.write_str("gear contact parameter is not finite"),
+            Self::NonPositiveStiffness => f.write_str("gear stiffness must be strictly positive"),
+            Self::NegativeDamping => f.write_str("gear damping must not be negative"),
+            Self::DegenerateNormal => f.write_str("ground normal has zero length"),
+            Self::NonUpwardNormal => f.write_str("ground normal must point upward"),
+            Self::Dynamics(error) => write!(f, "gear contact dynamics failed: {error}"),
+        }
+    }
+}
+
+impl std::error::Error for GearError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Dynamics(error) => Some(error),
+            Self::NonFiniteParameter
+            | Self::NonPositiveStiffness
+            | Self::NegativeDamping
+            | Self::DegenerateNormal
+            | Self::NonUpwardNormal => None,
+        }
+    }
 }
 
 /// A body-fixed contact point above a flat ground plane.

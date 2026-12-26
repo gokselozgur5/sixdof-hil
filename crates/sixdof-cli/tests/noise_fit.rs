@@ -22,9 +22,51 @@ fn fit_power_law(points: &[Point]) -> (f64, f64) {
     (slope, (mean_y - slope * mean_x).exp())
 }
 
+#[derive(Debug, PartialEq)]
+enum Event {
+    Excluded(f64),
+    Passed,
+    Failed,
+}
+
+const FIT_RANGE_S: (f64, f64) = (1.0, 50.0);
+const TOLERANCE: f64 = 1e-9;
+
+/// Logs every point outside the fitting range, then the verdict on the rest.
+fn evaluate(table: &[Point]) -> Vec<Event> {
+    let (usable, excluded): (Vec<Point>, Vec<Point>) = table
+        .iter()
+        .partition(|p| (FIT_RANGE_S.0..=FIT_RANGE_S.1).contains(&p.0));
+    let mut log: Vec<Event> = excluded.iter().map(|p| Event::Excluded(p.0)).collect();
+    let (slope, coefficient) = fit_power_law(&usable);
+    let matches = (slope + 0.5).abs() < TOLERANCE && (coefficient - 0.01).abs() < TOLERANCE;
+    log.push(if matches {
+        Event::Passed
+    } else {
+        Event::Failed
+    });
+    log
+}
+
 #[test]
 fn analytic_table_recovers_slope_and_coefficient() {
     let (slope, coefficient) = fit_power_law(&analytic_table());
     assert!((slope + 0.5).abs() < 1e-9, "slope {slope}");
     assert!((coefficient - 0.01).abs() < 1e-9, "value {coefficient}");
+}
+
+#[test]
+fn out_of_range_point_is_reported_before_the_verdict() {
+    let mut table = analytic_table();
+    table.push((100.0, 0.5));
+    assert_eq!(evaluate(&table), [Event::Excluded(100.0), Event::Passed]);
+}
+
+#[test]
+fn wrong_slope_in_range_fails() {
+    let table: Vec<Point> = analytic_table()
+        .iter()
+        .map(|p| (p.0, 0.01 * p.0.sqrt()))
+        .collect();
+    assert_eq!(evaluate(&table), [Event::Failed]);
 }

@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-use sixdof_cli::fit_power_law;
+use sixdof_cli::{evaluate, fit_power_law, FitEvent as Event};
 
 /// Cluster time in seconds and Allan deviation at that time.
 type Point = (f64, f64);
@@ -10,41 +10,6 @@ fn analytic_table() -> Vec<Point> {
     [1.0_f64, 2.0, 5.0, 10.0, 50.0]
         .map(|tau| (tau, 0.01 / tau.sqrt()))
         .to_vec()
-}
-
-#[derive(Debug, PartialEq)]
-enum Event {
-    Excluded(f64),
-    Rejected { usable: usize, required: usize },
-    Passed,
-    Failed,
-}
-
-const FIT_RANGE_S: (f64, f64) = (1.0, 50.0);
-const MIN_CLUSTERS: usize = 3;
-const TOLERANCE: f64 = 1e-9;
-
-/// Logs every point outside the fitting range, then the verdict on the rest.
-fn evaluate(table: &[Point]) -> Vec<Event> {
-    let (usable, excluded): (Vec<Point>, Vec<Point>) = table
-        .iter()
-        .partition(|p| (FIT_RANGE_S.0..=FIT_RANGE_S.1).contains(&p.0));
-    let mut log: Vec<Event> = excluded.iter().map(|p| Event::Excluded(p.0)).collect();
-    if usable.len() < MIN_CLUSTERS {
-        log.push(Event::Rejected {
-            usable: usable.len(),
-            required: MIN_CLUSTERS,
-        });
-        return log;
-    }
-    let (slope, coefficient) = fit_power_law(&usable);
-    let matches = (slope + 0.5).abs() < TOLERANCE && (coefficient - 0.01).abs() < TOLERANCE;
-    log.push(if matches {
-        Event::Passed
-    } else {
-        Event::Failed
-    });
-    log
 }
 
 #[test]

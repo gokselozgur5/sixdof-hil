@@ -112,3 +112,14 @@ fn equal_periods_keep_independent_phases() {
     assert_row(4, 1, 4, 0);
     assert_row(4, 1, 6, 0);
 }
+
+#[test]
+fn deadline_at_the_start_time_is_excluded() {
+    assert_row(4, 1, 4, 4);
+}
+
+#[test]
+fn ticks_between_deadlines_emit_on_the_first_tick_after() {
+    assert_row(10, 3, 10, 0);
+    assert_row(10, 3, 14, 0);
+}

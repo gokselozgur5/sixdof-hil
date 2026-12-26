@@ -1,5 +1,5 @@
-use sixdof_dynamics::{RigidBody6Dof, Wrench};
-use sixdof_vehicles::{contact_wrench, GearContact};
+use sixdof_dynamics::{RigidBody6Dof, SimError, Wrench};
+use sixdof_vehicles::{contact_wrench, GearContact, GearError};
 
 const LEVEL: RigidBody6Dof = RigidBody6Dof {
     pos_ned: [0.0; 3],
@@ -39,4 +39,16 @@ fn cleared_contact_drops_its_own_arm_from_any_slot() {
         let wrench = contact_wrench(&contacts(offsets), &LEVEL).unwrap();
         assert_wrench(wrench, [0.0, 0.0, -20.0], [0.0, -10.0, 0.0]);
     }
+}
+
+#[test]
+fn invalid_state_is_a_dynamics_error() {
+    let state = RigidBody6Dof {
+        vel_b: [f64::NAN, 0.0, 0.0],
+        ..LEVEL
+    };
+    assert_eq!(
+        contact_wrench(&contacts([FRONT, RIGHT, LEFT]), &state),
+        Err(GearError::Dynamics(SimError::NonFiniteState))
+    );
 }

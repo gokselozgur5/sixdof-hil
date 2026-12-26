@@ -2,7 +2,7 @@
 
 use std::error::Error;
 
-use sixdof_env::AirPropertiesError;
+use sixdof_env::{AirPropertiesError, EcefError};
 
 /// Walk the variants through `next` and check each boxed message.
 fn check<E: Error + Copy + 'static>(first: E, next: fn(E) -> Option<E>) {
@@ -23,5 +23,14 @@ fn air_properties_error_messages_are_distinct() {
         AirPropertiesError::InvalidTemperature => Some(AirPropertiesError::InvalidPressure),
         AirPropertiesError::InvalidPressure => Some(AirPropertiesError::UnrepresentableOutput),
         AirPropertiesError::UnrepresentableOutput => None,
+    });
+}
+
+#[test]
+fn ecef_error_messages_are_distinct() {
+    check(EcefError::NonFiniteInput, |v| match v {
+        EcefError::NonFiniteInput => Some(EcefError::InvalidLatitude),
+        EcefError::InvalidLatitude => Some(EcefError::UnrepresentableOutput),
+        EcefError::UnrepresentableOutput => None,
     });
 }

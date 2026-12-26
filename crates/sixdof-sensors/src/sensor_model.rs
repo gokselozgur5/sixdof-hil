@@ -1,7 +1,8 @@
 use crate::baro::PressureLag;
 use crate::{
     ideal_imu, ideal_pvt, magnetic_reading, simulated_pressure, IdealImuSample, ImuBiasWalk,
-    ImuWhiteNoise, MagnetometerError, PeriodicSchedule, PvtSample,
+    ImuCalibration, ImuCalibrationError, ImuWhiteNoise, MagnetometerError, PeriodicSchedule,
+    PvtSample,
 };
 use sixdof_dynamics::{RigidBody6Dof, SimClock, SimError};
 use std::num::NonZeroU64;
@@ -236,6 +237,7 @@ pub struct ImuSensor {
     gravity_ned: [f64; 3],
     white: ImuWhiteNoise,
     walk: ImuBiasWalk,
+    calibration: ImuCalibration,
 }
 
 impl ImuSensor {
@@ -268,7 +270,24 @@ impl ImuSensor {
             gravity_ned,
             white,
             walk,
+            calibration: ImuCalibration::IDENTITY,
         })
+    }
+
+    /// Replace the calibration applied to ideal readings before noise and bias.
+    ///
+    /// # Errors
+    /// Rejects nonfinite coefficients, leaving the sensor unchanged.
+    pub fn set_calibration(
+        &mut self,
+        calibration: ImuCalibration,
+    ) -> Result<(), ImuCalibrationError> {
+        calibration.apply(IdealImuSample {
+            angular_rate_b: [0.0; 3],
+            specific_force_b: [0.0; 3],
+        })?;
+        self.calibration = calibration;
+        Ok(())
     }
 }
 
@@ -302,7 +321,11 @@ impl<Rng> SensorModel<Rng> for ImuSensor {
                     .walk
                     .sample(self.period_ns)
                     .map_err(|_| SimError::NonFiniteState)?;
-                add_noisy_imu(ideal, white, bias)
+                let measured = self
+                    .calibration
+                    .apply(ideal)
+                    .map_err(|_| SimError::NonFiniteState)?;
+                add_noisy_imu(measured, white, bias)
             });
         match drawn {
             Ok(sample) => {

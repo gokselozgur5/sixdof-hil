@@ -1,3 +1,5 @@
+use std::fmt;
+
 use sixdof_dynamics::{ned_to_body, SimError};
 
 /// Returns vehicle velocity relative to air in body forward/right/down axes.
@@ -79,6 +81,18 @@ pub enum WindProfileError {
     /// Layer heights are not strictly increasing.
     NonIncreasingHeights,
 }
+
+impl fmt::Display for WindProfileError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::NonFiniteInput => "wind profile heights, winds and spacing must be finite",
+            Self::EmptyTable => "wind profile table must have at least one layer",
+            Self::NonIncreasingHeights => "wind profile heights must be strictly increasing",
+        })
+    }
+}
+
+impl std::error::Error for WindProfileError {}
 
 /// A validated table of wind layers ordered by strictly increasing height.
 #[derive(Clone, Copy, Debug)]

@@ -8,6 +8,23 @@ pub enum LagError {
     NonFiniteCommand,
 }
 
+impl std::fmt::Display for LagError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::InvalidTimeConstant => "actuator time constant must be positive and finite",
+            Self::InvalidLimits => {
+                "actuator travel must be ordered and finite with a positive finite slew"
+            }
+            Self::InvalidInitialPosition => {
+                "actuator initial position must be within travel bounds"
+            }
+            Self::NonFiniteCommand => "actuator command must be finite",
+        })
+    }
+}
+
+impl std::error::Error for LagError {}
+
 /// Scalar first-order actuator with bounded travel and symmetric slew.
 #[derive(Clone, Copy, Debug)]
 pub struct ActuatorLag {

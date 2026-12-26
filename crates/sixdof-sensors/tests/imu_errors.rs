@@ -1,5 +1,7 @@
 use sixdof_dynamics::{RigidBody6Dof, SimClock};
-use sixdof_sensors::{AxisQuantizer, IdealImuSample, ImuCalibration, ImuSensor, SensorModel};
+use sixdof_sensors::{
+    AxisQuantizer, IdealImuSample, ImuCalibration, ImuSensor, QuantizeError, SensorModel,
+};
 use std::num::NonZeroU64;
 
 const START: SimClock = SimClock {
@@ -60,5 +62,19 @@ fn calibrates_before_quantizing_and_leaves_accel_unclipped() {
         assert_eq!(sample.angular_rate_b, [0.5, -0.5, 1.0]);
         assert_eq!(sample.specific_force_b, [0.0, 0.0, -9.8]);
         assert_eq!(imu.saturated(), [[false, false, true], [false; 3]]);
+    }
+}
+
+#[test]
+fn rejected_scale_leaves_the_sensor_untouched() {
+    for scale in [0.0, f64::NAN] {
+        let (mut imu, mut untouched) = (sensor(0.1), sensor(0.1));
+        let bad = AxisQuantizer {
+            scale: [scale; 3],
+            ..GYRO
+        };
+        let result = imu.set_quantizers(Some(GYRO), Some(bad));
+        assert_eq!(result, Err(QuantizeError::InvalidScale));
+        assert_eq!(first_sample(&mut imu), first_sample(&mut untouched));
     }
 }

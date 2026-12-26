@@ -132,3 +132,34 @@ fn rotation_matches_the_equations_of_motion() {
         assert!((actual - expected).abs() <= 0.02, "{actual} != {expected}");
     }
 }
+
+/// Bits of `quat_nb` and `omega_b`.
+type Rotation = [u64; 7];
+
+/// Rotation per model revision: the resumed checkpoint, then the unequal
+/// inertia step. Append an entry for a new revision; never edit one.
+#[rustfmt::skip]
+const ROTATION_REFERENCE: &[(u32, [Rotation; 2])] = &[(1, [
+    [0x3fee_7df3_67ab_0f16, 0x3fc2_e5be_aacd_8999, 0xbfb9_3253_8e67_6220, 0x3fcf_7ee8_7201_3aaa,
+        0x3fd3_3333_3333_3333, 0xbfc9_9999_9999_999a, 0x3fe0_0000_0000_0000],
+    [0x3fef_e1a7_13c2_924d, 0x3fa8_3c98_27e1_ff0b, 0x3faa_c671_7260_3257, 0x3fa9_2f78_972f_1a92,
+        0x3fec_b420_e566_6a05, 0x3ff1_7e5b_7378_f41a, 0x3fee_f0b4_71ef_1b6c],
+])];
+
+#[test]
+fn rotation_changes_only_with_a_new_model_revision() {
+    let (revision, expected) = ROTATION_REFERENCE.last().unwrap();
+    assert_eq!(
+        *revision, CHECKPOINT_MODEL_REVISION,
+        "append the rotation of the new model revision to ROTATION_REFERENCE"
+    );
+    let actual = [resumed_rotation(), unequal_inertia_step()].map(|body| {
+        let [w, x, y, z] = body.quat_nb.map(f64::to_bits);
+        let [p, q, r] = body.omega_b.map(f64::to_bits);
+        [w, x, y, z, p, q, r]
+    });
+    assert_eq!(
+        actual, *expected,
+        "rotation changed: raise CHECKPOINT_MODEL_REVISION and append an entry: {actual:#018x?}"
+    );
+}

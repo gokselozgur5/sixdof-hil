@@ -2,7 +2,7 @@ use sixdof_cli::{
     restore_checkpoint, run_batch, save_checkpoint, CaseManifest, CaseState, ControllerAdapter,
     Scenario, Simulation, CHECKPOINT_MODEL_REVISION,
 };
-use sixdof_dynamics::{MassProperties, RigidBody6Dof, SimClock, Wrench};
+use sixdof_dynamics::{ned_to_body, MassProperties, RigidBody6Dof, SimClock, Wrench};
 
 /// Tick, time_ns, then the bits of `position_ned` and `velocity_body`.
 type Record = [u64; 8];
@@ -125,6 +125,14 @@ fn rotation_matches_the_equations_of_motion() {
     let [x, y, z] = RATES.map(|rate| sin * rate / speed);
     for (actual, expected) in body.quat_nb.into_iter().zip([cos, x, y, z]) {
         assert!((actual - expected).abs() <= 1e-7, "{actual} != {expected}");
+    }
+    // Free fall: rotation changes neither the path nor the velocity in NED.
+    for (actual, expected) in body.pos_ned.into_iter().zip([0.0, 0.0, 4.905]) {
+        assert!((actual - expected).abs() <= 1e-5, "{actual} != {expected}");
+    }
+    let fall = ned_to_body(body.quat_nb, [0.0, 0.0, 9.81]).unwrap();
+    for (actual, expected) in body.vel_b.into_iter().zip(fall) {
+        assert!((actual - expected).abs() <= 1e-4, "{actual} != {expected}");
     }
     // Unequal inertia: Euler's equations give initial rates of change [-1, 1, -1/3].
     let omega = unequal_inertia_step().omega_b;

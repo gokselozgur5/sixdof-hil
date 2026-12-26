@@ -1,3 +1,5 @@
+use std::fmt;
+
 use crate::geodesy::{ECCENTRICITY_SQUARED, SEMI_MAJOR_AXIS_M};
 
 const DEG_TO_RAD: f64 = std::f64::consts::PI / 180.0;
@@ -12,6 +14,18 @@ pub enum EcefRatesError {
     /// A Jacobian or ECEF component is not finite.
     UnrepresentableOutput,
 }
+
+impl fmt::Display for EcefRatesError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::NonFiniteInput => "geodetic position and rates must be finite",
+            Self::InvalidLatitude => "latitude for ECEF rates must be within [-90, 90] degrees",
+            Self::UnrepresentableOutput => "Jacobian or ECEF velocity is not finite",
+        })
+    }
+}
+
+impl std::error::Error for EcefRatesError {}
 
 /// Jacobian of ECEF meters with respect to geodetic coordinates.
 ///

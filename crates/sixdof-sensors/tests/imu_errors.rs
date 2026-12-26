@@ -1,0 +1,45 @@
+use sixdof_dynamics::{RigidBody6Dof, SimClock};
+use sixdof_sensors::{IdealImuSample, ImuSensor, SensorModel};
+use std::num::NonZeroU64;
+
+const START: SimClock = SimClock {
+    tick: 0,
+    time_ns: 0,
+    dt_ns: 100,
+};
+
+fn sensor(noise: f64) -> ImuSensor {
+    let (period, n) = (NonZeroU64::new(100).unwrap(), [noise; 3]);
+    ImuSensor::new(
+        period,
+        100,
+        START,
+        [0.0; 3],
+        [0.0, 0.0, 9.8],
+        31,
+        33,
+        n,
+        n,
+        n,
+        n,
+    )
+    .unwrap()
+}
+
+fn first_sample(imu: &mut ImuSensor) -> IdealImuSample {
+    let state = RigidBody6Dof {
+        pos_ned: [0.0; 3],
+        vel_b: [0.0; 3],
+        quat_nb: [1.0, 0.0, 0.0, 0.0],
+        omega_b: [0.25, -0.25, 1.3],
+    };
+    let mut clock = START;
+    clock.advance().unwrap();
+    imu.sample(clock, &state, &mut ()).unwrap().unwrap()
+}
+
+#[test]
+fn default_sensor_reports_the_ideal_rate() {
+    let sample = first_sample(&mut sensor(0.0));
+    assert_eq!(sample.angular_rate_b, [0.25, -0.25, 1.3]);
+}

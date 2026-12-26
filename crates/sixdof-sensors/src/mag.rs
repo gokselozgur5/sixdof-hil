@@ -1,4 +1,5 @@
 use sixdof_dynamics::{ned_to_body, SimError};
+use std::fmt;
 
 /// Errors from synthesizing a magnetic reading.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -8,6 +9,20 @@ pub enum MagnetometerError {
     NonFiniteCalibration,
     NonFiniteReading,
 }
+
+impl fmt::Display for MagnetometerError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Rotation(error) => write!(f, "magnetic field rotation failed: {error:?}"),
+            Self::NonFiniteCalibration => {
+                f.write_str("magnetometer calibration coefficients must be finite")
+            }
+            Self::NonFiniteReading => f.write_str("magnetometer reading is not finite"),
+        }
+    }
+}
+
+impl std::error::Error for MagnetometerError {}
 
 /// Synthesize a magnetic reading in forward/right/down body axes.
 ///

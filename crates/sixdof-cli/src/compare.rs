@@ -15,6 +15,22 @@ pub enum CompareError {
     DuplicateIndex { index: u64, side: TrialSide },
 }
 
+impl std::fmt::Display for CompareError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::DuplicateIndex { index, side } => {
+                let matrix = match side {
+                    TrialSide::Baseline => "baseline",
+                    TrialSide::Candidate => "candidate",
+                };
+                write!(f, "duplicate case index {index} in {matrix} matrix")
+            }
+        }
+    }
+}
+
+impl std::error::Error for CompareError {}
+
 /// A case present in only one matrix.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OmittedCase {

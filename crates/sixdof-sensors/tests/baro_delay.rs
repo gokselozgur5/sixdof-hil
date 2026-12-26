@@ -85,3 +85,18 @@ fn invalid_resets_preserve_state_and_reset_restarts_the_response() {
     let expected = target + (reset_pa - target) * (-0.25_f64).exp();
     assert!((actual - expected).abs() < 1e-8);
 }
+
+#[test]
+fn pressure_pulse_between_readings_affects_the_next_sample() {
+    let mut baro = sensor();
+    baro.reset_pressure_lag(INITIAL_PA, 0.5).unwrap();
+    assert_eq!(baro.sample(clock(1), &STEP, &mut ()).unwrap(), None);
+
+    let mut sea_level = STEP;
+    sea_level.pos_ned[2] = 0.0;
+    let actual = baro.sample(clock(2), &sea_level, &mut ()).unwrap().unwrap();
+    let pulse_pa = simulated_pressure(1000.0).unwrap();
+    let decay = (-0.25_f64).exp();
+    let expected = INITIAL_PA + (pulse_pa - INITIAL_PA) * (1.0 - decay) * decay;
+    assert!((actual - expected).abs() < 1e-8);
+}

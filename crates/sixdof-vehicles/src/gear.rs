@@ -1,5 +1,5 @@
-use sixdof_dynamics::{body_to_ned, ned_to_body, RigidBody6Dof, SimError};
-use sixdof_env::AppliedLoad;
+use sixdof_dynamics::{body_to_ned, ned_to_body, RigidBody6Dof, SimError, Wrench};
+use sixdof_env::{sum_body_wrench, AppliedLoad};
 
 /// Error evaluating a landing-gear contact.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -94,4 +94,22 @@ impl GearContact {
             torque_b: [0.0; 3],
         }))
     }
+}
+
+/// Combines simultaneous contact loads into one wrench at the body origin.
+///
+/// Contacts that carry no load add nothing, so an empty or fully clear set
+/// yields zero force and moment.
+///
+/// # Errors
+/// Returns the first contact error, or a dynamics error if the sum is nonfinite.
+pub fn contact_wrench(
+    contacts: &[GearContact],
+    state: &RigidBody6Dof,
+) -> Result<Wrench, GearError> {
+    let loads = contacts
+        .iter()
+        .filter_map(|contact| contact.load(state).transpose())
+        .collect::<Result<Vec<_>, _>>()?;
+    sum_body_wrench(&loads).map_err(GearError::Dynamics)
 }

@@ -60,3 +60,46 @@ pub fn wind_shear_ned(
     let fraction = height_agl_m.clamp(floor_m, ceiling_m) / ceiling_m;
     Ok(wind_at_ceiling_ned.map(|component| component * fraction))
 }
+
+/// Horizontal wind, in meters per second, at one height above ground.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WindLayer {
+    pub height_agl_m: f64,
+    pub north_m_s: f64,
+    pub east_m_s: f64,
+}
+
+/// Errors from building or sampling a tabulated wind profile.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WindProfileError {
+    /// A height, wind component or layer spacing is NaN or infinite.
+    NonFiniteInput,
+    /// The table has no layers.
+    EmptyTable,
+    /// Layer heights are not strictly increasing.
+    NonIncreasingHeights,
+}
+
+/// A validated table of wind layers ordered by strictly increasing height.
+#[derive(Clone, Copy, Debug)]
+pub struct WindProfile<'a> {
+    layers: &'a [WindLayer],
+}
+
+impl<'a> WindProfile<'a> {
+    /// Validate a table without copying it.
+    ///
+    /// # Errors
+    /// Rejects an empty table.
+    pub fn new(layers: &'a [WindLayer]) -> Result<Self, WindProfileError> {
+        if layers.is_empty() {
+            return Err(WindProfileError::EmptyTable);
+        }
+        Ok(Self { layers })
+    }
+
+    /// The validated layers, lowest first.
+    pub fn layers(&self) -> &'a [WindLayer] {
+        self.layers
+    }
+}

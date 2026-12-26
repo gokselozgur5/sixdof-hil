@@ -40,5 +40,7 @@ pub use longitude::{unwrap_longitude_series, LongitudeError};
 pub use mach::{airflow_diagnostics, AirflowDiagnostics, AirflowError};
 pub use ned::{LocalNed, NedError};
 pub use somigliana::{somigliana_gravity_m_s2, SomiglianaError};
-pub use wind::{relative_air_velocity, wind_shear_ned, WindShearError};
+pub use wind::{
+    relative_air_velocity, wind_shear_ned, WindLayer, WindProfile, WindProfileError, WindShearError,
+};
 pub use wrench::{sum_body_wrench, AppliedLoad};

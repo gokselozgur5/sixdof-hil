@@ -1,4 +1,4 @@
-use sixdof_sensors::{IdealImuSample, ImuBiasWalk};
+use sixdof_sensors::{BiasWalkError, IdealImuSample, ImuBiasWalk};
 
 const GYRO_STD: [f64; 3] = [0.01, 0.02, 0.03];
 const ACCEL_STD: [f64; 3] = [0.1, 0.2, 0.3];
@@ -34,4 +34,33 @@ fn initial_offset_scales_without_shifting_the_walk() {
             }
         }
     }
+}
+
+#[test]
+fn zero_density_holds_the_offset_and_reset_replays_it() {
+    let mut walk = initialized(0.0, 1.0);
+    let first = draw(&mut walk);
+    assert!(first[0].into_iter().all(|bias| bias != 0.0));
+    assert_eq!(first, [first[0]; 3]);
+    walk.reset();
+    assert_eq!(draw(&mut walk), first);
+}
+
+#[test]
+fn invalid_or_overflowing_deviations_are_rejected() {
+    let walk = ImuBiasWalk::new(0, [0.0; 3], [0.0; 3]).unwrap();
+    for invalid in [-1.0, f64::NAN, f64::INFINITY] {
+        let bad = [0.0, invalid, 0.0];
+        for (gyro, accel) in [(bad, [0.0; 3]), ([0.0; 3], bad)] {
+            assert_eq!(
+                walk.clone().with_initial_bias(gyro, accel).unwrap_err(),
+                BiasWalkError::InvalidDensity
+            );
+        }
+    }
+    assert_eq!(
+        walk.with_initial_bias([f64::MAX; 3], [f64::MAX; 3])
+            .unwrap_err(),
+        BiasWalkError::NonFiniteBias
+    );
 }

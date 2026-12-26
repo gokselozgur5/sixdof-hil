@@ -1,6 +1,6 @@
 use std::error::Error;
 
-use sixdof_cli::{AdapterError, AdapterFailure, CheckpointError};
+use sixdof_cli::{AdapterError, AdapterFailure, CheckpointError, ReplayError, ReplayFailure};
 use sixdof_dynamics::SimError;
 
 fn assert_distinct(messages: &[String]) {
@@ -70,4 +70,43 @@ fn adapter_error_prefixes_the_last_completed_tick() {
         adapter_error(failure).to_string(),
         format!("last completed tick 7: {failure}")
     );
+}
+
+fn replay_adapter_error(failure: AdapterFailure) -> ReplayError {
+    ReplayError {
+        last_completed_tick: 7,
+        failure: ReplayFailure::Adapter(adapter_error(failure)),
+    }
+}
+
+#[test]
+fn replay_error_forwards_the_adapter_failure_and_its_source() {
+    let timeout = replay_adapter_error(AdapterFailure::Timeout);
+    let expected = format!("last completed tick 7: {}", AdapterFailure::Timeout);
+    assert_eq!(timeout.to_string(), expected);
+    assert!(timeout.source().is_none());
+    let dynamics = AdapterFailure::Dynamics(SimError::NonFiniteState);
+    assert_sim_source(&replay_adapter_error(dynamics));
+}
+
+#[test]
+fn replay_failures_have_distinct_messages() {
+    let (tick, expected_time_ns, found_time_ns) = (3, 30, 50);
+    let failures = [
+        ReplayFailure::UnalignedDuration,
+        ReplayFailure::ClockOverflow,
+        ReplayFailure::MissingRecord {
+            tick,
+            expected_time_ns,
+            found_time_ns,
+        },
+        ReplayFailure::UnmatchedTick {
+            expected_tick: tick,
+            found_tick: 5,
+            expected_time_ns,
+            found_time_ns,
+        },
+        ReplayFailure::Adapter(adapter_error(AdapterFailure::Timeout)),
+    ];
+    assert_distinct(&failures.map(|failure| failure.to_string()));
 }

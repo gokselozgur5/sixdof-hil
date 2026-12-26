@@ -15,6 +15,7 @@ pub struct ActuatorLag {
     travel: [f64; 2],
     slew_per_second: f64,
     time_constant_s: f64,
+    fall_time_constant_s: f64,
 }
 
 impl ActuatorLag {
@@ -46,6 +47,28 @@ impl ActuatorLag {
             travel,
             slew_per_second,
             time_constant_s,
+            fall_time_constant_s: time_constant_s,
+        })
+    }
+
+    /// Like [ActuatorLag::new], with separate time constants in seconds.
+    ///
+    /// Rising means movement toward a larger position and falling toward a
+    /// smaller one, judged per step from the current position to the clamped
+    /// command. The sign of the position itself does not matter.
+    pub fn with_rise_fall(
+        position: f64,
+        travel: [f64; 2],
+        slew_per_second: f64,
+        rise_time_constant_s: f64,
+        fall_time_constant_s: f64,
+    ) -> Result<Self, LagError> {
+        if !fall_time_constant_s.is_finite() || fall_time_constant_s <= 0.0 {
+            return Err(LagError::InvalidTimeConstant);
+        }
+        Ok(Self {
+            fall_time_constant_s,
+            ..Self::new(position, travel, slew_per_second, rise_time_constant_s)?
         })
     }
 
@@ -72,7 +95,12 @@ impl ActuatorLag {
         let target = command.clamp(min, max);
         let position = self.position;
         let dt_s = dt_ns as f64 * 1e-9;
-        let exponent = -dt_s / self.time_constant_s;
+        let time_constant_s = if target < position {
+            self.fall_time_constant_s
+        } else {
+            self.time_constant_s
+        };
+        let exponent = -dt_s / time_constant_s;
         let fraction = -exponent.exp_m1();
         let gap = target - position;
         let response = if fraction <= 0.5 {

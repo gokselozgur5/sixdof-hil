@@ -75,12 +75,22 @@ impl std::fmt::Display for RunError {
             RunFailure::UnexpectedAck { received } => {
                 write!(f, "unexpected acknowledgment for tick {received}")
             }
-            RunFailure::Dynamics(err) => write!(f, "dynamics transition failed: {err:?}"),
+            RunFailure::Dynamics(err) => write!(f, "dynamics transition failed: {err}"),
         }
     }
 }
 
-impl std::error::Error for RunError {}
+impl std::error::Error for RunError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match &self.failure {
+            RunFailure::Dynamics(error) => Some(error),
+            RunFailure::UnalignedDuration
+            | RunFailure::ClockOverflow
+            | RunFailure::MissingAck
+            | RunFailure::UnexpectedAck { .. } => None,
+        }
+    }
+}
 
 impl serde::Serialize for RunError {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {

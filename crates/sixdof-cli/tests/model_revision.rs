@@ -1,4 +1,7 @@
-use sixdof_cli::{run_batch, CaseManifest, CaseState, Scenario, CHECKPOINT_MODEL_REVISION};
+use sixdof_cli::{
+    restore_checkpoint, run_batch, save_checkpoint, CaseManifest, CaseState, ControllerAdapter,
+    Scenario, Simulation, CHECKPOINT_MODEL_REVISION,
+};
 use sixdof_dynamics::{MassProperties, RigidBody6Dof, SimClock, Wrench};
 
 /// Tick, time_ns, then the bits of `position_ned` and `velocity_body`.
@@ -62,6 +65,32 @@ fn results_change_only_with_a_new_model_revision() {
     );
 }
 
+const RATES: [f64; 3] = [0.3, -0.2, 0.5];
+
+/// Resumes a checkpoint holding a rotating body and steps it for one second.
+///
+/// `Simulation` has identity inertia, so its gyroscopic term is always zero.
+fn resumed_rotation() -> RigidBody6Dof {
+    let scenario = Scenario::from_toml(
+        r#"
+seed = 42
+start_time = { value = 2, unit = "s" }
+time_step = { value = 100, unit = "ms" }
+sensors = [{ id = "imu", period = { value = 100, unit = "ms" } }]
+"#,
+    )
+    .unwrap();
+    let mut simulation = Simulation::free_fall(&scenario).unwrap();
+    simulation.body.omega_b = RATES;
+    let adapter = ControllerAdapter::<()>::new(0);
+    let checkpoint = save_checkpoint(&scenario, &simulation, (), (), (), &adapter).unwrap();
+    let mut restored = restore_checkpoint(checkpoint).unwrap().simulation;
+    for _ in 0..10 {
+        restored.step().unwrap();
+    }
+    restored.body
+}
+
 /// Steps a body with unequal inertia once, so that the gyroscopic term acts.
 fn unequal_inertia_step() -> RigidBody6Dof {
     let inertia = [[1.0, 0.0, 0.0], [0.0, 2.0, 0.0], [0.0, 0.0, 3.0]];
@@ -88,6 +117,15 @@ fn unequal_inertia_step() -> RigidBody6Dof {
 /// Guards the rotational recording against a broken model.
 #[test]
 fn rotation_matches_the_equations_of_motion() {
+    // Equal inertia: the rates stay fixed and the attitude turns about them.
+    let body = resumed_rotation();
+    assert_eq!(body.omega_b, RATES);
+    let speed = RATES.iter().map(|rate| rate * rate).sum::<f64>().sqrt();
+    let (sin, cos) = (speed / 2.0).sin_cos();
+    let [x, y, z] = RATES.map(|rate| sin * rate / speed);
+    for (actual, expected) in body.quat_nb.into_iter().zip([cos, x, y, z]) {
+        assert!((actual - expected).abs() <= 1e-7, "{actual} != {expected}");
+    }
     // Unequal inertia: Euler's equations give initial rates of change [-1, 1, -1/3].
     let omega = unequal_inertia_step().omega_b;
     for (actual, expected) in omega.into_iter().zip([0.9, 1.1, 1.0 - 0.1 / 3.0]) {

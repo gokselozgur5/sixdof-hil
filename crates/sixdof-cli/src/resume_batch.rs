@@ -12,10 +12,13 @@ use serde::{
     Deserialize, Deserializer, Serialize,
 };
 
-use crate::{replay_case, CaseManifest, CaseReport, CaseState, Scenario};
+use crate::{
+    replay_case, CaseManifest, CaseReport, CaseState, Scenario, CHECKPOINT_MODEL_REVISION,
+};
 
 #[derive(Deserialize, Serialize)]
 struct BatchIdentity {
+    model_revision: u32,
     scenario: Vec<u8>,
     cases: Vec<CaseManifest>,
 }
@@ -107,8 +110,8 @@ enum RecordedFailure {
 }
 
 /// Writes a batch report in index order, retaining completed reports in a
-/// dedicated checkpoint directory. Reusing that directory requires identical
-/// canonical scenario and case inputs. Failed case outcomes are also retained.
+/// dedicated checkpoint directory. Reusing that directory requires the same
+/// model revision and identical canonical scenario and case inputs. Failed case outcomes are also retained.
 pub fn write_resumable_batch(
     scenario: &Scenario,
     duration_ns: u64,
@@ -122,6 +125,7 @@ pub fn write_resumable_batch(
         (0..count).map(|index| CaseManifest::new(scenario.seed, index as u64, duration_ns)),
     );
     let identity = BatchIdentity {
+        model_revision: CHECKPOINT_MODEL_REVISION,
         scenario: scenario.canonical_identity(),
         cases,
     };
@@ -136,6 +140,9 @@ pub fn write_resumable_batch(
         publish(&header, &identity)?;
     }
     let Named(recorded): Named<BatchIdentity> = serde_json::from_slice(&fs::read(header)?)?;
+    if recorded.model_revision != identity.model_revision {
+        return Err(invalid("checkpoint model revision differs"));
+    }
     if recorded.scenario != identity.scenario {
         return Err(invalid("checkpoint scenario differs"));
     }

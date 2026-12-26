@@ -8,6 +8,10 @@ type Point = (f64, f64);
 /// Returns the slope and the deviation at tau = 1 s. Both values must be
 /// positive; fewer than two distinct cluster times give a NaN result.
 pub fn fit_power_law(points: &[(f64, f64)]) -> (f64, f64) {
+    // Exact comparison: a rounded mean can leave a tiny nonzero variance.
+    if points.iter().all(|p| p.0 == points[0].0) {
+        return (f64::NAN, f64::NAN);
+    }
     let logs: Vec<(f64, f64)> = points.iter().map(|p| (p.0.ln(), p.1.ln())).collect();
     let count = logs.len() as f64;
     let mean_x = logs.iter().map(|p| p.0).sum::<f64>() / count;

@@ -1,8 +1,8 @@
 use crate::baro::PressureLag;
 use crate::{
-    ideal_imu, ideal_pvt, magnetic_reading, simulated_pressure, IdealImuSample, ImuBiasWalk,
-    ImuCalibration, ImuCalibrationError, ImuWhiteNoise, MagnetometerError, PeriodicSchedule,
-    PvtSample,
+    ideal_imu, ideal_pvt, magnetic_reading, quantize, simulated_pressure, IdealImuSample,
+    ImuBiasWalk, ImuCalibration, ImuCalibrationError, ImuWhiteNoise, MagnetometerError,
+    PeriodicSchedule, PvtSample, QuantizeError,
 };
 use sixdof_dynamics::{RigidBody6Dof, SimClock, SimError};
 use std::num::NonZeroU64;
@@ -229,6 +229,33 @@ fn add_noisy_imu(
     }
 }
 
+/// Count size and clip limit for one three-axis IMU triad.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AxisQuantizer {
+    pub scale: [f64; 3],
+    pub limit: [u32; 3],
+}
+
+type Saturation = [[bool; 3]; 2];
+
+fn quantize_imu(
+    mut sample: IdealImuSample,
+    [gyro, accel]: [Option<AxisQuantizer>; 2],
+) -> Result<(IdealImuSample, Saturation), SimError> {
+    let mut saturated = [[false; 3]; 2];
+    let triads = [
+        (gyro, &mut sample.angular_rate_b),
+        (accel, &mut sample.specific_force_b),
+    ];
+    for ((quantizer, values), flags) in triads.into_iter().zip(&mut saturated) {
+        if let Some(q) = quantizer {
+            let out = quantize(*values, q.scale, q.limit).map_err(|_| SimError::NonFiniteState)?;
+            (*values, *flags) = (out.value, out.saturated);
+        }
+    }
+    Ok((sample, saturated))
+}
+
 pub struct ImuSensor {
     schedule: PeriodicSchedule,
     last: SimClock,
@@ -238,6 +265,8 @@ pub struct ImuSensor {
     white: ImuWhiteNoise,
     walk: ImuBiasWalk,
     calibration: ImuCalibration,
+    quantizers: [Option<AxisQuantizer>; 2],
+    saturated: Saturation,
 }
 
 impl ImuSensor {
@@ -271,6 +300,8 @@ impl ImuSensor {
             white,
             walk,
             calibration: ImuCalibration::IDENTITY,
+            quantizers: [None; 2],
+            saturated: [[false; 3]; 2],
         })
     }
 
@@ -288,6 +319,27 @@ impl ImuSensor {
         })?;
         self.calibration = calibration;
         Ok(())
+    }
+
+    /// Set the gyro and accelerometer quantizers; `None` leaves a triad as is.
+    ///
+    /// # Errors
+    /// Rejects an invalid scale, leaving the sensor unchanged.
+    pub fn set_quantizers(
+        &mut self,
+        gyro: Option<AxisQuantizer>,
+        accel: Option<AxisQuantizer>,
+    ) -> Result<(), QuantizeError> {
+        for q in [gyro, accel].into_iter().flatten() {
+            quantize([0.0; 3], q.scale, q.limit)?;
+        }
+        self.quantizers = [gyro, accel];
+        Ok(())
+    }
+
+    /// Clipped axes of the last emitted sample, gyro then accelerometer.
+    pub fn saturated(&self) -> [[bool; 3]; 2] {
+        self.saturated
     }
 }
 
@@ -326,9 +378,11 @@ impl<Rng> SensorModel<Rng> for ImuSensor {
                     .apply(ideal)
                     .map_err(|_| SimError::NonFiniteState)?;
                 add_noisy_imu(measured, white, bias)
-            });
+            })
+            .and_then(|sample| quantize_imu(sample, self.quantizers));
         match drawn {
-            Ok(sample) => {
+            Ok((sample, saturated)) => {
+                self.saturated = saturated;
                 self.schedule = next;
                 self.last = clock;
                 Ok(Some(sample))

@@ -53,3 +53,16 @@ fn too_few_usable_clusters_are_rejected() {
     assert_eq!(evaluate(&table), [Event::Excluded(100.0), rejected]);
     assert_eq!(evaluate(&analytic_table()[..3]), [Event::Passed]);
 }
+
+#[test]
+fn equal_cluster_times_have_no_fit() {
+    let equal = [(2.1, 0.010), (2.1, 0.011), (2.1, 0.012)];
+    for points in [&equal[..], &equal[..1], &[]] {
+        let (slope, coefficient) = fit_power_law(points);
+        assert!(slope.is_nan(), "slope {slope} for {points:?}");
+        assert!(coefficient.is_nan(), "value {coefficient} for {points:?}");
+    }
+    let (slope, coefficient) = fit_power_law(&[(1.0, 0.01), (4.0, 0.005)]);
+    assert!((slope + 0.5).abs() < 1e-9, "slope {slope}");
+    assert!((coefficient - 0.01).abs() < 1e-9, "value {coefficient}");
+}

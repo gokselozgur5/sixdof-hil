@@ -13,6 +13,20 @@ pub enum GeodeticError {
     UnrepresentableOutput,
 }
 
+impl std::fmt::Display for GeodeticError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::NonFiniteInput => "Cartesian components must be finite",
+            Self::EarthCenter => "geodetic coordinates are undefined at the Earth center",
+            Self::DeepInterior => "point is inside the supported minimum geocentric radius",
+            Self::NoConvergence => "latitude did not converge within the iteration limit",
+            Self::UnrepresentableOutput => "ellipsoidal height is not finite",
+        })
+    }
+}
+
+impl std::error::Error for GeodeticError {}
+
 use crate::geodesy::{ECCENTRICITY_SQUARED, SEMI_MAJOR_AXIS_M};
 /// Convert WGS 84 ECEF [X, Y, Z] in meters to [latitude in degrees, east
 /// longitude in degrees, ellipsoidal height in meters].

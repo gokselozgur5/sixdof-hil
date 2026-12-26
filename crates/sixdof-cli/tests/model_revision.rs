@@ -1,4 +1,18 @@
-use sixdof_cli::{run_batch, CaseManifest, CaseState, Scenario};
+use sixdof_cli::{run_batch, CaseManifest, CaseState, Scenario, CHECKPOINT_MODEL_REVISION};
+
+/// Tick, time_ns, then the bits of `position_ned` and `velocity_body`.
+type Record = [u64; 8];
+
+/// Results per model revision. Append an entry for a new revision; never edit one.
+#[rustfmt::skip]
+const REFERENCE: &[(u32, [Record; 3])] = &[(1, [
+    [10, 3_000_000_000, 0x3fd3_acf5_13ea_3937, 0, 0x4013_9eb8_51eb_851f,
+        0x3fd3_acf5_13ea_3938, 0, 0x4023_9eb8_51eb_851f],
+    [10, 3_000_000_000, 0x3fde_eb99_1317_f5b4, 0, 0x4013_9eb8_51eb_851f,
+        0x3fde_eb99_1317_f5b4, 0, 0x4023_9eb8_51eb_851f],
+    [10, 3_000_000_000, 0xbfe5_c407_3313_6643, 0, 0x4013_9eb8_51eb_851f,
+        0xbfe5_c407_3313_6644, 0, 0x4023_9eb8_51eb_851f],
+])];
 
 /// Runs cases 0..=2 of the `tests/sweep.rs` scenario for one second each.
 fn current_results() -> [CaseState; 3] {
@@ -27,4 +41,22 @@ fn results_match_the_closed_form() {
             assert!((actual - expected).abs() <= 1e-12, "{actual} != {expected}");
         }
     }
+}
+
+#[test]
+fn results_change_only_with_a_new_model_revision() {
+    let (revision, expected) = REFERENCE.last().unwrap();
+    assert_eq!(
+        *revision, CHECKPOINT_MODEL_REVISION,
+        "append the results of the new model revision to REFERENCE"
+    );
+    let actual = current_results().map(|state| {
+        let [n, e, d] = state.position_ned.map(f64::to_bits);
+        let [u, v, w] = state.velocity_body.map(f64::to_bits);
+        [state.tick, state.time_ns, n, e, d, u, v, w]
+    });
+    assert_eq!(
+        actual, *expected,
+        "results changed: raise CHECKPOINT_MODEL_REVISION and append an entry"
+    );
 }

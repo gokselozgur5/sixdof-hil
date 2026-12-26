@@ -76,14 +76,16 @@ pub enum SimError {
 impl fmt::Display for SimError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            Self::InvalidStepSize => "integration step size is invalid",
-            Self::NonPositiveMassOrInertia => "mass and inertia must be positive",
-            Self::NonFiniteState => "state or arithmetic result is not finite",
+            Self::InvalidStepSize => "time step or response time is invalid",
+            Self::NonPositiveMassOrInertia => {
+                "mass must be positive and inertia symmetric positive definite"
+            }
+            Self::NonFiniteState => "value is not finite or is outside its valid range",
             Self::QuaternionDegenerate => "quaternion is degenerate and cannot be normalized",
             Self::BufferTooSmall => "buffer is too small",
             Self::MalformedCobsFrame => "COBS frame is malformed",
             Self::Crc32cMismatch => "CRC-32C checksum does not match",
-            Self::OutOfOrderTick => "tick arrived out of order",
+            Self::OutOfOrderTick => "tick is out of order, skips a sample, or overflows the clock",
         })
     }
 }

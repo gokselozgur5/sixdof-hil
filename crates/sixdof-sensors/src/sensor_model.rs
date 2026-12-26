@@ -1,3 +1,4 @@
+use crate::baro::PressureLag;
 use crate::{
     ideal_imu, ideal_pvt, magnetic_reading, simulated_pressure, IdealImuSample, ImuBiasWalk,
     ImuWhiteNoise, MagnetometerError, PeriodicSchedule, PvtSample,
@@ -46,6 +47,7 @@ fn probe_schedule(
 pub struct BaroSensor {
     schedule: PeriodicSchedule,
     last: SimClock,
+    lag: Option<PressureLag>,
 }
 
 impl BaroSensor {
@@ -53,7 +55,22 @@ impl BaroSensor {
         Self {
             schedule: PeriodicSchedule::new(period_ns, first_ns, start),
             last: start,
+            lag: None,
         }
+    }
+
+    /// Enable or reset first-order pressure lag, in pascals and seconds.
+    ///
+    /// # Errors
+    /// Rejects a nonpositive or nonfinite response time or initial pressure,
+    /// leaving the sensor unchanged.
+    pub fn reset_pressure_lag(
+        &mut self,
+        initial_pressure_pa: f64,
+        response_time_s: f64,
+    ) -> Result<(), SimError> {
+        self.lag = Some(PressureLag::new(initial_pressure_pa, response_time_s)?);
+        Ok(())
     }
 }
 
@@ -72,6 +89,10 @@ impl<Rng> SensorModel<Rng> for BaroSensor {
         let pressure =
             simulated_pressure(-state.pos_ned[2]).map_err(|_| SimError::NonFiniteState)?;
         let (next, due) = probe_schedule(&self.schedule, clock)?;
+        let pressure = match &mut self.lag {
+            Some(lag) => lag.advance(pressure, clock.time_ns - self.last.time_ns),
+            None => pressure,
+        };
         self.schedule = next;
         self.last = clock;
         Ok(due.then_some(pressure))

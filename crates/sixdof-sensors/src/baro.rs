@@ -1,7 +1,36 @@
+use sixdof_dynamics::SimError;
 use sixdof_env::isa_atmosphere;
 
 // Inclusive upper bound of the atmosphere model, in geopotential meters.
 const MAX_ALTITUDE_M: f64 = 84_852.0;
+
+pub(crate) struct PressureLag {
+    pressure_pa: f64,
+    response_time_s: f64,
+}
+
+impl PressureLag {
+    pub(crate) fn new(pressure_pa: f64, response_time_s: f64) -> Result<Self, SimError> {
+        if !response_time_s.is_finite() || response_time_s <= 0.0 {
+            return Err(SimError::InvalidStepSize);
+        }
+        if !pressure_pa.is_finite() || pressure_pa <= 0.0 {
+            return Err(SimError::NonFiniteState);
+        }
+        Ok(Self {
+            pressure_pa,
+            response_time_s,
+        })
+    }
+
+    pub(crate) fn advance(&mut self, target_pa: f64, elapsed_ns: u64) -> f64 {
+        let previous = self.pressure_pa;
+        let exponent = -(elapsed_ns as f64 * 1e-9) / self.response_time_s;
+        let fraction = -exponent.exp_m1();
+        self.pressure_pa = fraction.mul_add(target_pa - previous, previous);
+        self.pressure_pa
+    }
+}
 
 /// Errors from simulating barometric pressure or deriving altitude.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

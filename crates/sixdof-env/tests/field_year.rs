@@ -30,3 +30,20 @@ fn dates_outside_model_epoch_are_rejected() {
         );
     }
 }
+
+#[test]
+fn invalid_calendar_dates_are_rejected() {
+    for (year, month, day) in [
+        (2028, 0, 1),
+        (2028, 13, 1),
+        (2028, 1, 0),
+        (2028, 2, 30),
+        (2027, 2, 29),
+        (2028, 4, 31),
+    ] {
+        assert_eq!(
+            geomagnetic_field_on_date(0.0, 0.0, 0.0, year, month, day),
+            Err(FieldError::UnavailableEpoch)
+        );
+    }
+}

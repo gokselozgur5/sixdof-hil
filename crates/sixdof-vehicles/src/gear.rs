@@ -15,6 +15,7 @@ pub enum GearError {
 pub struct GearContact {
     offset_b: [f64; 3],
     ground_down_m: f64,
+    normal_ned: [f64; 3],
     stiffness_n_per_m: f64,
     damping_n_s_per_m: f64,
 }
@@ -44,6 +45,7 @@ impl GearContact {
         Ok(Self {
             offset_b,
             ground_down_m,
+            normal_ned: [0.0, 0.0, -1.0],
             stiffness_n_per_m,
             damping_n_s_per_m,
         })
@@ -63,7 +65,10 @@ impl GearContact {
             return Err(nonfinite);
         }
         let offset_ned = body_to_ned(state.quat_nb, self.offset_b).map_err(GearError::Dynamics)?;
-        let compression = (state.pos_ned[2] + offset_ned[2]) - self.ground_down_m;
+        let anchor = [0.0, 0.0, self.ground_down_m];
+        let below: [f64; 3] =
+            std::array::from_fn(|i| anchor[i] - (state.pos_ned[i] + offset_ned[i]));
+        let compression = dot(self.normal_ned, below);
         if !compression.is_finite() {
             return Err(nonfinite);
         }
@@ -77,8 +82,9 @@ impl GearContact {
         let point_velocity_b = std::array::from_fn(|i| state.vel_b[i] + rotational_velocity[i]);
         let point_velocity_ned =
             body_to_ned(state.quat_nb, point_velocity_b).map_err(GearError::Dynamics)?;
+        let closing_speed = -dot(self.normal_ned, point_velocity_ned);
         let reaction =
-            self.stiffness_n_per_m * compression + self.damping_n_s_per_m * point_velocity_ned[2];
+            self.stiffness_n_per_m * compression + self.damping_n_s_per_m * closing_speed;
         if !reaction.is_finite() {
             return Err(nonfinite);
         }
@@ -86,14 +92,18 @@ impl GearContact {
             return Ok(None);
         }
 
-        let force_b =
-            ned_to_body(state.quat_nb, [0.0, 0.0, -reaction]).map_err(GearError::Dynamics)?;
+        let force_ned = self.normal_ned.map(|axis| reaction * axis);
+        let force_b = ned_to_body(state.quat_nb, force_ned).map_err(GearError::Dynamics)?;
         Ok(Some(AppliedLoad {
             offset_b: self.offset_b,
             force_b,
             torque_b: [0.0; 3],
         }))
     }
+}
+
+fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
 /// Combines simultaneous contact loads into one wrench at the body origin.

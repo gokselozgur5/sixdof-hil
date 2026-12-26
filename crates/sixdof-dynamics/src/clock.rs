@@ -57,4 +57,10 @@ impl EpochClock {
     pub fn elapsed_clock(&self) -> SimClock {
         self.elapsed
     }
+
+    /// Returns the absolute timestamp in nanoseconds.
+    pub fn absolute_time_ns(&self) -> u64 {
+        // Construction and advance ensure the sum is representable.
+        self.epoch_ns + self.elapsed.time_ns
+    }
 }

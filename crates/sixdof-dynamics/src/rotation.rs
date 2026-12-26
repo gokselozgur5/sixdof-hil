@@ -1,3 +1,5 @@
+use std::fmt;
+
 use crate::SimError;
 
 /// Normalize a finite, nonzero Hamilton quaternion in `[w, x, y, z]` order.
@@ -87,6 +89,18 @@ pub enum RotationError {
     NotOrthonormal,
     Reflection,
 }
+
+impl fmt::Display for RotationError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::NonFinite => "rotation matrix entries must be finite",
+            Self::NotOrthonormal => "rotation matrix rows must be orthonormal",
+            Self::Reflection => "rotation matrix must be right-handed, not a reflection",
+        })
+    }
+}
+
+impl std::error::Error for RotationError {}
 
 /// Check for a finite, right-handed frame with rows orthonormal within `1e-9`.
 pub fn validate_rotation(rows: [[f64; 3]; 3]) -> Result<(), RotationError> {

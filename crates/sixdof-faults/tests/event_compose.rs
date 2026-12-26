@@ -65,3 +65,32 @@ fn an_unrelated_channel_does_not_move_start_or_end() {
         assert_eq!(transitions(&replay(annotations), 0), expected);
     }
 }
+
+#[test]
+fn same_tick_records_do_not_follow_slice_order() {
+    let [a, b, c] = [
+        annotation(0, 2, 5),
+        annotation(1, 2, 5),
+        annotation(2, 5, 7),
+    ];
+    let expected = [
+        record(2, 0, AuditKind::Start),
+        record(2, 1, AuditKind::Start),
+        record(2, 0, AuditKind::Overlap),
+        record(2, 1, AuditKind::Overlap),
+        record(5, 0, AuditKind::End),
+        record(5, 1, AuditKind::End),
+        record(5, 2, AuditKind::Start),
+        record(7, 2, AuditKind::End),
+    ];
+    for order in [
+        [a, b, c],
+        [a, c, b],
+        [b, a, c],
+        [b, c, a],
+        [c, a, b],
+        [c, b, a],
+    ] {
+        assert_eq!(replay(&order), expected, "slice order {order:?}");
+    }
+}

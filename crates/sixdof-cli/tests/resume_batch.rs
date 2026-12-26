@@ -127,6 +127,25 @@ fn rejects_stale_scenario_and_seed_list_before_running_cases() {
 }
 
 #[test]
+fn rejects_another_model_revision_before_running_cases() {
+    let fixture = Fixture::new();
+    assert!(fixture.batch("2", "saved").status.success());
+    let saved = fixture.0.join("saved");
+    let missing = saved.join("case-0.json");
+    fs::remove_file(&missing).unwrap();
+    let header = saved.join("batch.json");
+    let mut metadata: Value = serde_json::from_slice(&fs::read(&header).unwrap()).unwrap();
+    metadata["model_revision"] = Value::from(sixdof_cli::CHECKPOINT_MODEL_REVISION + 1);
+    fs::write(header, serde_json::to_vec(&metadata).unwrap()).unwrap();
+
+    let resumed = fixture.batch("2", "saved");
+    assert!(!resumed.status.success(), "{resumed:?}");
+    assert!(String::from_utf8_lossy(&resumed.stderr).contains("model revision differs"));
+    assert!(resumed.stdout.is_empty());
+    assert!(!missing.exists());
+}
+
+#[test]
 fn rejects_malformed_saved_outcomes_before_filling_a_missing_case() {
     let fixture = Fixture::new();
     assert!(fixture.batch("2", "saved").status.success());

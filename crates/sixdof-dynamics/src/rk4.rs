@@ -1,5 +1,5 @@
 use crate::{normalize_quaternion, MassProperties, RigidBody6Dof};
-use crate::{SimClock, SimError, StateDerivative, Wrench};
+use crate::{EpochClock, SimClock, SimError, StateDerivative, Wrench};
 
 impl RigidBody6Dof {
     /// Advances the body and clock together, holding the body wrench and NED gravity fixed.
@@ -28,6 +28,24 @@ impl RigidBody6Dof {
             return Err(SimError::NonFiniteState);
         }
         *self = next;
+        *clock = next_clock;
+        Ok(())
+    }
+    /// Advances like [Self::step], timed by an epoch clock.
+    ///
+    /// Elapsed time matches a [SimClock] run. Every error, including overflow
+    /// of absolute time, leaves both the body and the clock unchanged.
+    pub fn step_epoch(
+        &mut self,
+        clock: &mut EpochClock,
+        mass: &MassProperties,
+        wrench: Wrench,
+        gravity_ned: [f64; 3],
+    ) -> Result<(), SimError> {
+        let mut next_clock = *clock;
+        next_clock.advance()?;
+        let mut elapsed = clock.elapsed_clock();
+        self.step(&mut elapsed, mass, wrench, gravity_ned)?;
         *clock = next_clock;
         Ok(())
     }

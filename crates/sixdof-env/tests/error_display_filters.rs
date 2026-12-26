@@ -2,7 +2,7 @@
 
 use std::error::Error;
 
-use sixdof_env::{GustError, LagError};
+use sixdof_env::{AirflowError, GustError, LagError, WindShearError};
 
 /// Walk the variants through `next` and check each boxed message.
 fn check<E: Error + Copy + 'static>(first: E, next: fn(E) -> Option<E>) {
@@ -33,5 +33,23 @@ fn lag_error_messages_are_distinct() {
         LagError::InvalidLimits => Some(LagError::InvalidInitialPosition),
         LagError::InvalidInitialPosition => Some(LagError::NonFiniteCommand),
         LagError::NonFiniteCommand => None,
+    });
+}
+
+#[test]
+fn airflow_error_messages_are_distinct() {
+    check(AirflowError::NonFiniteVelocity, |v| match v {
+        AirflowError::NonFiniteVelocity => Some(AirflowError::InvalidDensity),
+        AirflowError::InvalidDensity => Some(AirflowError::InvalidSoundSpeed),
+        AirflowError::InvalidSoundSpeed => Some(AirflowError::UnrepresentableOutput),
+        AirflowError::UnrepresentableOutput => None,
+    });
+}
+
+#[test]
+fn wind_shear_error_messages_are_distinct() {
+    check(WindShearError::NonFiniteInput, |v| match v {
+        WindShearError::NonFiniteInput => Some(WindShearError::InvalidHeightBounds),
+        WindShearError::InvalidHeightBounds => None,
     });
 }

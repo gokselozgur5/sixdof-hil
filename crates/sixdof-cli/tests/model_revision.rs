@@ -171,3 +171,28 @@ fn rotation_changes_only_with_a_new_model_revision() {
         "rotation changed: raise CHECKPOINT_MODEL_REVISION and append an entry: {actual:#018x?}"
     );
 }
+
+/// `pos_ned` then `vel_b` of the resumed checkpoint per model revision. Append
+/// an entry for a new revision; never edit one.
+#[rustfmt::skip]
+const TRANSLATION_UNDER_ROTATION_REFERENCE: &[(u32, [u64; 6])] = &[(1, [
+    0x3ec9_14c2_6348_51a6, 0x3ec9_b241_7ddc_baf8, 0x4013_9eb8_2bc2_4b3c,
+    0x4004_6c2f_1f28_d306, 0x4002_4796_ba8e_3ac0, 0x4022_6273_864d_3825,
+])];
+
+#[test]
+fn translation_under_rotation_changes_only_with_a_new_model_revision() {
+    let (revision, expected) = TRANSLATION_UNDER_ROTATION_REFERENCE.last().unwrap();
+    assert_eq!(
+        *revision, CHECKPOINT_MODEL_REVISION,
+        "append the translation of the new model revision to TRANSLATION_UNDER_ROTATION_REFERENCE"
+    );
+    let body = resumed_rotation();
+    let [n, e, d] = body.pos_ned.map(f64::to_bits);
+    let [u, v, w] = body.vel_b.map(f64::to_bits);
+    let actual = [n, e, d, u, v, w];
+    assert_eq!(
+        actual, *expected,
+        "translation changed: raise CHECKPOINT_MODEL_REVISION and append an entry: {actual:#018x?}"
+    );
+}

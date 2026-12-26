@@ -120,4 +120,34 @@ impl<'a> WindProfile<'a> {
     pub fn layers(&self) -> &'a [WindLayer] {
         self.layers
     }
+    /// Return wind in NED meters per second at a height above ground.
+    ///
+    /// North and east are interpolated linearly and independently between
+    /// the neighboring layers. Down is zero. A query below the first layer
+    /// or above the last layer holds the nearest layer.
+    ///
+    /// # Errors
+    /// Returns [WindProfileError::NonFiniteInput] for a non-finite height.
+    pub fn sample_ned(&self, height_agl_m: f64) -> Result<[f64; 3], WindProfileError> {
+        if !height_agl_m.is_finite() {
+            return Err(WindProfileError::NonFiniteInput);
+        }
+        let above = self
+            .layers
+            .partition_point(|l| l.height_agl_m <= height_agl_m);
+        let lower = self.layers[above.saturating_sub(1)];
+        let upper = self.layers[above.min(self.layers.len() - 1)];
+        let spacing_m = upper.height_agl_m - lower.height_agl_m;
+        let t = if spacing_m > 0.0 {
+            (height_agl_m - lower.height_agl_m) / spacing_m
+        } else {
+            0.0
+        };
+        let mix = |a: f64, b: f64| a * (1.0 - t) + b * t;
+        Ok([
+            mix(lower.north_m_s, upper.north_m_s),
+            mix(lower.east_m_s, upper.east_m_s),
+            0.0,
+        ])
+    }
 }

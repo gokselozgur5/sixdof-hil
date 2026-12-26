@@ -223,3 +223,29 @@ fn a_record_from_another_time_step_is_rejected() {
     );
     assert_eq!(simulation.clock.tick, 1);
 }
+
+#[test]
+fn a_single_record_from_another_time_step_is_rejected() {
+    let mut live = fixture_from_zero(100);
+    let mut live_adapter = ControllerAdapter::new(live.clock.tick);
+    let transcript =
+        record_local(&mut live, &mut live_adapter, STEP_NS, decide, acknowledge).unwrap();
+
+    let mut simulation = fixture_from_zero(50);
+    let mut adapter = ControllerAdapter::new(simulation.clock.tick);
+    let result = replay_local(&mut simulation, &mut adapter, STEP_NS / 2, &transcript);
+
+    assert_eq!(
+        result,
+        Err(ReplayError {
+            last_completed_tick: 1,
+            failure: ReplayFailure::UnmatchedTick {
+                expected_tick: 1,
+                found_tick: 1,
+                expected_time_ns: 50_000_000,
+                found_time_ns: 100_000_000,
+            },
+        })
+    );
+    assert_eq!(simulation.clock.tick, 1);
+}

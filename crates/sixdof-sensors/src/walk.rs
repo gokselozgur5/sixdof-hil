@@ -98,20 +98,17 @@ impl ImuBiasWalk {
             self.accel_density,
             self.bias.specific_force_b,
         );
-        if !angular_rate_b
-            .into_iter()
-            .chain(specific_force_b)
-            .all(f64::is_finite)
-        {
+        let bias = IdealImuSample {
+            angular_rate_b,
+            specific_force_b,
+        };
+        if !is_finite(bias) {
             return Err(BiasWalkError::NonFiniteBias);
         }
 
         self.gyro_state = gyro_state;
         self.accel_state = accel_state;
-        self.bias = IdealImuSample {
-            angular_rate_b,
-            specific_force_b,
-        };
+        self.bias = bias;
         Ok(self.bias)
     }
 }
@@ -120,6 +117,11 @@ const ZERO_BIAS: IdealImuSample = IdealImuSample {
     angular_rate_b: [0.0; 3],
     specific_force_b: [0.0; 3],
 };
+
+fn is_finite(sample: IdealImuSample) -> bool {
+    let axes = sample.angular_rate_b.into_iter();
+    axes.chain(sample.specific_force_b).all(f64::is_finite)
+}
 
 fn initial_states(seed: u64) -> (u64, u64) {
     // Start at distinct quarter-period offsets from the white noise stream.

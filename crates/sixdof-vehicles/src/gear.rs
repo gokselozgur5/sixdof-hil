@@ -7,10 +7,11 @@ pub enum GearError {
     NonFiniteParameter,
     NonPositiveStiffness,
     NegativeDamping,
+    DegenerateNormal,
     Dynamics(sixdof_dynamics::SimError),
 }
 
-/// A body-fixed contact point above a horizontal ground plane.
+/// A body-fixed contact point above a flat ground plane.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GearContact {
     offset_b: [f64; 3],
@@ -51,9 +52,33 @@ impl GearContact {
         })
     }
 
-    /// Evaluates the upward normal load from penetration and point velocity.
+    /// Inclines the ground plane to the given outward normal in NED.
     ///
-    /// Returns `None` at or above the plane, or when the reaction clamps to zero.
+    /// The plane still crosses the NED down axis at the ground depth, and the
+    /// normal need not have unit length. A new contact is level: `[0, 0, -1]`.
+    ///
+    /// # Errors
+    /// The normal must be finite and nonzero.
+    pub fn with_normal(self, normal_ned: [f64; 3]) -> Result<Self, GearError> {
+        if !normal_ned.into_iter().all(f64::is_finite) {
+            return Err(GearError::NonFiniteParameter);
+        }
+        // Scale by the largest component so the length cannot over or underflow.
+        let largest = normal_ned.into_iter().map(f64::abs).fold(0.0, f64::max);
+        if largest == 0.0 {
+            return Err(GearError::DegenerateNormal);
+        }
+        let scaled = normal_ned.map(|axis| axis / largest);
+        let length = dot(scaled, scaled).sqrt();
+        Ok(Self {
+            normal_ned: scaled.map(|axis| axis / length),
+            ..self
+        })
+    }
+
+    /// Evaluates the normal load from penetration and point velocity.
+    ///
+    /// Returns `None` on or outside the plane, or when the reaction clamps to zero.
     /// This stateless calculation uses the caller's current simulation state.
     ///
     /// # Errors

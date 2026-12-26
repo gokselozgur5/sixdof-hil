@@ -52,6 +52,8 @@ pub struct ReplayError {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LocalTranscript<C> {
     records: Vec<LocalDecision<C>>,
+    /// Simulation time after the last recorded step, if it is known.
+    end_time_ns: Option<u64>,
 }
 
 impl<C> LocalTranscript<C> {
@@ -59,6 +61,7 @@ impl<C> LocalTranscript<C> {
     pub const fn new() -> Self {
         Self {
             records: Vec::new(),
+            end_time_ns: None,
         }
     }
 
@@ -70,6 +73,7 @@ impl<C> LocalTranscript<C> {
     /// Appends one accepted decision.
     pub fn push(&mut self, decision: LocalDecision<C>) {
         self.records.push(decision);
+        self.end_time_ns = None;
     }
 }
 
@@ -131,6 +135,7 @@ pub fn record_local<C: Clone>(
             ack,
         });
     }
+    transcript.end_time_ns = Some(simulation.clock.time_ns);
     Ok(transcript)
 }
 
@@ -179,6 +184,23 @@ pub fn replay_local<C: Clone>(
             .complete_step(simulation, Some(decision.ack))
             .map_err(|error| replay_error(tick, ReplayFailure::Adapter(error)))?;
         index += 1;
+    }
+    if index == transcript.records.len() {
+        let tick = simulation.clock.tick;
+        let expected_time_ns = simulation.clock.time_ns;
+        if let Some(found_time_ns) = transcript.end_time_ns {
+            if found_time_ns != expected_time_ns {
+                return Err(replay_error(
+                    tick,
+                    ReplayFailure::UnmatchedTick {
+                        expected_tick: tick,
+                        found_tick: tick,
+                        expected_time_ns,
+                        found_time_ns,
+                    },
+                ));
+            }
+        }
     }
     Ok(())
 }

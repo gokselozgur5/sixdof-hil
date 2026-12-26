@@ -11,6 +11,18 @@ pub enum NedError {
     UnrepresentableOutput,
 }
 
+impl std::fmt::Display for NedError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::NonFiniteInput => "local NED frame inputs must be finite",
+            Self::InvalidLatitude => "origin latitude must be within [-90, 90] degrees",
+            Self::UnrepresentableOutput => "Cartesian component is not finite",
+        })
+    }
+}
+
+impl std::error::Error for NedError {}
+
 /// Local north-east-down tangent frame with one fixed geodetic origin.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LocalNed {

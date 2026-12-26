@@ -39,3 +39,36 @@ fn epoch_steps_match_sim_clock_steps() {
         assert_eq!(actual, expected);
     }
 }
+
+#[test]
+fn absolute_time_overflow_leaves_body_and_clock_unchanged() {
+    let mass = mass();
+    let mut state = body();
+    let mut clock = EpochClock::new(u64::MAX - 2, 2).unwrap();
+    state
+        .step_epoch(&mut clock, &mass, WRENCH, GRAVITY_NED)
+        .unwrap();
+    let before = (state, clock);
+    assert_eq!(
+        state.step_epoch(&mut clock, &mass, WRENCH, GRAVITY_NED),
+        Err(SimError::OutOfOrderTick)
+    );
+    assert_eq!((state, clock), before);
+}
+
+#[test]
+fn nonfinite_state_leaves_epoch_clock_unchanged() {
+    let mass = mass();
+    let initial = RigidBody6Dof {
+        pos_ned: [f64::MAX, 0.0, 0.0],
+        vel_b: [f64::MAX, 0.0, 0.0],
+        ..body()
+    };
+    let initial_clock = EpochClock::new(0, 2_000_000_000).unwrap();
+    let (mut state, mut clock) = (initial, initial_clock);
+    assert_eq!(
+        state.step_epoch(&mut clock, &mass, WRENCH, GRAVITY_NED),
+        Err(SimError::NonFiniteState)
+    );
+    assert_eq!((state, clock), (initial, initial_clock));
+}

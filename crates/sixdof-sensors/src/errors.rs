@@ -1,3 +1,5 @@
+use std::fmt;
+
 /// Errors from applying deterministic IMU calibration.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ImuCalibrationError {
@@ -5,6 +7,18 @@ pub enum ImuCalibrationError {
     NonFiniteInput,
     NonFiniteOutput,
 }
+
+impl fmt::Display for ImuCalibrationError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::NonFiniteCoefficient => "IMU calibration coefficients and offsets must be finite",
+            Self::NonFiniteInput => "IMU calibration input must be finite",
+            Self::NonFiniteOutput => "IMU calibration produced a nonfinite output",
+        })
+    }
+}
+
+impl std::error::Error for ImuCalibrationError {}
 
 /// Affine calibration error for one three-axis sensor.
 #[derive(Clone, Copy, Debug, PartialEq)]

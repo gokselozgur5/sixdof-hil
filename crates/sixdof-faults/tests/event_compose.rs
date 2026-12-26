@@ -48,3 +48,20 @@ fn slice_order_does_not_change_the_records() {
     assert_eq!(replay(&[first, second]), expected);
     assert_eq!(replay(&[second, first]), expected);
 }
+
+fn transitions(records: &[AuditRecord], channel: usize) -> Vec<AuditRecord> {
+    records
+        .iter()
+        .copied()
+        .filter(|r| r.channel == channel && r.kind != AuditKind::Overlap)
+        .collect()
+}
+
+#[test]
+fn an_unrelated_channel_does_not_move_start_or_end() {
+    let (first, second) = (annotation(0, 2, 5), annotation(1, 3, 7));
+    let expected = [record(2, 0, AuditKind::Start), record(5, 0, AuditKind::End)];
+    for annotations in [&[first][..], &[first, second], &[second, first]] {
+        assert_eq!(transitions(&replay(annotations), 0), expected);
+    }
+}

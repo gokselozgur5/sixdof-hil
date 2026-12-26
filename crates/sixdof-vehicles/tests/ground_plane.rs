@@ -118,3 +118,12 @@ fn pitched_plane_keeps_the_level_loads() {
     let quat_nb = [0.9_f64.sqrt(), 0.0, 0.1_f64.sqrt(), 0.0];
     assert_level_loads(rows, quat_nb, [2.175, 2.0, 1.9]);
 }
+
+#[test]
+fn plane_turned_about_all_three_axes_keeps_the_level_loads() {
+    // 60 degrees about (1, 1, 1); the normal is [-2/3, 1/3, -2/3].
+    let (one, two) = (1.0 / 3.0, 2.0 / 3.0);
+    let rows = [[two, -one, two], [two, two, -one], [-one, two, two]];
+    let quat_nb = [3.0, 1.0, 1.0, 1.0].map(|part| part / 12.0_f64.sqrt());
+    assert_level_loads(rows, quat_nb, [13.0 / 12.0, 83.0 / 24.0, 49.0 / 12.0]);
+}

@@ -59,6 +59,18 @@ pub enum GustError {
     NonFiniteOutput,
 }
 
+impl std::fmt::Display for GustError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::InvalidTimeStep => "gust time step must be nonzero and match the configured step",
+            Self::InvalidParameters => "gust inputs or filter coefficients are unusable",
+            Self::NonFiniteOutput => "gust output is not finite",
+        })
+    }
+}
+
+impl std::error::Error for GustError {}
+
 /// Seeded Dryden gust filter for offline simulation.
 ///
 /// With `tau = length / speed` and `P(s) = 1 / (1 + tau * s)`,

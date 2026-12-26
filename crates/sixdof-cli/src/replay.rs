@@ -37,6 +37,8 @@ pub enum ReplayFailure {
         expected_time_ns: u64,
         found_time_ns: u64,
     },
+    /// The transcript holds records past the requested duration.
+    UnusedRecords { remaining: usize },
     /// The local lockstep exchange failed.
     Adapter(crate::AdapterError),
 }
@@ -140,6 +142,8 @@ pub fn record_local<C: Clone>(
 }
 
 /// Replays recorded decisions without calling a controller.
+///
+/// The duration must consume the whole transcript.
 pub fn replay_local<C: Clone>(
     simulation: &mut Simulation,
     adapter: &mut ControllerAdapter<C>,
@@ -185,21 +189,26 @@ pub fn replay_local<C: Clone>(
             .map_err(|error| replay_error(tick, ReplayFailure::Adapter(error)))?;
         index += 1;
     }
-    if index == transcript.records.len() {
-        let tick = simulation.clock.tick;
-        let expected_time_ns = simulation.clock.time_ns;
-        if let Some(found_time_ns) = transcript.end_time_ns {
-            if found_time_ns != expected_time_ns {
-                return Err(replay_error(
-                    tick,
-                    ReplayFailure::UnmatchedTick {
-                        expected_tick: tick,
-                        found_tick: tick,
-                        expected_time_ns,
-                        found_time_ns,
-                    },
-                ));
-            }
+    let remaining = transcript.records.len() - index;
+    if remaining > 0 {
+        return Err(replay_error(
+            simulation.clock.tick,
+            ReplayFailure::UnusedRecords { remaining },
+        ));
+    }
+    let tick = simulation.clock.tick;
+    let expected_time_ns = simulation.clock.time_ns;
+    if let Some(found_time_ns) = transcript.end_time_ns {
+        if found_time_ns != expected_time_ns {
+            return Err(replay_error(
+                tick,
+                ReplayFailure::UnmatchedTick {
+                    expected_tick: tick,
+                    found_tick: tick,
+                    expected_time_ns,
+                    found_time_ns,
+                },
+            ));
         }
     }
     Ok(())
@@ -229,6 +238,9 @@ impl std::fmt::Display for ReplayFailure {
                 f,
                 "unmatched tick {expected_tick} (found {found_tick}): expected {expected_time_ns} ns, found {found_time_ns} ns"
             ),
+            ReplayFailure::UnusedRecords { remaining } => {
+                write!(f, "{remaining} unused records after the requested duration")
+            }
             ReplayFailure::Adapter(error) => write!(f, "{}", error.failure),
         }
     }

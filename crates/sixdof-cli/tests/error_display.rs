@@ -106,6 +106,7 @@ fn replay_failures_have_distinct_messages() {
             expected_time_ns,
             found_time_ns,
         },
+        ReplayFailure::UnusedRecords { remaining: 2 },
         ReplayFailure::Adapter(adapter_error(AdapterFailure::Timeout)),
     ];
     assert_distinct(&failures.map(|failure| failure.to_string()));

@@ -63,4 +63,18 @@ impl EpochClock {
         // Construction and advance ensure the sum is representable.
         self.epoch_ns + self.elapsed.time_ns
     }
+
+    /// Advances one tick, leaving the clock unchanged on error.
+    ///
+    /// Overflow of the tick, elapsed time or absolute timestamp returns
+    /// [SimError::OutOfOrderTick].
+    pub fn advance(&mut self) -> Result<(), SimError> {
+        let mut next = self.elapsed;
+        next.advance()?;
+        self.epoch_ns
+            .checked_add(next.time_ns)
+            .ok_or(SimError::OutOfOrderTick)?;
+        self.elapsed = next;
+        Ok(())
+    }
 }

@@ -2,7 +2,7 @@
 
 use std::error::Error;
 
-use sixdof_env::{AirPropertiesError, EcefError, EcefRatesError};
+use sixdof_env::{AirPropertiesError, EcefError, EcefRatesError, FieldError};
 
 /// Walk the variants through `next` and check each boxed message.
 fn check<E: Error + Copy + 'static>(first: E, next: fn(E) -> Option<E>) {
@@ -41,5 +41,15 @@ fn ecef_rates_error_messages_are_distinct() {
         EcefRatesError::NonFiniteInput => Some(EcefRatesError::InvalidLatitude),
         EcefRatesError::InvalidLatitude => Some(EcefRatesError::UnrepresentableOutput),
         EcefRatesError::UnrepresentableOutput => None,
+    });
+}
+
+#[test]
+fn field_error_messages_are_distinct() {
+    check(FieldError::NonFiniteInput, |v| match v {
+        FieldError::NonFiniteInput => Some(FieldError::InvalidLatitude),
+        FieldError::InvalidLatitude => Some(FieldError::UnavailableEpoch),
+        FieldError::UnavailableEpoch => Some(FieldError::UnrepresentableOutput),
+        FieldError::UnrepresentableOutput => None,
     });
 }

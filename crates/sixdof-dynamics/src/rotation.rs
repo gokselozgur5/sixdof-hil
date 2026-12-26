@@ -109,6 +109,8 @@ pub fn validate_rotation(rows: [[f64; 3]; 3]) -> Result<(), RotationError> {
 }
 
 /// Recover the unit quaternion of a row-major body-to-NED rotation matrix.
+///
+/// The first nonzero component is positive; magnitudes up to `1e-15` count as zero.
 pub fn quaternion_from_rotation(rows: [[f64; 3]; 3]) -> Result<[f64; 4], RotationError> {
     validate_rotation(rows)?;
     let [[a, b, c], [d, e, f], [g, h, i]] = rows;
@@ -131,7 +133,13 @@ pub fn quaternion_from_rotation(rows: [[f64; 3]; 3]) -> Result<[f64; 4], Rotatio
     let row = candidates[largest];
     let norm = row.iter().map(|v| v * v).sum::<f64>().sqrt();
     let quat = row.map(|v| v / norm);
-    Ok(quat)
+    let quat = quat.map(|v| if v.abs() <= 1e-15 { 0.0 } else { v });
+    let negative = quat.iter().find(|v| **v != 0.0).is_some_and(|v| *v < 0.0);
+    Ok(if negative {
+        quat.map(|v| 0.0 - v)
+    } else {
+        quat
+    })
 }
 
 /// Return the shortest rotation vector in radians, expressed in the previous body axes.

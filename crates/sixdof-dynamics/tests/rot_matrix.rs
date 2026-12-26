@@ -47,3 +47,11 @@ fn recovers_a_half_turn_about_a_mixed_axis() {
     let rows = [[0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, -1.0]];
     assert_recovers(rows, [0.0, half, half, 0.0]);
 }
+
+#[test]
+fn rounding_noise_in_the_scalar_does_not_choose_the_sign() {
+    let unit = [0.0, 0.6, -0.8, 0.0];
+    let mut rows = rows_of(unit);
+    rows[2][1] -= f64::EPSILON;
+    assert_recovers(rows, unit);
+}

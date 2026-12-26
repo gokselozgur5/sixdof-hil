@@ -8,6 +8,7 @@ mod rk4;
 mod rotation;
 mod types;
 
+pub use clock::EpochClock;
 pub use derivative::StateDerivative;
 pub use inertia::MassProperties;
 pub use point_state::PointState;

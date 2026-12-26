@@ -45,6 +45,10 @@ fn serialized_report_format_is_pinned() {
             RunFailure::MissingAck,
             r#"{"last_completed_tick":7,"kind":"missing_ack"}"#,
         ),
+        (
+            RunFailure::ClockOverflow,
+            r#"{"last_completed_tick":7,"kind":"clock_overflow"}"#,
+        ),
     ];
 
     for (failure, expected) in cases {

@@ -35,6 +35,17 @@ pub enum WindShearError {
     InvalidHeightBounds,
 }
 
+impl fmt::Display for WindShearError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::NonFiniteInput => "wind shear heights and wind components must be finite",
+            Self::InvalidHeightBounds => "wind shear bounds must satisfy 0 < floor < ceiling",
+        })
+    }
+}
+
+impl std::error::Error for WindShearError {}
+
 /// Evaluate linear wind shear in NED meters per second.
 ///
 /// Heights are in meters above ground. The ceiling wind is scaled by the

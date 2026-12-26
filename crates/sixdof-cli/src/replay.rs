@@ -183,10 +183,9 @@ pub fn replay_local<C: Clone>(
     Ok(())
 }
 
-impl std::fmt::Display for ReplayError {
+impl std::fmt::Display for ReplayFailure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "last completed tick {}: ", self.last_completed_tick)?;
-        match self.failure {
+        match *self {
             ReplayFailure::UnalignedDuration => {
                 f.write_str("duration must be a multiple of a positive clock step")
             }
@@ -208,9 +207,30 @@ impl std::fmt::Display for ReplayError {
                 f,
                 "unmatched tick {expected_tick} (found {found_tick}): expected {expected_time_ns} ns, found {found_time_ns} ns"
             ),
-            ReplayFailure::Adapter(error) => write!(f, "{error:?}"),
+            ReplayFailure::Adapter(error) => write!(f, "{}", error.failure),
         }
     }
 }
 
-impl std::error::Error for ReplayError {}
+impl std::error::Error for ReplayFailure {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            // The failure text is already part of this message, so skip to its cause.
+            Self::Adapter(error) => std::error::Error::source(error),
+            _ => None,
+        }
+    }
+}
+
+impl std::fmt::Display for ReplayError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let tick = self.last_completed_tick;
+        write!(f, "last completed tick {tick}: {}", self.failure)
+    }
+}
+
+impl std::error::Error for ReplayError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        std::error::Error::source(&self.failure)
+    }
+}

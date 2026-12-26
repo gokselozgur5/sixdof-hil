@@ -22,3 +22,39 @@ impl SimClock {
         Ok(())
     }
 }
+
+/// A simulation clock with elapsed time measured from a fixed absolute epoch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EpochClock {
+    epoch_ns: u64,
+    elapsed: SimClock,
+}
+
+impl EpochClock {
+    /// Starts at tick zero and checks that the first step fits in absolute time.
+    ///
+    /// A zero step returns [SimError::InvalidStepSize]. An unrepresentable
+    /// first timestamp returns [SimError::OutOfOrderTick].
+    pub fn new(epoch_ns: u64, dt_ns: u64) -> Result<Self, SimError> {
+        if dt_ns == 0 {
+            return Err(SimError::InvalidStepSize);
+        }
+        epoch_ns
+            .checked_add(dt_ns)
+            .ok_or(SimError::OutOfOrderTick)?;
+
+        Ok(Self {
+            epoch_ns,
+            elapsed: SimClock {
+                tick: 0,
+                time_ns: 0,
+                dt_ns,
+            },
+        })
+    }
+
+    /// Returns a snapshot whose time is elapsed nanoseconds since the epoch.
+    pub fn elapsed_clock(&self) -> SimClock {
+        self.elapsed
+    }
+}

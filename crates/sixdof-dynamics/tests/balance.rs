@@ -1,4 +1,4 @@
-use sixdof_dynamics::{MassProperties, RigidBody6Dof, Wrench};
+use sixdof_dynamics::{MassProperties, RigidBody6Dof, SimError, Wrench};
 
 #[test]
 fn power_pairs_force_with_velocity_and_torque_with_rate() {
@@ -48,4 +48,21 @@ fn gyroscopic_term_performs_no_work_off_the_principal_axes() {
 
 fn dot(left: [f64; 3], right: [f64; 3]) -> f64 {
     left.into_iter().zip(right).map(|(l, r)| l * r).sum()
+}
+
+#[test]
+fn power_rejects_non_finite_input_and_overflow() {
+    let wrench = Wrench {
+        force_b: [2.0, 0.0, 0.0],
+        torque_b: [0.0, 0.0, 2.0],
+    };
+    let huge = [f64::MAX, 0.0, f64::MAX];
+    for (velocity, rate) in [
+        ([f64::NAN, 0.0, 0.0], [0.0; 3]),
+        ([0.0; 3], [0.0, f64::INFINITY, 0.0]),
+        (huge, [0.0; 3]),
+        ([0.0; 3], huge),
+    ] {
+        assert_eq!(wrench.power(velocity, rate), Err(SimError::NonFiniteState));
+    }
 }

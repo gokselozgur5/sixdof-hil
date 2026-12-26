@@ -1,5 +1,6 @@
 use crate::WingCoefficients;
 use sixdof_env::AppliedLoad;
+use std::fmt;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WingReference {
@@ -16,6 +17,23 @@ pub enum WingLoadError {
     NonFiniteCoefficient,
     Overflow,
 }
+impl fmt::Display for WingLoadError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidReference => {
+                f.write_str("wing reference dimensions or offset are invalid")
+            }
+            Self::InvalidPressure => {
+                f.write_str("dynamic pressure must be finite and not negative")
+            }
+            Self::NonFiniteCoefficient => f.write_str("wing coefficient is not finite"),
+            Self::Overflow => f.write_str("wing load is too large to represent"),
+        }
+    }
+}
+
+impl std::error::Error for WingLoadError {}
+
 impl WingReference {
     /// Scales force by pressure times area. Intrinsic roll and yaw also scale
     /// by span, and pitch by chord.

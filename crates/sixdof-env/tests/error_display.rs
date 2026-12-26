@@ -1,0 +1,27 @@
+//! Every environment error has its own readable message and boxes as an error.
+
+use std::error::Error;
+
+use sixdof_env::AirPropertiesError;
+
+/// Walk the variants through `next` and check each boxed message.
+fn check<E: Error + Copy + 'static>(first: E, next: fn(E) -> Option<E>) {
+    let mut seen: Vec<String> = Vec::new();
+    for variant in std::iter::successors(Some(first), |&v| next(v)) {
+        let boxed: Box<dyn Error> = Box::new(variant);
+        let message = boxed.to_string();
+        assert!(!message.is_empty(), "{variant:?}");
+        assert_ne!(message, format!("{variant:?}"));
+        assert!(!seen.contains(&message), "shared message: {message}");
+        seen.push(message);
+    }
+}
+
+#[test]
+fn air_properties_error_messages_are_distinct() {
+    check(AirPropertiesError::InvalidTemperature, |v| match v {
+        AirPropertiesError::InvalidTemperature => Some(AirPropertiesError::InvalidPressure),
+        AirPropertiesError::InvalidPressure => Some(AirPropertiesError::UnrepresentableOutput),
+        AirPropertiesError::UnrepresentableOutput => None,
+    });
+}

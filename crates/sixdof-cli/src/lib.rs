@@ -17,7 +17,7 @@ mod sweep;
 mod wire_digest;
 
 pub use adapter::{AdapterError, AdapterFailure, ControllerAdapter};
-pub use allan_fit::fit_power_law;
+pub use allan_fit::{evaluate, fit_power_law, FitEvent, FIT_RANGE_S, MIN_CLUSTERS};
 pub use batch::{run_batch, CaseReport};
 pub use checkpoint::{
     at_sensor_boundary, restore_checkpoint, save_checkpoint, CheckpointError, ExchangeSnapshot,

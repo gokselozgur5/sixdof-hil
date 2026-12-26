@@ -139,3 +139,20 @@ fn two_deadlines_in_one_call_are_out_of_order() {
     ];
     assert_eq!(errors, [Some(SimError::OutOfOrderTick); 4]);
 }
+
+fn errors_from<S: SensorModel<()>>(mut sensor: S) -> [Option<SimError>; 4] {
+    [(1, 10), (2, 11), (3, 16), (4, 1000)]
+        .map(|(n, ms)| sensor.sample(clock(n, ms, 1), &state(), &mut ()).err())
+}
+
+#[test]
+fn an_oversized_step_leaves_every_later_call_out_of_order() {
+    let origin = clock(0, 0, 1);
+    let wrappers = [
+        errors_from(pvt(4, 4, origin)),
+        errors_from(baro(4, 4, origin)),
+        errors_from(mag(4, 4, origin)),
+        errors_from(imu(4, 4, origin)),
+    ];
+    assert_eq!(wrappers, [[Some(SimError::OutOfOrderTick); 4]; 4]);
+}

@@ -1,0 +1,43 @@
+use sixdof_dynamics::ned_to_body;
+use sixdof_env::{geomagnetic_field, somigliana_gravity_m_s2};
+
+const HALF: f64 = std::f64::consts::FRAC_1_SQRT_2;
+
+fn assert_axes(context: &str, quat_nb: [f64; 4], ned: [f64; 3], body: [f64; 3], tol: f64) {
+    let actual = ned_to_body(quat_nb, ned).unwrap();
+    for (axis, (got, want)) in actual.into_iter().zip(body).enumerate() {
+        assert!(
+            (got - want).abs() < tol,
+            "{context} body axis {axis}: expected {want}, got {got}"
+        );
+    }
+}
+
+#[test]
+fn reference_sites_share_ned_axes_under_independent_rotations() {
+    // NOAA WMM2025 Table 6: latitude 80, longitude 0, height 0 m, epoch 2025.0.
+    // Body forward is east (yaw +90 degrees), so body axes are [E, -N, D].
+    // Gravity uses the WGS 84 series expansion of normal gravity.
+    let yawed = [HALF, 0.0, 0.0, HALF];
+    let field = geomagnetic_field(80.0, 0.0, 0.0, 2025.0).unwrap();
+    let body = [145.9, -6521.6, 54791.5];
+    assert_axes("80N field", yawed, field.field_ned_nt, body, 0.2);
+    let gravity = somigliana_gravity_m_s2(80.0).unwrap();
+    assert_axes(
+        "80N gravity",
+        yawed,
+        [0.0, 0.0, gravity],
+        [0.0, 0.0, 9.830_615],
+        5e-5,
+    );
+
+    // Same table: latitude 0, longitude 120. Body nose is up (pitch +90
+    // degrees), so body axes are [-D, E, N].
+    let pitched = [HALF, 0.0, HALF, 0.0];
+    let field = geomagnetic_field(0.0, 120.0, 0.0, 2025.0).unwrap();
+    let body = [10580.2, -109.6, 39677.8];
+    assert_axes("equator field", pitched, field.field_ned_nt, body, 0.2);
+    let gravity = somigliana_gravity_m_s2(0.0).unwrap();
+    let body = [-9.780_325_3, 0.0, 0.0];
+    assert_axes("equator gravity", pitched, [0.0, 0.0, gravity], body, 5e-5);
+}

@@ -1,4 +1,5 @@
 use sixdof_cli::{run_batch, CaseManifest, CaseState, Scenario, CHECKPOINT_MODEL_REVISION};
+use sixdof_dynamics::{MassProperties, RigidBody6Dof, SimClock, Wrench};
 
 /// Tick, time_ns, then the bits of `position_ned` and `velocity_body`.
 type Record = [u64; 8];
@@ -59,4 +60,37 @@ fn results_change_only_with_a_new_model_revision() {
         actual, *expected,
         "results changed: raise CHECKPOINT_MODEL_REVISION and append an entry"
     );
+}
+
+/// Steps a body with unequal inertia once, so that the gyroscopic term acts.
+fn unequal_inertia_step() -> RigidBody6Dof {
+    let inertia = [[1.0, 0.0, 0.0], [0.0, 2.0, 0.0], [0.0, 0.0, 3.0]];
+    let mass = MassProperties::new(1.0, inertia).unwrap();
+    let mut body = RigidBody6Dof {
+        pos_ned: [0.0; 3],
+        vel_b: [0.0; 3],
+        quat_nb: [1.0, 0.0, 0.0, 0.0],
+        omega_b: [1.0; 3],
+    };
+    let mut clock = SimClock {
+        tick: 0,
+        time_ns: 0,
+        dt_ns: 100_000_000,
+    };
+    let wrench = Wrench {
+        force_b: [0.0; 3],
+        torque_b: [0.0; 3],
+    };
+    body.step(&mut clock, &mass, wrench, [0.0; 3]).unwrap();
+    body
+}
+
+/// Guards the rotational recording against a broken model.
+#[test]
+fn rotation_matches_the_equations_of_motion() {
+    // Unequal inertia: Euler's equations give initial rates of change [-1, 1, -1/3].
+    let omega = unequal_inertia_step().omega_b;
+    for (actual, expected) in omega.into_iter().zip([0.9, 1.1, 1.0 - 0.1 / 3.0]) {
+        assert!((actual - expected).abs() <= 0.02, "{actual} != {expected}");
+    }
 }

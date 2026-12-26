@@ -11,6 +11,17 @@ pub enum LocalVectorError {
     UnrepresentableOutput,
 }
 
+impl std::fmt::Display for LocalVectorError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::NonFiniteInput => "local vector inputs must be finite",
+            Self::UnrepresentableOutput => "transformed component is not finite",
+        })
+    }
+}
+
+impl std::error::Error for LocalVectorError {}
+
 fn map_ned_error(error: NedError) -> LocalVectorError {
     match error {
         NedError::NonFiniteInput => LocalVectorError::NonFiniteInput,

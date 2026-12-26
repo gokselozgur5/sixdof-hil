@@ -28,3 +28,20 @@ fn barometer_and_calibration_errors_have_distinct_messages() {
         ImuCalibrationError::NonFiniteOutput,
     ]);
 }
+
+#[test]
+fn magnetic_errors_have_distinct_messages() {
+    assert_distinct_messages(&[
+        MagnetometerError::Rotation(SimError::QuaternionDegenerate),
+        MagnetometerError::Rotation(SimError::NonFiniteState),
+        MagnetometerError::NonFiniteCalibration,
+        MagnetometerError::NonFiniteReading,
+    ]);
+    assert_distinct_messages(&[
+        MagHeadingError::NonFiniteInput,
+        MagHeadingError::DegenerateGravity,
+        MagHeadingError::DegenerateField,
+        MagHeadingError::UnobservableHeading,
+        MagHeadingError::NonFiniteHeading,
+    ]);
+}

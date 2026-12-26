@@ -1,5 +1,6 @@
 use crate::WingCoefficients;
 use std::f64::consts::{FRAC_PI_2, PI};
+use std::fmt;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TableError {
@@ -10,6 +11,21 @@ pub enum TableError {
     DuplicateKnot([usize; 2]),
     MissingKnot([usize; 2]),
 }
+
+impl fmt::Display for TableError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidBounds => f.write_str("table angle limits are out of bounds"),
+            Self::NonFiniteCoefficient => f.write_str("table coefficient is not finite"),
+            Self::AngleOutOfRange => f.write_str("angle is outside the table limits"),
+            Self::InvalidKnot([i, j]) => write!(f, "knot [{i}, {j}] is outside the grid"),
+            Self::DuplicateKnot([i, j]) => write!(f, "knot [{i}, {j}] is given more than once"),
+            Self::MissingKnot([i, j]) => write!(f, "knot [{i}, {j}] is missing"),
+        }
+    }
+}
+
+impl std::error::Error for TableError {}
 
 /// A bilinear coefficient grid with knots at negative limit, zero, and positive
 /// limit on each axis. Rows are attack and columns are sideslip, in radians.

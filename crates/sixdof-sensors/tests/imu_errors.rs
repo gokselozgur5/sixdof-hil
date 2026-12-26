@@ -1,6 +1,7 @@
 use sixdof_dynamics::{RigidBody6Dof, SimClock, SimError};
 use sixdof_sensors::{
-    AxisQuantizer, IdealImuSample, ImuCalibration, ImuSensor, QuantizeError, SensorModel,
+    AxisQuantizer, IdealImuSample, ImuCalibration, ImuCalibrationError, ImuSensor, QuantizeError,
+    SensorModel,
 };
 use std::num::NonZeroU64;
 
@@ -119,4 +120,14 @@ fn failed_sample_restores_the_noise_state() {
     assert_eq!(try_sample(&mut imu, huge), Err(SimError::NonFiniteState));
     imu.set_calibration(ImuCalibration::IDENTITY).unwrap();
     assert_eq!(first_sample(&mut imu), expected);
+}
+
+#[test]
+fn rejected_calibration_leaves_the_sensor_untouched() {
+    let (mut imu, mut untouched) = (sensor(0.1), sensor(0.1));
+    let mut bad = ImuCalibration::IDENTITY;
+    bad.gyro.offset[0] = f64::NAN;
+    let result = imu.set_calibration(bad);
+    assert_eq!(result, Err(ImuCalibrationError::NonFiniteCoefficient));
+    assert_eq!(first_sample(&mut imu), first_sample(&mut untouched));
 }

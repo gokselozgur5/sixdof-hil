@@ -55,3 +55,26 @@ fn rounding_noise_in_the_scalar_does_not_choose_the_sign() {
     rows[2][1] -= f64::EPSILON;
     assert_recovers(rows, unit);
 }
+
+#[test]
+fn round_trips_general_bases_with_every_dominant_component() {
+    let norm = 30.0_f64.sqrt();
+    for quat in [
+        [4.0, -1.0, 2.0, -3.0],
+        [1.0, 4.0, -3.0, 2.0],
+        [2.0, -3.0, 4.0, 1.0],
+        [3.0, 2.0, -1.0, 4.0],
+    ] {
+        let unit = quat.map(|component| component / norm);
+        assert_recovers(rows_of(unit), unit);
+    }
+}
+
+#[test]
+fn conversion_returns_the_validation_error() {
+    let rows = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, -1.0]];
+    assert_eq!(
+        quaternion_from_rotation(rows),
+        Err(RotationError::Reflection)
+    );
+}

@@ -1,5 +1,5 @@
 use sixdof_dynamics::ned_to_body;
-use sixdof_env::{geomagnetic_field, somigliana_gravity_m_s2};
+use sixdof_env::{geomagnetic_field, somigliana_gravity_m_s2, FieldError};
 
 const HALF: f64 = std::f64::consts::FRAC_1_SQRT_2;
 
@@ -55,4 +55,20 @@ fn field_height_is_in_meters_and_points_down_in_the_north() {
         (ratio - expected).abs() < 0.01,
         "45N 100 km total ratio: expected {expected}, got {ratio}"
     );
+}
+
+#[test]
+fn unavailable_magnetic_epoch_leaves_gravity_unchanged() {
+    // WGS 84 normal gravity at latitude 45 degrees.
+    let check = |when: &str| {
+        let gravity = somigliana_gravity_m_s2(45.0).unwrap();
+        assert!((gravity - 9.806_198).abs() < 1e-6, "{when}: {gravity}");
+        gravity.to_bits()
+    };
+    let before = check("before the failed field call");
+    assert_eq!(
+        geomagnetic_field(45.0, 0.0, 0.0, 2031.0),
+        Err(FieldError::UnavailableEpoch)
+    );
+    assert_eq!(check("after the failed field call"), before);
 }

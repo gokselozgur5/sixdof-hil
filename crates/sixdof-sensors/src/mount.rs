@@ -31,11 +31,14 @@ impl std::error::Error for MountError {}
 ///
 /// # Errors
 ///
-/// Returns [MountError::NonFinite] for non-finite inputs or results.
+/// Returns [MountError::NonFinite] for non-finite inputs or results, and
+/// [MountError::NotRigid] when an element of `R * R^T` differs from the
+/// identity by more than 1e-9 or the determinant is not positive.
 pub fn imu_in_mount_frame(
     body: IdealImuSample,
     sensor_from_body: [[f64; 3]; 3],
 ) -> Result<IdealImuSample, MountError> {
+    check_rigid(sensor_from_body)?;
     let rotate = |v: [f64; 3]| {
         sensor_from_body.map(|row| {
             // Skipping zero terms keeps the sign of a negative zero reading.
@@ -56,4 +59,27 @@ pub fn imu_in_mount_frame(
         angular_rate_b,
         specific_force_b,
     })
+}
+
+fn check_rigid(matrix: [[f64; 3]; 3]) -> Result<(), MountError> {
+    if !matrix.iter().flatten().all(|entry| entry.is_finite()) {
+        return Err(MountError::NonFinite);
+    }
+    let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let orthonormal = (0..3).all(|i| {
+        (0..3).all(|j| {
+            let identity = if i == j { 1.0 } else { 0.0 };
+            (dot(matrix[i], matrix[j]) - identity).abs() <= 1e-9
+        })
+    });
+    let [x, y, z] = matrix;
+    let y_cross_z = [
+        y[1] * z[2] - y[2] * z[1],
+        y[2] * z[0] - y[0] * z[2],
+        y[0] * z[1] - y[1] * z[0],
+    ];
+    if !orthonormal || dot(x, y_cross_z) <= 0.0 {
+        return Err(MountError::NotRigid);
+    }
+    Ok(())
 }

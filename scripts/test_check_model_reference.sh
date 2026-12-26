@@ -18,3 +18,17 @@ if "$work/scripts/check_model_reference.sh" HEAD; then
     echo "a second REFERENCE table was accepted" >&2
     exit 1
 fi
+both() { table 10; echo "const ROTATION_REFERENCE: &[(u32, [u64; 1])] = &[(1, [$1])];"; }
+both 20 > "$work/$file"
+git -C "$work" -c user.name=test -c user.email=test@example.invalid -c commit.gpgsign=false commit -qam rotation
+"$work/scripts/check_model_reference.sh" HEAD
+both 21 > "$work/$file"
+if "$work/scripts/check_model_reference.sh" HEAD; then
+    echo "an edited ROTATION_REFERENCE entry was accepted" >&2
+    exit 1
+fi
+table 10 > "$work/$file"
+if "$work/scripts/check_model_reference.sh" HEAD; then
+    echo "a removed ROTATION_REFERENCE table was accepted" >&2
+    exit 1
+fi

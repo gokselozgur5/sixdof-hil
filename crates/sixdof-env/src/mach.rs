@@ -16,6 +16,21 @@ pub enum AirflowError {
     UnrepresentableOutput,
 }
 
+impl std::fmt::Display for AirflowError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::NonFiniteVelocity => "airflow relative velocity must be finite",
+            Self::InvalidDensity => "airflow density must be positive and finite",
+            Self::InvalidSoundSpeed => "airflow sound speed must be positive and finite",
+            Self::UnrepresentableOutput => {
+                "airflow diagnostics cannot be represented as finite values"
+            }
+        })
+    }
+}
+
+impl std::error::Error for AirflowError {}
+
 /// Compute dynamic pressure and Mach from body-relative velocity and sound
 /// speed in meters per second and density in kilograms per cubic meter.
 ///

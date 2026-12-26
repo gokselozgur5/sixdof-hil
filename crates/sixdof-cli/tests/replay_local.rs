@@ -249,3 +249,26 @@ fn a_single_record_from_another_time_step_is_rejected() {
     );
     assert_eq!(simulation.clock.tick, 1);
 }
+
+#[test]
+fn leftover_records_are_a_typed_error() {
+    let mut live = fixture();
+    let mut adapter = ControllerAdapter::new(live.clock.tick);
+    let mut transcript =
+        record_local(&mut live, &mut adapter, DURATION_NS, decide, acknowledge).unwrap();
+    let replay = |transcript: &LocalTranscript<u64>, duration_ns| {
+        let mut simulation = fixture();
+        let mut adapter = ControllerAdapter::new(simulation.clock.tick);
+        replay_local(&mut simulation, &mut adapter, duration_ns, transcript)
+    };
+    let unused = |last_completed_tick| {
+        Err(ReplayError {
+            last_completed_tick,
+            failure: ReplayFailure::UnusedRecords { remaining: 1 },
+        })
+    };
+
+    assert_eq!(replay(&transcript, 2 * STEP_NS), unused(2));
+    transcript.push(transcript.records()[2].clone());
+    assert_eq!(replay(&transcript, DURATION_NS), unused(3));
+}

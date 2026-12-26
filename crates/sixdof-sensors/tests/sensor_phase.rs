@@ -1,5 +1,10 @@
 //! Independent sample phases through the sensor wrappers. Times are in ms.
 
+use sixdof_dynamics::{RigidBody6Dof, SimClock};
+use sixdof_sensors::{PvtSensor, SensorModel};
+use std::num::NonZeroU64;
+
+const MS: u64 = 1_000_000;
 const TICKS: u64 = 1_000;
 
 /// A tick ending at `t` emits if a deadline `first + k * period` lies in
@@ -21,4 +26,56 @@ fn reference_matches_the_listed_rows() {
     assert_eq!(reference(4, 1, 4, 4)[..3], [8, 12, 16]);
     assert_eq!(reference(10, 3, 10, 0)[..4], [12, 21, 30, 42]);
     assert_eq!(reference(10, 3, 14, 0)[..4], [15, 24, 36, 45]);
+}
+
+fn ns(period: u64) -> NonZeroU64 {
+    NonZeroU64::new(period * MS).unwrap()
+}
+
+fn clock(tick: u64, ms: u64, dt: u64) -> SimClock {
+    SimClock {
+        tick,
+        time_ns: ms * MS,
+        dt_ns: dt * MS,
+    }
+}
+
+fn state() -> RigidBody6Dof {
+    RigidBody6Dof {
+        pos_ned: [0.0, 0.0, -100.0],
+        vel_b: [0.0; 3],
+        quat_nb: [1.0, 0.0, 0.0, 0.0],
+        omega_b: [0.0; 3],
+    }
+}
+
+fn run<S: SensorModel<()>>(mut sensor: S, tick: u64, start: u64) -> Vec<u64> {
+    let mut times = Vec::new();
+    for n in 1..=TICKS {
+        let ms = start + n * tick;
+        let sample = sensor.sample(clock(n, ms, tick), &state(), &mut ());
+        if sample.unwrap().is_some() {
+            times.push(ms);
+        }
+    }
+    times
+}
+
+fn pvt(period: u64, first: u64, start: SimClock) -> PvtSensor {
+    PvtSensor::new(ns(period), first * MS, start)
+}
+
+fn assert_row(period: u64, tick: u64, first: u64, start: u64) {
+    let origin = clock(0, start, tick);
+    let expected = reference(period, tick, first, start);
+    let wrappers = [run(pvt(period, first, origin), tick, start)];
+    for (wrapper, times) in wrappers.into_iter().enumerate() {
+        assert_eq!(times, expected, "wrapper {wrapper}, first {first}");
+    }
+}
+
+#[test]
+fn equal_periods_keep_independent_phases() {
+    assert_row(4, 1, 4, 0);
+    assert_row(4, 1, 6, 0);
 }

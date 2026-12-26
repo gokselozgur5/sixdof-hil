@@ -38,3 +38,50 @@ fn normal_length_does_not_scale_the_load() {
         assert_eq!(load.force_b, [0.0, 0.0, -25.0]);
     }
 }
+
+/// Rolls the level scene about a north-pointing line in the ground plane.
+///
+/// `height_m` is the body origin above the ground before the rotation.
+fn rolled(height_m: f64, damping: f64) -> (GearContact, RigidBody6Dof) {
+    let (sin, cos) = (0.6, 0.8);
+    let roll = |[x, y, z]: [f64; 3]| [x, cos * y - sin * z, sin * y + cos * z];
+    let gear = GearContact::new([2.0, 1.0, 0.5], 4.0, 800.0, damping)
+        .unwrap()
+        .with_normal(roll([0.0, 0.0, -1.0]))
+        .unwrap();
+    let [x, y, down] = roll([3.0, 2.0, -height_m]);
+    let state = RigidBody6Dof {
+        pos_ned: [x, y, 4.0 + down],
+        vel_b: [1.0, 2.0, 3.0],
+        // Half of the roll angle whose sine is 0.6 and cosine is 0.8.
+        quat_nb: [0.9_f64.sqrt(), 0.1_f64.sqrt(), 0.0, 0.0],
+        omega_b: [0.5, -0.25, 1.0],
+    };
+    (gear, state)
+}
+
+fn assert_near(actual: [f64; 3], expected: [f64; 3]) {
+    for (a, e) in actual.into_iter().zip(expected) {
+        assert!((a - e).abs() < 1e-9, "{actual:?} != {expected:?}");
+    }
+}
+
+#[test]
+fn rotated_fixture_keeps_the_level_depth_and_normal_load() {
+    // The point sits 0.5 m below the origin, so it penetrates by 0.125 m.
+    let (gear, state) = rolled(0.375, 0.0);
+    let load = gear.load(&state).unwrap().unwrap();
+    assert_near(load.force_b, [0.0, 0.0, -0.125 * 800.0]);
+    assert_eq!(load.offset_b, [2.0, 1.0, 0.5]);
+
+    // Point velocity down is 3 + (p*y - q*x) = 4 m/s, so damping adds 80 N.
+    let (gear, state) = rolled(0.375, 20.0);
+    let load = gear.load(&state).unwrap().unwrap();
+    assert_near(load.force_b, [0.0, 0.0, -180.0]);
+}
+
+#[test]
+fn point_clear_of_the_inclined_plane_has_no_reaction() {
+    let (gear, state) = rolled(0.625, 20.0);
+    assert_eq!(gear.load(&state), Ok(None));
+}

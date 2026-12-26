@@ -1,6 +1,6 @@
 //! Independent sample phases through the sensor wrappers. Times are in ms.
 
-use sixdof_dynamics::{RigidBody6Dof, SimClock};
+use sixdof_dynamics::{RigidBody6Dof, SimClock, SimError};
 use sixdof_sensors::{BaroSensor, ImuSensor, MagSensor, PvtSensor, SensorModel};
 use std::num::NonZeroU64;
 
@@ -122,4 +122,20 @@ fn deadline_at_the_start_time_is_excluded() {
 fn ticks_between_deadlines_emit_on_the_first_tick_after() {
     assert_row(10, 3, 10, 0);
     assert_row(10, 3, 14, 0);
+}
+
+fn first_error<S: SensorModel<()>>(mut sensor: S) -> Option<SimError> {
+    sensor.sample(clock(1, 10, 10), &state(), &mut ()).err()
+}
+
+#[test]
+fn two_deadlines_in_one_call_are_out_of_order() {
+    let origin = clock(0, 0, 10);
+    let errors = [
+        first_error(pvt(4, 4, origin)),
+        first_error(baro(4, 4, origin)),
+        first_error(mag(4, 4, origin)),
+        first_error(imu(4, 4, origin)),
+    ];
+    assert_eq!(errors, [Some(SimError::OutOfOrderTick); 4]);
 }

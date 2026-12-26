@@ -1,8 +1,8 @@
 use crate::baro::PressureLag;
 use crate::{
-    ideal_imu, ideal_pvt, magnetic_reading, quantize, simulated_pressure, IdealImuSample,
-    ImuBiasWalk, ImuCalibration, ImuCalibrationError, ImuWhiteNoise, MagnetometerError,
-    PeriodicSchedule, PvtSample, QuantizeError,
+    ideal_imu, ideal_pvt, imu_at_offset, magnetic_reading, quantize, simulated_pressure,
+    IdealImuSample, ImuBiasWalk, ImuCalibration, ImuCalibrationError, ImuWhiteNoise,
+    MagnetometerError, PeriodicSchedule, PvtSample, QuantizeError,
 };
 use sixdof_dynamics::{RigidBody6Dof, SimClock, SimError};
 use std::num::NonZeroU64;
@@ -262,6 +262,8 @@ pub struct ImuSensor {
     period_ns: u64,
     acceleration_ned: [f64; 3],
     gravity_ned: [f64; 3],
+    angular_acceleration_b: [f64; 3],
+    offset_b: [f64; 3],
     white: ImuWhiteNoise,
     walk: ImuBiasWalk,
     calibration: ImuCalibration,
@@ -297,6 +299,8 @@ impl ImuSensor {
             period_ns: period_ns.get(),
             acceleration_ned,
             gravity_ned,
+            angular_acceleration_b: [0.0; 3],
+            offset_b: [0.0; 3],
             white,
             walk,
             calibration: ImuCalibration::IDENTITY,
@@ -318,6 +322,27 @@ impl ImuSensor {
             specific_force_b: [0.0; 3],
         })?;
         self.calibration = calibration;
+        Ok(())
+    }
+
+    /// Set the sensor position relative to the center of mass, in meters.
+    ///
+    /// Both vectors are in forward/right/down body axes. The state does not
+    /// carry the angular acceleration (radians per second squared), so it is
+    /// held constant until the next call, as `acceleration_ned` is.
+    ///
+    /// # Errors
+    /// Rejects nonfinite values, leaving the sensor unchanged.
+    pub fn set_mounting_offset(
+        &mut self,
+        offset_b: [f64; 3],
+        angular_acceleration_b: [f64; 3],
+    ) -> Result<(), SimError> {
+        if !finite3(offset_b) || !finite3(angular_acceleration_b) {
+            return Err(SimError::NonFiniteState);
+        }
+        self.offset_b = offset_b;
+        self.angular_acceleration_b = angular_acceleration_b;
         Ok(())
     }
 
@@ -355,7 +380,8 @@ impl<Rng> SensorModel<Rng> for ImuSensor {
         if !clock_step(clock, self.last)? {
             return Ok(None);
         }
-        let ideal = ideal_imu(state, self.acceleration_ned, self.gravity_ned)?;
+        let central = ideal_imu(state, self.acceleration_ned, self.gravity_ned)?;
+        let ideal = imu_at_offset(central, self.angular_acceleration_b, self.offset_b)?;
         let (next, due) = probe_schedule(&self.schedule, clock)?;
         if !due {
             self.schedule = next;

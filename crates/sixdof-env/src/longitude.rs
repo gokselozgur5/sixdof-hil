@@ -9,6 +9,18 @@ pub enum LongitudeError {
     UnrepresentableOutput,
 }
 
+impl std::fmt::Display for LongitudeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::NonFiniteInput => "recorded longitude must be finite",
+            Self::LengthMismatch => "output slice length does not match the input",
+            Self::UnrepresentableOutput => "unwrapped longitude is not finite",
+        })
+    }
+}
+
+impl std::error::Error for LongitudeError {}
+
 /// Map a longitude increment into (-180, 180] degrees.
 /// An exact half-turn is taken as +180 degrees east.
 fn wrapped_increment_deg(delta_deg: f64) -> f64 {

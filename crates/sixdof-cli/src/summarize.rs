@@ -42,6 +42,22 @@ pub enum SummarizeError {
     NonFiniteMetric { index: u64 },
 }
 
+impl std::fmt::Display for SummarizeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::DuplicateIndex { index } => write!(f, "duplicate case index {index}"),
+            Self::Overlap { index } => {
+                write!(f, "case index {index} is both reported and missing")
+            }
+            Self::NonFiniteMetric { index } => {
+                write!(f, "non-finite metric in case index {index}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for SummarizeError {}
+
 /// An extremum tied to the case that produced it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LinkedExtremum {

@@ -1,4 +1,4 @@
-use sixdof_dynamics::{validate_rotation, RotationError};
+use sixdof_dynamics::{body_to_ned, quaternion_from_rotation, validate_rotation, RotationError};
 
 #[test]
 fn rejects_a_reflection() {
@@ -22,4 +22,28 @@ fn rejects_nonfinite_entries() {
         rows[1][2] = value;
         assert_eq!(validate_rotation(rows), Err(RotationError::NonFinite));
     }
+}
+
+fn rows_of(quat: [f64; 4]) -> [[f64; 3]; 3] {
+    let columns = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+        .map(|axis| body_to_ned(quat, axis).unwrap());
+    std::array::from_fn(|row| columns.map(|column| column[row]))
+}
+
+fn assert_recovers(rows: [[f64; 3]; 3], expected: [f64; 4]) {
+    let quat = quaternion_from_rotation(rows).unwrap();
+    for (actual, wanted) in quat.into_iter().zip(expected) {
+        assert!((actual - wanted).abs() <= 1e-12, "{quat:?} vs {expected:?}");
+    }
+    let rebuilt = rows_of(quat);
+    for (a, b) in rebuilt.iter().flatten().zip(rows.iter().flatten()) {
+        assert!((a - b).abs() <= 1e-12, "{rebuilt:?} vs {rows:?}");
+    }
+}
+
+#[test]
+fn recovers_a_half_turn_about_a_mixed_axis() {
+    let half = std::f64::consts::FRAC_1_SQRT_2;
+    let rows = [[0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, -1.0]];
+    assert_recovers(rows, [0.0, half, half, 0.0]);
 }

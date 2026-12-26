@@ -14,6 +14,28 @@ pub enum CheckpointError {
     Dynamics(sixdof_dynamics::SimError),
 }
 
+impl std::fmt::Display for CheckpointError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NotAtSensorBoundary => f.write_str("clock is not at a sensor boundary"),
+            Self::IncompatibleModelRevision { expected, found } => write!(
+                f,
+                "checkpoint model revision {found} is incompatible, expected {expected}"
+            ),
+            Self::Dynamics(error) => write!(f, "checkpoint restore failed: {error}"),
+        }
+    }
+}
+
+impl std::error::Error for CheckpointError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Dynamics(error) => Some(error),
+            _ => None,
+        }
+    }
+}
+
 /// Pending local exchange captured with a scenario checkpoint.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExchangeSnapshot<C> {

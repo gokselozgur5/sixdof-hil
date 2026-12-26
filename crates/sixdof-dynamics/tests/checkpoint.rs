@@ -1,4 +1,4 @@
-use sixdof_dynamics::{RigidBody6Dof, SimClock, SimError, Snapshot};
+use sixdof_dynamics::{MassProperties, RigidBody6Dof, SimClock, SimError, Snapshot, Wrench};
 
 const BODY: RigidBody6Dof = RigidBody6Dof {
     pos_ned: [1.0, -2.0, -30.0],
@@ -26,5 +26,38 @@ fn accepts_only_consistent_clocks() {
         (clock(0, 0, 0), SimError::InvalidStepSize),
     ] {
         assert_eq!(Snapshot::new(BODY, bad), Err(error));
+    }
+}
+
+fn step(body: &mut RigidBody6Dof, clock: &mut SimClock) {
+    let inertia = [[2.0, 0.0, 0.0], [0.0, 3.0, 0.0], [0.0, 0.0, 4.0]];
+    let mass = MassProperties::new(2.0, inertia).unwrap();
+    let wrench = Wrench {
+        force_b: [4.0, -1.0, 2.0],
+        torque_b: [0.5, -0.25, 0.75],
+    };
+    body.step(clock, &mass, wrench, [0.0, 0.0, 9.81]).unwrap();
+}
+
+fn bits(body: RigidBody6Dof) -> Vec<u64> {
+    let values = body.pos_ned.into_iter().chain(body.vel_b);
+    let values = values.chain(body.quat_nb).chain(body.omega_b);
+    values.map(f64::to_bits).collect()
+}
+
+#[test]
+fn resumed_trace_matches_from_every_split_tick() {
+    for split in 0..=10 {
+        let (mut body, mut time) = (BODY, clock(0, 0, 10_000_000));
+        for _ in 0..split {
+            step(&mut body, &mut time);
+        }
+        let (mut resumed, mut resumed_time) = Snapshot::new(body, time).unwrap().restore();
+        for _ in split..10 {
+            step(&mut body, &mut time);
+            step(&mut resumed, &mut resumed_time);
+            assert_eq!(bits(resumed), bits(body), "split {split}");
+            assert_eq!(resumed_time, time, "split {split}");
+        }
     }
 }

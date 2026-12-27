@@ -85,6 +85,10 @@ impl GearContact {
     /// The plane still crosses the NED down axis at the ground depth, and the
     /// normal need not have unit length. A new contact is level: `[0, 0, -1]`.
     ///
+    /// There is no slope limit: any upward normal is accepted, however close to
+    /// horizontal. The ground depth has almost no effect on the load of a
+    /// nearly vertical plane.
+    ///
     /// # Errors
     /// The normal must be finite and nonzero, and the stored unit normal must
     /// have a strictly negative down component.

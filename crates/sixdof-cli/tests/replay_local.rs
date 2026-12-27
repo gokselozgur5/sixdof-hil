@@ -272,3 +272,44 @@ fn leftover_records_are_a_typed_error() {
     transcript.push(transcript.records()[2].clone());
     assert_eq!(replay(&transcript, DURATION_NS), unused(3));
 }
+
+fn transcript_with_ack(changed: usize, ack_tick: u64) -> LocalTranscript<u64> {
+    let mut live = fixture();
+    let mut adapter = ControllerAdapter::new(live.clock.tick);
+    let recorded = record_local(&mut live, &mut adapter, DURATION_NS, decide, acknowledge).unwrap();
+    let mut transcript = LocalTranscript::new();
+    for (index, mut decision) in recorded.records().iter().cloned().enumerate() {
+        if index == changed {
+            decision.ack = Ack { tick: ack_tick };
+        }
+        transcript.push(decision);
+    }
+    transcript
+}
+
+#[test]
+fn an_acknowledgment_from_another_tick_is_rejected_before_issue() {
+    for (index, ack_tick) in [(2, 1), (1, 0), (0, 5)] {
+        let transcript = transcript_with_ack(index, ack_tick);
+        let mut simulation = fixture();
+        let mut adapter = ControllerAdapter::new(simulation.clock.tick);
+        let result = replay_local(&mut simulation, &mut adapter, DURATION_NS, &transcript);
+
+        let tick = index as u64;
+        let time_ns = START_NS + tick * STEP_NS;
+        let failure = ReplayFailure::UnmatchedTick {
+            expected_tick: tick,
+            found_tick: ack_tick,
+            expected_time_ns: time_ns,
+            found_time_ns: time_ns,
+        };
+        let expected = ReplayError {
+            last_completed_tick: tick,
+            failure,
+        };
+        assert_eq!(result, Err(expected), "record {index}");
+        assert_eq!(simulation.clock.tick, tick);
+        assert_eq!(adapter.pending(), None);
+        assert_eq!(adapter.responses(), tick);
+    }
+}

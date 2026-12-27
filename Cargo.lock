@@ -128,6 +128,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "sixdof-demo"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sixdof-dynamics",
+ "sixdof-env",
+ "sixdof-faults",
+ "sixdof-sensors",
+ "toml",
+]
+
+[[package]]
 name = "sixdof-dynamics"
 version = "0.1.0"
 dependencies = [

@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 mod flight;
+pub mod scenario;
 pub use flight::{step_drag_body, DragBody};
 
 /// The single error type of the demo.

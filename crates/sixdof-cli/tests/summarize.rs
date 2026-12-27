@@ -238,3 +238,18 @@ fn repeated_and_overlapping_case_indices_are_refused() {
         Err(SummarizeError::Overlap { index: 1 })
     );
 }
+
+#[test]
+fn a_metric_that_is_not_finite_is_refused() {
+    assert_eq!(
+        summarize_trials(&[report(0, 11, 1.0), report(1, 22, f64::NAN)], &[]),
+        Err(SummarizeError::NonFiniteMetric { index: 1 })
+    );
+
+    let mut reports = [report(0, 11, 1.0), report(1, 22, 2.0)];
+    reports[0].outcome.as_mut().unwrap().velocity_body[2] = f64::INFINITY;
+    assert_eq!(
+        summarize_trials(&reports, &[]),
+        Err(SummarizeError::NonFiniteMetric { index: 0 })
+    );
+}

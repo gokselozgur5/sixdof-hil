@@ -176,3 +176,30 @@ fn time_only_sentences_stay_refused_after_a_real_gap_until_a_dated_one() {
         .unwrap();
     assert_eq!(dated.date, Some(date(2024, 1, 2)));
 }
+
+const RMC_0100: &str = "$GPRMC,010000.000,A,4807.038,N,01131.000,E,022.4,084.4,010124,003.1,W,A*1C";
+const GGA_2000: &str = "$GPGGA,200000.000,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*56";
+
+#[test]
+fn a_dated_sentence_ends_the_refusal() {
+    let mut clock = SentenceClock::new();
+    clock.observe(RMC_0100).unwrap();
+    assert_eq!(clock.observe(GGA_2000), Err(SentenceClockError::OutOfOrder));
+    let rmc = "$GPRMC,200000.000,A,4807.038,N,01131.000,E,022.4,084.4,010124,003.1,W,A*1F";
+    for accepted in [rmc, GGA_2000] {
+        let time = clock.observe(accepted).unwrap();
+        assert_eq!(time.date, Some(date(2024, 1, 1)));
+    }
+}
+
+#[test]
+fn an_undated_prefix_is_not_refused() {
+    let mut clock = SentenceClock::new();
+    clock
+        .observe("$GPGGA,000000.500,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*51")
+        .unwrap();
+    let late = clock
+        .observe("$GPGGA,235959.750,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*57")
+        .unwrap();
+    assert_eq!(late.date, None);
+}

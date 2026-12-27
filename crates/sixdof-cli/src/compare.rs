@@ -67,6 +67,8 @@ pub enum MetricField {
 ///
 /// For the integer fields (`Tick`, `TimeNs`), `baseline` and `candidate` are
 /// the nearest `f64` values and `delta` comes from the integers.
+/// For a position or a velocity, `delta` is the `f64` difference of the two
+/// values, which is infinite when that difference is out of range.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MetricDelta {
     pub index: u64,

@@ -247,6 +247,7 @@ fn summarize_metric(
 
 /// Aggregates trial outcomes by reason and seed.
 /// Failed and missing runs stay in the denominator of every metric.
+/// A matrix without any case is summarized with every count and every denominator 0.
 pub fn summarize_trials(
     reports: &[CaseReport],
     missing: &[CaseManifest],

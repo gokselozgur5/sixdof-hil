@@ -191,3 +191,28 @@ fn each_metric_is_built_from_its_own_field_and_axis() {
         assert_eq!(metric.max, Some(linked(max)), "{field:?}");
     }
 }
+
+#[test]
+fn integer_metric_values_come_from_their_own_field() {
+    let mut reports = [report(0, 11, 1.0), report(1, 22, 1.0)];
+    for (report, (tick, time_ns)) in reports.iter_mut().zip([(3, 400), (4, 300)]) {
+        let state = report.outcome.as_mut().unwrap();
+        state.tick = tick;
+        state.time_ns = time_ns;
+    }
+    let summary = summarize_trials(&reports, &[]).unwrap();
+
+    for (field, min, max) in [
+        (MetricField::Tick, (3.0, 0, 11), (4.0, 1, 22)),
+        (MetricField::TimeNs, (300.0, 1, 22), (400.0, 0, 11)),
+    ] {
+        let metric = summary
+            .metrics
+            .iter()
+            .find(|metric| metric.field == field)
+            .unwrap();
+        let linked = |(value, index, seed)| LinkedExtremum { value, index, seed };
+        assert_eq!(metric.min, Some(linked(min)), "{field:?}");
+        assert_eq!(metric.max, Some(linked(max)), "{field:?}");
+    }
+}

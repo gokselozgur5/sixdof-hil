@@ -99,6 +99,8 @@ fn duration_end(simulation: &Simulation, duration_ns: u64) -> Result<u64, Replay
 }
 
 /// Runs a local controller and records each accepted decision.
+///
+/// An acknowledgment for another tick stops the run with `UnmatchedTick`.
 pub fn record_local<C: Clone>(
     simulation: &mut Simulation,
     adapter: &mut ControllerAdapter<C>,
@@ -116,6 +118,17 @@ pub fn record_local<C: Clone>(
             .issue(input.clone())
             .map_err(|error| replay_error(tick, ReplayFailure::Adapter(error)))?;
         let ack = acknowledge(tick);
+        if let Some(reply) = ack.filter(|reply| reply.tick != tick) {
+            return Err(replay_error(
+                tick,
+                ReplayFailure::UnmatchedTick {
+                    expected_tick: tick,
+                    found_tick: reply.tick,
+                    expected_time_ns: time_ns,
+                    found_time_ns: time_ns,
+                },
+            ));
+        }
         let released = adapter
             .complete_step(simulation, ack)
             .map_err(|error| replay_error(tick, ReplayFailure::Adapter(error)))?;

@@ -96,3 +96,20 @@ fn lag_state_carries_between_calls() {
 fn variants_give_different_traces() {
     assert_ne!(fresh(variant_a()), fresh(variant_b()));
 }
+
+#[test]
+fn reused_storage_matches_a_fresh_run() {
+    let (first_a, first_b) = (fresh(variant_a()), fresh(variant_b()));
+    let (mut body, mut clock);
+    let mut trace = Vec::new();
+    for (mut model, expected) in [
+        (variant_a(), &first_a),
+        (variant_b(), &first_b),
+        (variant_a(), &first_a),
+    ] {
+        (body, clock) = start();
+        trace.clear();
+        run(&mut model, &mut body, &mut clock, &mut trace);
+        assert_eq!(&trace, expected);
+    }
+}

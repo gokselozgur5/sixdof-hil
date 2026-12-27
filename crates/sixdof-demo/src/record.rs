@@ -160,3 +160,43 @@ fn gnss_row(
         truth_pos_ned,
     })
 }
+
+/// Flies the scenario until the ground or the duration, whichever comes first.
+pub fn record(s: &DemoScenario) -> Result<Recording, DemoError> {
+    let body = DragBody::new(s.mass_kg, s.drag_area_m2)?;
+    let layers = s.wind_layers();
+    let wind = WindProfile::new(&layers).map_err(Wind)?;
+    let mut ramps = ramps(s)?;
+    let rules = s.outage_rules()?;
+    let mut replay = NavigationReplay::new(&rules);
+    let (mut state, mut clock) = release(s);
+    let mut sensor = gnss_sensor(s, clock)?;
+    let mut truth = vec![truth_row(0, &state, &wind)?];
+    let mut gnss = Vec::new();
+    let mut end_reason = "duration";
+    while clock.tick < s.duration_ticks && end_reason == "duration" {
+        step_drag_body(&mut state, &mut clock, &body, &wind, s.ground_altitude_m)?;
+        if let Some(sample) = sensor.sample(clock, &state, &mut ()).map_err(Dynamics)? {
+            gnss.push(gnss_row(clock, sample, &mut ramps, &mut replay)?);
+        }
+        if -state.pos_ned[2] <= 0.0 {
+            end_reason = "ground";
+        }
+        let last = end_reason == "ground" || clock.tick == s.duration_ticks;
+        if last || clock.tick.is_multiple_of(s.record_every_ticks) {
+            truth.push(truth_row(clock.time_ns, &state, &wind)?);
+        }
+    }
+    let (format, scenario, dt_ns) = (RECORDING_FORMAT, s.name.clone(), s.time_step_ns);
+    let (notes, faults) = (NOTES, fault_spans(s));
+    Ok(Recording {
+        format,
+        scenario,
+        dt_ns,
+        end_reason,
+        notes,
+        faults,
+        truth,
+        gnss,
+    })
+}

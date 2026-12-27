@@ -107,3 +107,31 @@ fn zda_date_fields_with_a_sign_are_refused() {
         assert_eq!(accepted.date, Some(date(2026, 1, 5)));
     }
 }
+
+#[test]
+fn a_later_date_outweighs_an_earlier_time_of_day() {
+    let first = "$GPRMC,100000.000,A,4807.038,N,01131.000,E,022.4,084.4,010126,003.1,W,A*1E";
+    let mut clock = SentenceClock::new();
+    clock.observe(first).unwrap();
+    assert_eq!(
+        clock.observe("$GPRMC,085959.000,A,4807.038,N,01131.000,E,022.4,084.4,010126,003.1,W,A*17"),
+        Err(SentenceClockError::OutOfOrder)
+    );
+    let next_day = clock
+        .observe("$GPRMC,090000.000,A,4807.038,N,01131.000,E,022.4,084.4,020126,003.1,W,A*15")
+        .unwrap();
+    assert_eq!(next_day.date, Some(date(2026, 1, 2)));
+    assert_eq!(next_day.tod_ns, tod_ns(9, 0, 0, 0));
+    let held = clock
+        .observe("$GPGGA,090001.000,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*5C")
+        .unwrap();
+    assert_eq!(held.date, Some(date(2026, 1, 2)));
+
+    let mut zda_clock = SentenceClock::new();
+    zda_clock.observe(first).unwrap();
+    let zda = zda_clock
+        .observe("$GPZDA,090000.000,02,01,2026,00,00*5A")
+        .unwrap();
+    assert_eq!(zda.date, Some(date(2026, 1, 2)));
+    assert_eq!(zda.tod_ns, tod_ns(9, 0, 0, 0));
+}

@@ -7,9 +7,16 @@ fn level_gear() -> GearContact {
 
 #[test]
 fn downward_or_horizontal_normal_is_rejected() {
-    // In the last row the down component rounds to zero only after scaling.
+    // In the last two rows the down component rounds to zero only after scaling.
+    let just_underflowing = [2.0, 0.0, -f64::from_bits(1)];
     let underflowing = [f64::MAX, 0.0, -f64::from_bits(1)];
-    for normal in [[0.0, 0.0, 1.0], [1.0, 0.0, 0.0], underflowing] {
+    let rejected = [
+        [0.0, 0.0, 1.0],
+        [1.0, 0.0, 0.0],
+        just_underflowing,
+        underflowing,
+    ];
+    for normal in rejected {
         assert_eq!(
             level_gear().with_normal(normal),
             Err(GearError::NonUpwardNormal),

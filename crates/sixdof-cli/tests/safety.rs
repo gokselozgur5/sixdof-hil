@@ -1,10 +1,10 @@
 #![forbid(unsafe_code)]
 
-use std::{fs, path::Path};
+use std::{fs, io, path::Path};
 
 use sixdof_cli::{
-    replay_local, ConfigError, ControllerAdapter, LocalDecision, LocalTranscript, ReplayError,
-    ReplayFailure, Scenario, Simulation,
+    replay_local, write_resumable_batch, ConfigError, ControllerAdapter, LocalDecision,
+    LocalTranscript, ReplayError, ReplayFailure, Scenario, Simulation,
 };
 use sixdof_hil_proto::ack::Ack;
 
@@ -89,4 +89,25 @@ fn rejected_recording_keeps_the_state_of_the_last_accepted_record() {
     };
     assert_eq!(rejected, Err(error));
     assert_eq!(snapshot, expected);
+}
+
+#[test]
+fn truncated_checkpoint_case_is_rejected_before_any_replay() {
+    let scenario = Scenario::from_json(&scenario_json("42", 2, 100)).unwrap();
+    let directory = std::env::temp_dir().join(format!("safety-{}", std::process::id()));
+    let run =
+        |output: &mut Vec<u8>| write_resumable_batch(&scenario, 100_000_000, 2, &directory, output);
+    run(&mut Vec::new()).unwrap();
+    let case_0 = directory.join("case-0.json");
+    let case_1 = directory.join("case-1.json");
+    fs::remove_file(&case_1).unwrap();
+    fs::write(&case_0, "{").unwrap();
+
+    let mut output = Vec::new();
+    let error = run(&mut output).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::UnexpectedEof, "{error}");
+    assert!(output.is_empty());
+    assert_eq!(fs::read(&case_0).unwrap(), b"{");
+    assert!(!case_1.exists());
+    fs::remove_dir_all(&directory).unwrap();
 }

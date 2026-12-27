@@ -15,7 +15,7 @@ mod velocity;
 mod wing;
 
 pub use airdata::{air_data, AirData, AirDataError};
-pub use airframe::VehicleAirframe;
+pub use airframe::{GearAirframe, VehicleAirframe};
 pub use coefficients::WingCoefficients;
 pub use gear::{contact_wrench, GearContact, GearError};
 pub use loads::{WingLoadError, WingReference};

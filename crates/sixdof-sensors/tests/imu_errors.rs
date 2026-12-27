@@ -131,3 +131,28 @@ fn rejected_calibration_leaves_the_sensor_untouched() {
     assert_eq!(result, Err(ImuCalibrationError::NonFiniteCoefficient));
     assert_eq!(first_sample(&mut imu), first_sample(&mut untouched));
 }
+
+#[test]
+fn calls_without_a_sample_keep_the_saturation_flags() {
+    let mut imu = sensor(0.0);
+    imu.set_quantizers(Some(GYRO), None).unwrap();
+    first_sample(&mut imu);
+    let clipped = [[false, false, true], [false; 3]];
+    assert_eq!(imu.saturated(), clipped);
+
+    assert_eq!(try_sample(&mut imu, [0.0; 3]), Ok(None));
+    assert_eq!(imu.saturated(), clipped);
+
+    let state = RigidBody6Dof {
+        pos_ned: [0.0; 3],
+        vel_b: [0.0; 3],
+        quat_nb: [1.0, 0.0, 0.0, 0.0],
+        omega_b: [f64::NAN, 0.0, 0.0],
+    };
+    let mut clock = START;
+    clock.advance().unwrap();
+    clock.advance().unwrap();
+    let result = imu.sample(clock, &state, &mut ());
+    assert_eq!(result, Err(SimError::NonFiniteState));
+    assert_eq!(imu.saturated(), clipped);
+}

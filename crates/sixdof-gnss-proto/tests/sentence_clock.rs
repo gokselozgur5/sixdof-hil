@@ -154,3 +154,25 @@ fn a_late_pre_midnight_sentence_after_a_rollover_is_out_of_order() {
         .unwrap();
     assert_eq!(after.date, Some(date(2024, 1, 1)));
 }
+
+#[test]
+fn time_only_sentences_stay_refused_after_a_real_gap_until_a_dated_one() {
+    let mut clock = SentenceClock::new();
+    clock
+        .observe("$GPRMC,100000.000,A,4807.038,N,01131.000,E,022.4,084.4,010124,003.1,W,A*1C")
+        .unwrap();
+    for refused in [
+        "$GPGGA,230000.000,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*55",
+        "$GPGGA,100001.000,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*54",
+    ] {
+        assert_eq!(
+            clock.observe(refused),
+            Err(SentenceClockError::OutOfOrder),
+            "{refused}"
+        );
+    }
+    let dated = clock
+        .observe("$GPRMC,100002.000,A,4807.038,N,01131.000,E,022.4,084.4,020124,003.1,W,A*1D")
+        .unwrap();
+    assert_eq!(dated.date, Some(date(2024, 1, 2)));
+}

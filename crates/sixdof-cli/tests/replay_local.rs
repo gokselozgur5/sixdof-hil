@@ -1,8 +1,8 @@
 #![forbid(unsafe_code)]
 
 use sixdof_cli::{
-    record_local, replay_local, ControllerAdapter, LocalDecision, LocalTranscript, ReplayError,
-    ReplayFailure, Scenario, Simulation,
+    record_local, replay_local, AdapterError, AdapterFailure, ControllerAdapter, LocalDecision,
+    LocalTranscript, ReplayError, ReplayFailure, Scenario, Simulation,
 };
 use sixdof_hil_proto::ack::Ack;
 
@@ -334,4 +334,29 @@ fn a_pushed_record_clears_the_recorded_end_time() {
     assert_eq!(result, Ok(()));
     assert_eq!(simulation.clock.tick, 4);
     assert_eq!(simulation.clock.time_ns, START_NS + 4 * STEP_NS);
+}
+
+#[test]
+fn replay_leaves_an_adapter_at_another_tick_to_report_a_clock_mismatch() {
+    let transcript = transcript_with_ack(0, 0);
+    let mut simulation = fixture();
+    let mut adapter = ControllerAdapter::new(5);
+    let result = replay_local(&mut simulation, &mut adapter, DURATION_NS, &transcript);
+
+    let mismatch = AdapterError {
+        last_completed_tick: 5,
+        failure: AdapterFailure::ClockMismatch {
+            expected: 5,
+            received: 0,
+        },
+    };
+    let expected = ReplayError {
+        last_completed_tick: 0,
+        failure: ReplayFailure::Adapter(mismatch),
+    };
+    assert_eq!(result, Err(expected));
+    assert_eq!(simulation.clock.tick, 0);
+    assert_eq!(simulation.clock.time_ns, START_NS);
+    assert_eq!(adapter.tick(), 5);
+    assert_eq!(adapter.responses(), 0);
 }

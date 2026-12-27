@@ -287,3 +287,33 @@ fn rejects_positional_header_cases_before_filling_a_missing_case() {
     assert!(resumed.stdout.is_empty());
     assert!(!missing.exists());
 }
+
+#[test]
+fn rejects_an_unknown_field_in_a_recorded_case_manifest() {
+    let fixture = Fixture::new();
+    assert!(fixture.batch("2", "saved").status.success());
+    let path = fixture.0.join("saved/case-0.json");
+    let mut record: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let mut report: Value = serde_json::from_str(record["report"].as_str().unwrap()).unwrap();
+    report["manifest"]["time_step_ns"] = Value::from(1);
+    record["report"] = Value::String(serde_json::to_string(&report).unwrap());
+    fs::write(path, serde_json::to_vec(&record).unwrap()).unwrap();
+
+    let resumed = fixture.batch("2", "saved");
+    assert!(!resumed.status.success(), "{resumed:?}");
+    assert!(resumed.stdout.is_empty());
+}
+
+#[test]
+fn rejects_an_unknown_field_in_a_header_case_manifest() {
+    let fixture = Fixture::new();
+    assert!(fixture.batch("2", "saved").status.success());
+    let header = fixture.0.join("saved/batch.json");
+    let mut metadata: Value = serde_json::from_slice(&fs::read(&header).unwrap()).unwrap();
+    metadata["cases"][1]["time_step_ns"] = Value::from(1);
+    fs::write(header, serde_json::to_vec(&metadata).unwrap()).unwrap();
+
+    let resumed = fixture.batch("2", "saved");
+    assert!(!resumed.status.success(), "{resumed:?}");
+    assert!(resumed.stdout.is_empty());
+}

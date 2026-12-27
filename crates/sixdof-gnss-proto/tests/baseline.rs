@@ -96,3 +96,20 @@ fn length_does_not_underflow_or_overflow() {
         );
     }
 }
+
+#[test]
+fn non_finite_position_or_length_is_refused() {
+    let max = f64::MAX;
+    let refused = Err(BaselineError::NonFinitePosition);
+    let cases = [
+        ([0.0; 3], [f64::NAN, 0.0, 0.0], refused),
+        ([-max, 0.0, 0.0], [max, 0.0, 0.0], refused),
+        ([0.0; 3], [max; 3], refused),
+        ([0.0; 3], [0.0, 0.0, max], Ok(max)),
+    ];
+    let actual = cases.map(|(primary, secondary, _)| {
+        observe_baseline(antenna(primary, 0, true), antenna(secondary, 0, true))
+            .map(|observed| observed.length_m)
+    });
+    assert_eq!(actual, cases.map(|(_, _, expected)| expected));
+}

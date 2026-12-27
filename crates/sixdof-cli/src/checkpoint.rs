@@ -10,7 +10,8 @@ pub enum CheckpointError {
     NotAtSensorBoundary,
     /// The checkpoint was saved by a different model revision.
     IncompatibleModelRevision { expected: u32, found: u32 },
-    /// Restoring the rigid-body mass properties failed.
+    /// The saved body or clock cannot be resumed, or restoring the rigid-body
+    /// mass properties failed.
     Dynamics(sixdof_dynamics::SimError),
 }
 
@@ -101,6 +102,9 @@ pub struct RestoredScenario<F, Q, G, C> {
 }
 
 /// Restores a checkpoint or refuses an incompatible model revision.
+///
+/// The saved body and clock are then checked by [crate::Simulation::restore],
+/// whose error is returned as [CheckpointError::Dynamics].
 pub fn restore_checkpoint<F, Q, G, C>(
     checkpoint: ScenarioCheckpoint<F, Q, G, C>,
 ) -> Result<RestoredScenario<F, Q, G, C>, CheckpointError> {

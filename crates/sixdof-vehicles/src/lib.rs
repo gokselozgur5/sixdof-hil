@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 mod airdata;
+mod airframe;
 mod coefficients;
 mod gear;
 mod loads;
@@ -14,6 +15,7 @@ mod velocity;
 mod wing;
 
 pub use airdata::{air_data, AirData, AirDataError};
+pub use airframe::VehicleAirframe;
 pub use coefficients::WingCoefficients;
 pub use gear::{contact_wrench, GearContact, GearError};
 pub use loads::{WingLoadError, WingReference};

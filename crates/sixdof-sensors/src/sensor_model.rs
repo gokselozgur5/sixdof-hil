@@ -325,11 +325,27 @@ impl ImuSensor {
         Ok(())
     }
 
+    /// Set the acceleration of the center of mass, including gravity.
+    ///
+    /// The vector is in north/east/down axes, in meters per second squared, and
+    /// is held until the next call.
+    ///
+    /// # Errors
+    /// Rejects nonfinite values, leaving the sensor unchanged.
+    pub fn set_acceleration(&mut self, acceleration_ned: [f64; 3]) -> Result<(), SimError> {
+        if !finite3(acceleration_ned) {
+            return Err(SimError::NonFiniteState);
+        }
+        self.acceleration_ned = acceleration_ned;
+        Ok(())
+    }
+
     /// Set the sensor position relative to the center of mass, in meters.
     ///
     /// Both vectors are in forward/right/down body axes. The state does not
     /// carry the angular acceleration (radians per second squared), so it is
-    /// held constant until the next call, as `acceleration_ned` is.
+    /// held constant until the next call, like the value of
+    /// [`set_acceleration`](Self::set_acceleration).
     ///
     /// # Errors
     /// Rejects nonfinite values, leaving the sensor unchanged.

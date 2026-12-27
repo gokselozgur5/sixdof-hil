@@ -61,14 +61,18 @@ impl SentenceClock {
     /// Reads one checksummed GGA, RMC or ZDA sentence.
     ///
     /// Time-only records keep the last retained date. A prefix before the
-    /// first date-bearing record stays undated. A backward jump larger than
-    /// twelve hours is midnight rollover. A smaller backward jump is out of
-    /// order and leaves the clock unchanged.
+    /// first date-bearing record stays undated. A sentence dated later than
+    /// the retained date is ordered by that date, whatever its time of day.
+    /// Otherwise a backward jump larger than twelve hours is midnight
+    /// rollover. A smaller backward jump is out of order. A refused sentence
+    /// leaves the clock unchanged.
     pub fn observe(&mut self, sentence: &str) -> Result<SentenceTime, SentenceClockError> {
         let record = parse_record(sentence)?;
         let mut date = self.date;
+        let newer_date =
+            matches!((self.date, record.date), (Some(current), Some(next)) if next > current);
         if let Some(previous) = self.last_tod_ns {
-            if record.tod_ns < previous {
+            if !newer_date && record.tod_ns < previous {
                 if previous - record.tod_ns > HALF_DAY_NS {
                     date = date.map(next_day).transpose()?;
                 } else {

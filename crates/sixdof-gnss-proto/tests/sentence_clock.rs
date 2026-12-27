@@ -88,3 +88,22 @@ fn leaves_unanchored_prefix_undated_and_separates_out_of_order_from_rollover() {
     assert_eq!(after.date, Some(date(2024, 1, 1)));
     assert_eq!(after.tod_ns, tod_ns(0, 0, 2, 0));
 }
+
+#[test]
+fn zda_date_fields_with_a_sign_are_refused() {
+    let valid = "$GPZDA,000001.00,05,01,2026,00,00*65";
+    for signed in [
+        "$GPZDA,000001.00,+5,01,2026,00,00*7E",
+        "$GPZDA,000001.00,05,+1,2026,00,00*7E",
+        "$GPZDA,000001.00,05,01,+026,00,00*7C",
+    ] {
+        let mut clock = SentenceClock::new();
+        assert_eq!(
+            clock.observe(signed),
+            Err(SentenceClockError::InvalidDate),
+            "{signed}"
+        );
+        let accepted = clock.observe(valid).unwrap();
+        assert_eq!(accepted.date, Some(date(2026, 1, 5)));
+    }
+}

@@ -1,6 +1,6 @@
 use sixdof_cli::{
-    compare_trials, CaseManifest, CaseReport, CaseState, MetricDelta, MetricField, OmittedCase,
-    RunError, RunFailure, SeedMismatch, TrialSide,
+    compare_trials, CaseManifest, CaseReport, CaseState, CompareError, MetricDelta, MetricField,
+    OmittedCase, RunError, RunFailure, SeedMismatch, TrialSide,
 };
 
 fn report(index: u64, seed: u64, time_ns: u64, north: f64) -> CaseReport {
@@ -183,4 +183,48 @@ fn each_metric_delta_records_its_own_field_axis_and_both_values() {
     assert!(comparison.outcome_changes.is_empty());
     assert!(comparison.omitted.is_empty());
     assert!(comparison.seed_mismatches.is_empty());
+}
+
+#[test]
+fn cases_missing_from_the_baseline_are_reported() {
+    let r = |index, seed| report(index, seed, 2_200_000_000, 0.0);
+    let baseline = [r(0, 11), r(1, 22)];
+    let candidate = [r(5, 55), r(0, 11), r(3, 33)];
+    let comparison = compare_trials(&baseline, &candidate).unwrap();
+    let omitted = |index, missing_from| OmittedCase {
+        index,
+        missing_from,
+    };
+    assert_eq!(
+        comparison.omitted,
+        [
+            omitted(1, TrialSide::Candidate),
+            omitted(3, TrialSide::Baseline),
+            omitted(5, TrialSide::Baseline),
+        ]
+    );
+    assert!(comparison.metric_deltas.is_empty());
+    assert!(comparison.outcome_changes.is_empty());
+    assert!(comparison.seed_mismatches.is_empty());
+}
+
+#[test]
+fn a_repeated_case_index_is_refused_on_either_side() {
+    let case = report(2, 33, 2_200_000_000, 0.0);
+    let once = [case.clone()];
+    let twice = [case.clone(), case];
+    assert_eq!(
+        compare_trials(&twice, &once),
+        Err(CompareError::DuplicateIndex {
+            index: 2,
+            side: TrialSide::Baseline,
+        })
+    );
+    assert_eq!(
+        compare_trials(&once, &twice),
+        Err(CompareError::DuplicateIndex {
+            index: 2,
+            side: TrialSide::Candidate,
+        })
+    );
 }

@@ -1,6 +1,6 @@
 use sixdof_cli::{
-    compare_trials, CaseManifest, CaseReport, CaseState, MetricField, OmittedCase, RunError,
-    RunFailure, SeedMismatch, TrialSide,
+    compare_trials, CaseManifest, CaseReport, CaseState, MetricDelta, MetricField, OmittedCase,
+    RunError, RunFailure, SeedMismatch, TrialSide,
 };
 
 fn report(index: u64, seed: u64, time_ns: u64, north: f64) -> CaseReport {
@@ -142,4 +142,45 @@ fn integer_tick_deltas_are_exact_above_f64_integer_precision() {
             (0, MetricField::PositionNed(0), 2.0),
         ]
     );
+}
+
+#[test]
+fn each_metric_delta_records_its_own_field_axis_and_both_values() {
+    let mut baseline = report(0, 11, 2_200_000_000, 0.0);
+    *baseline.outcome.as_mut().unwrap() = CaseState {
+        tick: 2,
+        time_ns: 2_200_000_000,
+        position_ned: [1.0, 2.0, 3.0],
+        velocity_body: [4.0, 5.0, 6.0],
+    };
+    let mut candidate = report(0, 11, 2_200_000_000, 0.0);
+    *candidate.outcome.as_mut().unwrap() = CaseState {
+        tick: 5,
+        time_ns: 2_500_000_000,
+        position_ned: [1.5, 2.25, 3.125],
+        velocity_body: [6.0, 9.0, 14.0],
+    };
+    let comparison = compare_trials(&[baseline], &[candidate]).unwrap();
+    use MetricField::{PositionNed, Tick, TimeNs, VelocityBody};
+    let expected = [
+        (Tick, 2.0, 5.0, 3.0),
+        (TimeNs, 2_200_000_000.0, 2_500_000_000.0, 300_000_000.0),
+        (PositionNed(0), 1.0, 1.5, 0.5),
+        (VelocityBody(0), 4.0, 6.0, 2.0),
+        (PositionNed(1), 2.0, 2.25, 0.25),
+        (VelocityBody(1), 5.0, 9.0, 4.0),
+        (PositionNed(2), 3.0, 3.125, 0.125),
+        (VelocityBody(2), 6.0, 14.0, 8.0),
+    ]
+    .map(|(field, baseline, candidate, delta)| MetricDelta {
+        index: 0,
+        field,
+        baseline,
+        candidate,
+        delta,
+    });
+    assert_eq!(comparison.metric_deltas, expected);
+    assert!(comparison.outcome_changes.is_empty());
+    assert!(comparison.omitted.is_empty());
+    assert!(comparison.seed_mismatches.is_empty());
 }

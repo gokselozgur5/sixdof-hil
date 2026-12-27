@@ -76,3 +76,33 @@ fn rejects_non_finite_body_values() {
         }
     }
 }
+
+#[test]
+fn accepts_clocks_with_a_nonzero_start_time() {
+    for good in [
+        clock(0, 1, 1),
+        clock(0, 2_000_000_000, 100_000_000),
+        clock(3, 2_300_000_000, 100_000_000),
+    ] {
+        let restored = Snapshot::new(BODY, good).map(Snapshot::restore);
+        assert_eq!(restored, Ok((BODY, good)));
+    }
+    let early = Snapshot::new(BODY, clock(2, 1, 1));
+    assert_eq!(early, Err(SimError::OutOfOrderTick));
+}
+
+#[test]
+fn resumed_trace_matches_from_an_offset_start() {
+    let (mut body, mut time) = (BODY, clock(0, 2_000_000_000, 10_000_000));
+    for _ in 0..2 {
+        step(&mut body, &mut time);
+    }
+    let (mut resumed, mut resumed_time) = Snapshot::new(body, time).unwrap().restore();
+    for _ in 2..4 {
+        step(&mut body, &mut time);
+        step(&mut resumed, &mut resumed_time);
+    }
+    assert_eq!(bits(resumed), bits(body));
+    assert_eq!(resumed_time, time);
+    assert_eq!(time, clock(4, 2_040_000_000, 10_000_000));
+}

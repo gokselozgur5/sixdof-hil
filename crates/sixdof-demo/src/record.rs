@@ -125,3 +125,38 @@ fn truth_row(
         wind_ned,
     })
 }
+
+/// One GNSS epoch: the ramps are applied first, then availability is decided.
+fn gnss_row(
+    clock: SimClock,
+    mut sample: PvtSample,
+    ramps: &mut [PositionRamp],
+    replay: &mut NavigationReplay<'_>,
+) -> Result<GnssRow, DemoError> {
+    let (t_ns, truth_pos_ned) = (clock.time_ns, sample.position_ned);
+    let mut offset_ned = [0.0; 3];
+    for ramp in ramps {
+        let offset = ramp.offset_ned(clock).map_err(Dynamics)?;
+        offset_ned = std::array::from_fn(|i| offset_ned[i] + offset[i]);
+        ramp.apply(clock, &mut sample).map_err(Dynamics)?;
+    }
+    let observed = PvtObservation {
+        sample,
+        measurement_ns: t_ns,
+        deadline_ns: t_ns,
+        delivery_ns: t_ns,
+    };
+    let (status, fix) = match replay.observe(clock, Some(&observed)).map_err(Dynamics)? {
+        ReplayObservation::Fresh(o) => ("fresh", Some(o)),
+        ReplayObservation::Stale(o) => ("held", Some(o)),
+        ReplayObservation::Unavailable => ("none", None),
+    };
+    let pos_ned = fix.map(|o| o.sample.position_ned);
+    Ok(GnssRow {
+        t_ns,
+        status,
+        pos_ned,
+        offset_ned,
+        truth_pos_ned,
+    })
+}

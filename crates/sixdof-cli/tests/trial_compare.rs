@@ -90,3 +90,33 @@ fn omitted_cases_and_seed_mismatches_stay_apart_from_metric_deltas() {
     );
     assert_eq!(comparison.metric_deltas[0].delta, 0.5);
 }
+
+#[test]
+fn integer_time_deltas_are_exact_above_f64_integer_precision() {
+    const LIMIT: u64 = 1 << 53;
+    const EPOCH: u64 = 1_800_000_000_000_000_000;
+    let baseline = [
+        report(0, 11, LIMIT, 0.0),
+        report(1, 22, EPOCH, 1.0),
+        report(2, 33, LIMIT + 1, 2.0),
+    ];
+    let candidate = [
+        report(0, 11, LIMIT + 1, 0.0),
+        report(1, 22, EPOCH + 1_000_000, 1.0),
+        report(2, 33, LIMIT, 2.0),
+    ];
+    let comparison = compare_trials(&baseline, &candidate).unwrap();
+    let fields: Vec<_> = comparison
+        .metric_deltas
+        .iter()
+        .map(|delta| (delta.index, delta.field, delta.delta))
+        .collect();
+    assert_eq!(
+        fields,
+        [
+            (0, MetricField::TimeNs, 1.0),
+            (1, MetricField::TimeNs, 1_000_000.0),
+            (2, MetricField::TimeNs, -1.0),
+        ]
+    );
+}

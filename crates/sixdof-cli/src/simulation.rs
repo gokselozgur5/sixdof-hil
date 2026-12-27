@@ -1,4 +1,4 @@
-use sixdof_dynamics::{MassProperties, RigidBody6Dof, SimClock, SimError, Wrench};
+use sixdof_dynamics::{MassProperties, RigidBody6Dof, SimClock, SimError, Snapshot, Wrench};
 
 use crate::Scenario;
 
@@ -54,10 +54,17 @@ impl Simulation {
     }
 
     /// Restores a free-fall body from a captured clock and state.
+    ///
+    /// The pair is checked by [Snapshot::new] and kept bit for bit. A zero
+    /// step returns [SimError::InvalidStepSize], an inconsistent tick and time
+    /// [SimError::OutOfOrderTick], a non-finite body value
+    /// [SimError::NonFiniteState] and a zero quaternion
+    /// [SimError::QuaternionDegenerate].
     pub fn restore(snapshot: SimulationSnapshot) -> Result<Self, SimError> {
+        let (body, clock) = Snapshot::new(snapshot.body, snapshot.clock)?.restore();
         Ok(Self {
-            clock: snapshot.clock,
-            body: snapshot.body,
+            clock,
+            body,
             mass: MassProperties::new(1.0, [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])?,
         })
     }

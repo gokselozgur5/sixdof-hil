@@ -9,6 +9,14 @@ use sixdof_cli::{
 };
 use sixdof_hil_proto::ack::Ack;
 
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ManifestInput {
+    index: u64,
+    seed: u64,
+    duration_ns: u64,
+}
+
 fn main() -> ExitCode {
     match execute() {
         Ok(()) => ExitCode::SUCCESS,
@@ -63,7 +71,12 @@ fn execute() -> Result<(), Box<dyn Error>> {
         if !bytes.trim_ascii_start().starts_with(b"{") {
             return Err("replay manifest must be a JSON object with named fields".into());
         }
-        let manifest = serde_json::from_slice(&bytes)?;
+        let input: ManifestInput = serde_json::from_slice(&bytes)?;
+        let manifest = CaseManifest {
+            index: input.index,
+            seed: input.seed,
+            duration_ns: input.duration_ns,
+        };
         return write_json(&run_batch(&scenario, [manifest]));
     }
     let duration = args.next().ok_or(USAGE)?;

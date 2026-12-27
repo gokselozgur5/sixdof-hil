@@ -30,7 +30,7 @@ pub enum ReplayFailure {
         expected_time_ns: u64,
         found_time_ns: u64,
     },
-    /// The next record belongs to a different tick or time.
+    /// The next record or its acknowledgment belongs to a different tick or time.
     UnmatchedTick {
         expected_tick: u64,
         found_tick: u64,
@@ -176,6 +176,17 @@ pub fn replay_local<C: Clone>(
                 ReplayFailure::UnmatchedTick {
                     expected_tick: tick,
                     found_tick: decision.tick,
+                    expected_time_ns,
+                    found_time_ns: decision.time_ns,
+                },
+            ));
+        }
+        if decision.ack.tick != tick {
+            return Err(replay_error(
+                tick,
+                ReplayFailure::UnmatchedTick {
+                    expected_tick: tick,
+                    found_tick: decision.ack.tick,
                     expected_time_ns,
                     found_time_ns: decision.time_ns,
                 },

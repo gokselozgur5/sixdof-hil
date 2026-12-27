@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 
 /// Inputs needed to repeat a case against the same scenario.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CaseManifest {
     pub index: u64,
     pub seed: u64,

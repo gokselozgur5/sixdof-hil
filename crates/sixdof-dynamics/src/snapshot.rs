@@ -1,4 +1,4 @@
-use crate::{RigidBody6Dof, SimClock, SimError};
+use crate::{normalize_quaternion, RigidBody6Dof, SimClock, SimError};
 
 /// The body state and clock needed to resume [RigidBody6Dof::step].
 ///
@@ -16,7 +16,8 @@ impl Snapshot {
     /// tick times step, or a product that overflows, returns
     /// [SimError::OutOfOrderTick]. A later time is accepted as a run that
     /// started at a nonzero time. A non-finite body value returns
-    /// [SimError::NonFiniteState].
+    /// [SimError::NonFiniteState]. A zero quaternion returns
+    /// [SimError::QuaternionDegenerate].
     pub fn new(body: RigidBody6Dof, clock: SimClock) -> Result<Self, SimError> {
         if clock.dt_ns == 0 {
             return Err(SimError::InvalidStepSize);
@@ -35,6 +36,7 @@ impl Snapshot {
         if !finite {
             return Err(SimError::NonFiniteState);
         }
+        normalize_quaternion(body.quat_nb)?;
         Ok(Self { body, clock })
     }
 

@@ -6,9 +6,29 @@ Deterministic 6-DOF rigid-body flight dynamics, Allan-variance IMU/GNSS jamming 
 
 `sixdof-hil` specifies a reproducible, faster-than-real-time flight physics and adversarial sensor fault testbed for unmanned aerial vehicle (UAV) state estimation and autopilot verification.
 
-This repository currently defines the mathematical specification, crate boundaries, and verification invariants prior to workspace implementation.
+The crates in the workspace manifest are implemented; items called planned, such as `sixdof-viz`, are not.
 
 The planned architecture separates pure fixed-step rigid-body mechanics from environmental disturbances, stochastic sensor synthesis, scheduled fault injection, and deterministic lockstep HIL framing.
+
+## Demo
+
+```
+cargo run --release -p sixdof-demo -- scenarios/crosswind_gnss_denied.toml && open target/demo/crosswind-gnss-denied.html
+```
+
+It writes three files under `target/demo`: `crosswind-gnss-denied.html` (self-contained viewer), `crosswind-gnss-denied.json` (the complete recording) and `crosswind-gnss-denied.gnss.csv` (one line per GNSS epoch).
+
+The page replays a body released at 800 m that drifts in a crosswind, with the true path, the reported GNSS positions, the scripted fault intervals and notes on what the recording models.
+
+| Simulated | Not simulated |
+| --- | --- |
+| Unpowered, uncontrolled rigid body with drag only, no torque | Lift, thrust, controller, autopilot, estimator |
+| Horizontal wind interpolated between height layers, ISA air density | Gusts and turbulence |
+| GNSS as the true position at a fixed rate | Noise, latency, satellites, signals, receiver |
+| Jamming as a scripted outage (no fix, or the last fix repeated) | Signal power |
+| Spoofing as a scripted linear position offset, removed at its end | Pseudoranges, receiver tracking |
+
+Nothing consumes the GNSS output, so the faults do not change the flight path.
 
 ## Specification Documents
 

@@ -48,3 +48,18 @@ fn rejected_normal_leaves_the_original_contact_usable() {
     let load = gear.load(&state).unwrap().unwrap();
     assert_eq!(load.force_b, [0.0, 0.0, -25.0]);
 }
+
+#[test]
+fn a_nearly_vertical_plane_is_accepted_without_a_slope_limit() {
+    let state = RigidBody6Dof {
+        pos_ned: [-0.25, 0.0, 100.0],
+        vel_b: [0.0; 3],
+        quat_nb: [1.0, 0.0, 0.0, 0.0],
+        omega_b: [0.0; 3],
+    };
+    for down in [-1e-200, -f64::from_bits(1)] {
+        let gear = level_gear().with_normal([1.0, 0.0, down]).unwrap();
+        let load = gear.load(&state).unwrap().unwrap();
+        assert_eq!(load.force_b, [25.0, 0.0, 25.0 * down], "{down:?}");
+    }
+}

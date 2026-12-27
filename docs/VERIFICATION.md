@@ -52,3 +52,11 @@ sigma_y_analytic(tau) = sqrt( (sigma_rw^2 / tau) + (sigma_rrw^2 * tau / 3) )
 | Analytical & Unit Suite | `cargo test --workspace --locked` | `100%` pass on conservation, Allan-slope, and protocol tests |
 | Zero-Allocation Hot Path | Custom counting-allocator harness over `10,000` closed-loop HIL ticks | `0` heap allocations after initialization |
 | Golden Determinism Replay | SHA-256 digest comparison of two seeded closed-loop fault-injection runs | Bit-exact digest equality |
+
+### Verified Commits
+
+- CI runs for every pull request to `main` and for every push to `main`.
+- A pull request run verifies the head of the pull request merged with `main`, not each commit below the head.
+- A rebase merge of several commits is one push, and the push run verifies its tip only, so the commits below the tip have no check run on `main`.
+- A commit below a tip need not build or pass, because a reproduction commit fails by design until the fix that follows it.
+- In a bisection of `main`, pass over a commit that cannot be tested with `git bisect skip`, or with exit code `125` from the script of `git bisect run`.

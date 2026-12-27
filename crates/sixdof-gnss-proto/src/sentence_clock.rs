@@ -64,14 +64,22 @@ impl SentenceClock {
     /// first date-bearing record stays undated. A sentence dated later than
     /// the retained date is ordered by that date, whatever its time of day.
     /// Otherwise a backward jump larger than twelve hours is midnight
-    /// rollover. A smaller backward jump is out of order. A refused sentence
-    /// leaves the clock unchanged.
+    /// rollover. A smaller backward jump is out of order. Once a date is
+    /// retained, a time-only record that jumps forward by more than twelve
+    /// hours is a late sentence from before midnight and is out of order, so
+    /// after a real gap that long within one day, time-only records are
+    /// refused until a dated sentence arrives. A refused sentence leaves the
+    /// clock unchanged.
     pub fn observe(&mut self, sentence: &str) -> Result<SentenceTime, SentenceClockError> {
         let record = parse_record(sentence)?;
         let mut date = self.date;
         let newer_date =
             matches!((self.date, record.date), (Some(current), Some(next)) if next > current);
         if let Some(previous) = self.last_tod_ns {
+            let time_only = self.date.is_some() && record.date.is_none();
+            if time_only && record.tod_ns > previous && record.tod_ns - previous > HALF_DAY_NS {
+                return Err(SentenceClockError::OutOfOrder);
+            }
             if !newer_date && record.tod_ns < previous {
                 if previous - record.tod_ns > HALF_DAY_NS {
                     date = date.map(next_day).transpose()?;

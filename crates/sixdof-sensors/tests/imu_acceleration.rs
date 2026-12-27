@@ -1,4 +1,4 @@
-use sixdof_dynamics::{RigidBody6Dof, SimClock};
+use sixdof_dynamics::{RigidBody6Dof, SimClock, SimError};
 use sixdof_sensors::{IdealImuSample, ImuSensor, SensorModel};
 use std::num::NonZeroU64;
 
@@ -39,4 +39,31 @@ fn specific_force_follows_the_latest_acceleration() {
     assert_eq!(sample_at(&mut imu, 2).specific_force_b, [0.0; 3]);
     imu.set_acceleration([1.0, 0.0, 0.0]).unwrap();
     assert_eq!(sample_at(&mut imu, 3).specific_force_b, [1.0, 0.0, -9.8]);
+}
+
+#[test]
+fn setting_the_same_value_keeps_the_noise_streams() {
+    let mut untouched = sensor(0.1);
+    let mut imu = sensor(0.1);
+    for tick in 1..=2 {
+        imu.set_acceleration([0.0; 3]).unwrap();
+        assert_eq!(sample_at(&mut imu, tick), sample_at(&mut untouched, tick));
+    }
+}
+
+#[test]
+fn non_finite_acceleration_is_rejected_without_side_effects() {
+    let untouched = sample_at(&mut sensor(0.1), 1);
+    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        for axis in 0..3 {
+            let mut acceleration = [1.0; 3];
+            acceleration[axis] = bad;
+            let mut imu = sensor(0.1);
+            assert_eq!(
+                imu.set_acceleration(acceleration),
+                Err(SimError::NonFiniteState)
+            );
+            assert_eq!(sample_at(&mut imu, 1), untouched);
+        }
+    }
 }

@@ -385,3 +385,29 @@ fn recording_reports_a_stale_acknowledgment_as_unmatched() {
     assert_eq!(adapter.responses(), 1);
     assert_eq!(adapter.pending(), Some(&20));
 }
+
+#[test]
+fn recording_reports_a_future_acknowledgment_as_unmatched() {
+    for adapter_tick in [0, 5] {
+        let mut simulation = fixture();
+        let mut adapter = ControllerAdapter::new(adapter_tick);
+        let future = |tick: u64| acknowledge(tick + 5);
+        let result = record_local(&mut simulation, &mut adapter, DURATION_NS, decide, future);
+
+        let failure = ReplayFailure::UnmatchedTick {
+            expected_tick: 0,
+            found_tick: 5,
+            expected_time_ns: START_NS,
+            found_time_ns: START_NS,
+        };
+        let expected = ReplayError {
+            last_completed_tick: 0,
+            failure,
+        };
+        assert_eq!(result, Err(expected), "adapter tick {adapter_tick}");
+        assert_eq!(simulation.clock.tick, 0);
+        assert_eq!(simulation.clock.time_ns, START_NS);
+        assert_eq!(adapter.responses(), 0);
+        assert_eq!(adapter.pending(), Some(&10));
+    }
+}

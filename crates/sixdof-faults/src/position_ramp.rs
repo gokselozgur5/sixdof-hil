@@ -1,5 +1,6 @@
-use crate::TickInterval;
+use crate::{FaultInjector, TickInterval};
 use sixdof_dynamics::{SimClock, SimError};
+use sixdof_sensors::PvtSample;
 
 /// A scripted offset on a reported position that grows linearly while active.
 ///
@@ -26,5 +27,27 @@ impl PositionRamp {
             return Err(SimError::NonFiniteState);
         }
         Ok(offset)
+    }
+}
+
+impl FaultInjector<PvtSample> for PositionRamp {
+    /// Adds the offset to the position and the rate to the velocity, so both
+    /// stay consistent. Outside the interval, and on error, the sample is kept.
+    fn apply(&mut self, clock: SimClock, target: &mut PvtSample) -> Result<(), SimError> {
+        let offset = self.offset_ned(clock)?;
+        if !self.interval.contains(clock.tick) {
+            return Ok(());
+        }
+        let position_ned = std::array::from_fn(|i| target.position_ned[i] + offset[i]);
+        let velocity_ned = std::array::from_fn(|i| target.velocity_ned[i] + self.rate_ned_m_s[i]);
+        let mut values = [position_ned, velocity_ned].into_iter().flatten();
+        if !values.all(f64::is_finite) {
+            return Err(SimError::NonFiniteState);
+        }
+        *target = PvtSample {
+            position_ned,
+            velocity_ned,
+        };
+        Ok(())
     }
 }

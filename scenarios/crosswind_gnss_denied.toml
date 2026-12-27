@@ -1,0 +1,30 @@
+name = "crosswind-gnss-denied"
+time_step_ns = 10000000          # 10 ms
+duration_ticks = 15000           # upper bound of 150 s; the run ends earlier on ground contact
+record_every_ticks = 10          # truth rows at 10 Hz
+mass_kg = 2.0
+drag_area_m2 = 0.6               # drag coefficient times reference area
+release_height_m = 800.0
+release_velocity_ned_m_s = [25.0, 0.0, 0.0]
+ground_altitude_m = 0.0
+gnss_period_ticks = 20           # 5 Hz
+
+[[wind]]                         # velocity of the air, toward north and east
+height_agl_m = 0.0
+north_m_s = 0.0
+east_m_s = 2.0
+
+[[wind]]
+height_agl_m = 800.0
+north_m_s = -3.0
+east_m_s = 10.0
+
+[[outage]]                       # stands in for jamming: 30 s to 45 s
+start_tick = 3000
+end_tick = 4500
+mode = "unavailable"             # or "hold_last"
+
+[[position_ramp]]                # stands in for spoofing: 60 s to 90 s, 4 m/s toward north
+start_tick = 6000
+end_tick = 9000
+rate_ned_m_s = [4.0, 0.0, 0.0]

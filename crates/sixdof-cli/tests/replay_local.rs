@@ -313,3 +313,25 @@ fn an_acknowledgment_from_another_tick_is_rejected_before_issue() {
         assert_eq!(adapter.responses(), tick);
     }
 }
+
+#[test]
+fn a_pushed_record_clears_the_recorded_end_time() {
+    let mut live = fixture();
+    let mut adapter = ControllerAdapter::new(live.clock.tick);
+    let mut transcript =
+        record_local(&mut live, &mut adapter, DURATION_NS, decide, acknowledge).unwrap();
+    transcript.push(LocalDecision {
+        tick: 3,
+        time_ns: START_NS + 3 * STEP_NS,
+        input: 40,
+        ack: Ack { tick: 3 },
+    });
+
+    let mut simulation = fixture();
+    let mut adapter = ControllerAdapter::new(simulation.clock.tick);
+    let result = replay_local(&mut simulation, &mut adapter, 4 * STEP_NS, &transcript);
+
+    assert_eq!(result, Ok(()));
+    assert_eq!(simulation.clock.tick, 4);
+    assert_eq!(simulation.clock.time_ns, START_NS + 4 * STEP_NS);
+}

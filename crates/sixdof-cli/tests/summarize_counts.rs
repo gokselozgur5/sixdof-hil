@@ -1,5 +1,14 @@
 use sixdof_cli::{
-    summarize_trials, CaseManifest, CaseReport, MetricField, MetricSummary, RunError, RunFailure,
+    summarize_trials, CaseManifest, CaseReport, CaseState, MetricField, MetricSummary, RunError,
+    RunFailure,
+};
+use sixdof_dynamics::SimError;
+
+const SUCCESS: CaseState = CaseState {
+    tick: 2,
+    time_ns: 200_000_000,
+    position_ned: [1.0, 0.0, 0.0],
+    velocity_body: [0.5, 0.0, 0.0],
 };
 
 fn manifest(index: u64, seed: u64) -> CaseManifest {
@@ -46,4 +55,32 @@ fn a_matrix_without_a_successful_case_has_empty_metrics() {
         };
         assert_eq!(metric, Some(&empty), "{field:?}");
     }
+}
+
+#[test]
+fn every_reason_is_counted_for_its_own_seed() {
+    let fail = |kind| Err(failure(kind));
+    let cases = [
+        (7, Ok(SUCCESS)),
+        (7, Ok(SUCCESS)),
+        (8, Ok(SUCCESS)),
+        (7, fail(RunFailure::UnalignedDuration)),
+        (7, fail(RunFailure::ClockOverflow)),
+        (7, fail(RunFailure::MissingAck)),
+        (7, fail(RunFailure::UnexpectedAck { received: 9 })),
+        (7, fail(RunFailure::Dynamics(SimError::NonFiniteState))),
+    ];
+    let reports: Vec<_> = (0..)
+        .zip(cases)
+        .map(|(index, (seed, outcome))| CaseReport {
+            manifest: manifest(index, seed),
+            outcome,
+        })
+        .collect();
+    let summary = summarize_trials(&reports, &[manifest(8, 7), manifest(9, 7)]).unwrap();
+    assert_eq!(summary.trial_count, 10);
+    assert_eq!(summary.success_count, 3);
+    assert_eq!(summary.failed_count, 5);
+    assert_eq!(summary.missing_count, 2);
+    assert_eq!(summary.by_reason_and_seed.len(), 8);
 }

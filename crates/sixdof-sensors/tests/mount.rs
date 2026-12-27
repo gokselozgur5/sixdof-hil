@@ -69,3 +69,19 @@ fn errors_describe_the_rejection() {
         "mounting transform and IMU readings must be finite"
     );
 }
+
+#[test]
+fn rotation_mixing_all_axes_sums_every_term_of_a_row() {
+    let (one, two) = (1.0 / 3.0, 2.0 / 3.0);
+    let matrix = [[two, -one, two], [two, two, -one], [-one, two, two]];
+    let input = IdealImuSample {
+        angular_rate_b: [1.0, 2.0, 3.0],
+        specific_force_b: [3.0, 6.0, -9.0],
+    };
+    let mounted = imu_in_mount_frame(input, matrix).unwrap();
+    let actual = [mounted.angular_rate_b, mounted.specific_force_b];
+    let expected = [[2.0, 1.0, 3.0], [-6.0, 9.0, -3.0]];
+    for (a, e) in actual.iter().flatten().zip(expected.iter().flatten()) {
+        assert!((a - e).abs() <= 1e-12, "{actual:?}");
+    }
+}

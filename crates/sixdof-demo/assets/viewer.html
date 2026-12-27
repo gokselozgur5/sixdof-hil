@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>sixdof demo recording</title>
+<style>
+body { font: 14px system-ui, sans-serif; margin: 12px; background: #111; color: #ddd; }
+</style>
+<p id="msg"></p>
+<div id="app" hidden>
+</div>
+<script id="recording" type="application/json">__SIXDOF_RECORDING__</script>
+<script id="viewer">
+function load(text) {
+  let rec;
+  try {
+    rec = JSON.parse(text);
+  } catch {
+    return { error: "No recording is embedded in this file." };
+  }
+  if (rec?.format !== "sixdof-demo-recording/1") return { error: "Unsupported recording format." };
+  return { rec };
+}
+
+function start({ rec, error }) {
+  if (error) {
+    document.getElementById("msg").textContent = error;
+    return;
+  }
+  document.getElementById("app").hidden = false;
+}
+
+if (typeof document !== "undefined") start(load(document.getElementById("recording").textContent));
+</script>
+</html>

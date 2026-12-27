@@ -107,3 +107,43 @@ fn failed_and_missing_runs_stay_in_the_denominator() {
         })
     );
 }
+
+#[test]
+fn integer_extrema_above_f64_precision_link_the_exact_case() {
+    let high = (1_u64 << 53) + 1;
+    let low = 1_u64 << 53;
+    let mut reports = [report(0, 11, 1.0), report(1, 22, 1.0)];
+    for (report, integer) in reports.iter_mut().zip([high, low]) {
+        let state = report.outcome.as_mut().unwrap();
+        state.tick = integer;
+        state.time_ns = integer;
+    }
+    let summary = summarize_trials(&reports, &[]).unwrap();
+
+    for field in [MetricField::Tick, MetricField::TimeNs] {
+        let metric = summary
+            .metrics
+            .iter()
+            .find(|metric| metric.field == field)
+            .unwrap();
+        let value = low as f64;
+        assert_eq!(
+            metric.min,
+            Some(LinkedExtremum {
+                value,
+                index: 1,
+                seed: 22,
+            }),
+            "{field:?}"
+        );
+        assert_eq!(
+            metric.max,
+            Some(LinkedExtremum {
+                value,
+                index: 0,
+                seed: 11,
+            }),
+            "{field:?}"
+        );
+    }
+}

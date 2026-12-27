@@ -203,3 +203,24 @@ fn an_undated_prefix_is_not_refused() {
         .unwrap();
     assert_eq!(late.date, None);
 }
+
+#[test]
+fn a_time_only_jump_just_over_twelve_hours_is_refused() {
+    let mut clock = SentenceClock::new();
+    clock.observe(RMC_0100).unwrap();
+    assert_eq!(
+        clock
+            .observe("$GPGGA,130000.000000001,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*57"),
+        Err(SentenceClockError::OutOfOrder)
+    );
+}
+
+#[test]
+fn a_time_only_jump_of_exactly_twelve_hours_is_accepted() {
+    let mut clock = SentenceClock::new();
+    clock.observe(RMC_0100).unwrap();
+    let time = clock
+        .observe("$GPGGA,130000.000,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*56")
+        .unwrap();
+    assert_eq!(time.date, Some(date(2024, 1, 1)));
+}

@@ -113,3 +113,17 @@ fn reused_storage_matches_a_fresh_run() {
         assert_eq!(&trace, expected);
     }
 }
+
+/// Control: a model that is not rebuilt keeps its lag position and is detected.
+#[test]
+fn reused_model_gives_a_different_trace() {
+    let mut model = variant_a();
+    let [first, second] = [(); 2].map(|()| {
+        let (mut body, mut clock) = start();
+        let mut trace = Vec::new();
+        run(&mut model, &mut body, &mut clock, &mut trace);
+        trace
+    });
+    assert_eq!(first, fresh(variant_a()));
+    assert_ne!(first, second);
+}

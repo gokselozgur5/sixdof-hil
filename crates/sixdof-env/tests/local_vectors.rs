@@ -110,3 +110,17 @@ fn rejects_nonfinite_velocity_and_covariance_inputs() {
         );
     }
 }
+
+#[test]
+fn rotation_survives_an_origin_far_from_the_earth() {
+    let frame = LocalNed::from_geodetic(0.0, 0.0, 1.0e17).unwrap();
+    let covariance_ecef = [[1.0, 0.0, 0.0], [0.0, 2.0, 0.0], [0.0, 0.0, 3.0]];
+
+    let velocity_ned = ecef_velocity_to_ned(&frame, [1.0, 0.0, 0.0]).unwrap();
+    let covariance_ned = ecef_covariance_to_ned(&frame, covariance_ecef).unwrap();
+
+    assert_vec(velocity_ned, [0.0, 0.0, -1.0]);
+    assert_vec(covariance_ned[0], [3.0, 0.0, 0.0]);
+    assert_vec(covariance_ned[1], [0.0, 2.0, 0.0]);
+    assert_vec(covariance_ned[2], [0.0, 0.0, 1.0]);
+}

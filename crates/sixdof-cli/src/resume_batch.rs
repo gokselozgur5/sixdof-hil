@@ -20,6 +20,7 @@ use crate::{
 struct BatchIdentity {
     model_revision: u32,
     scenario: Vec<u8>,
+    #[serde(deserialize_with = "named_cases")]
     cases: Vec<CaseManifest>,
 }
 
@@ -56,6 +57,11 @@ where
     }
 
     deserializer.deserialize_map(NamedFields(PhantomData))
+}
+
+fn named_cases<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<CaseManifest>, D::Error> {
+    let cases = Vec::<Named<CaseManifest>>::deserialize(deserializer)?;
+    Ok(cases.into_iter().map(|Named(case)| case).collect())
 }
 
 #[derive(Deserialize)]

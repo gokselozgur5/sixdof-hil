@@ -120,3 +120,26 @@ fn integer_time_deltas_are_exact_above_f64_integer_precision() {
         ]
     );
 }
+
+#[test]
+fn integer_tick_deltas_are_exact_above_f64_integer_precision() {
+    const LIMIT: u64 = 1 << 53;
+    let mut baseline = report(0, 11, LIMIT, 0.0);
+    baseline.outcome.as_mut().unwrap().tick = LIMIT + 1;
+    let mut candidate = report(0, 11, LIMIT + 1, 2.0);
+    candidate.outcome.as_mut().unwrap().tick = LIMIT;
+    let comparison = compare_trials(&[baseline], &[candidate]).unwrap();
+    let fields: Vec<_> = comparison
+        .metric_deltas
+        .iter()
+        .map(|delta| (delta.index, delta.field, delta.delta))
+        .collect();
+    assert_eq!(
+        fields,
+        [
+            (0, MetricField::Tick, -1.0),
+            (0, MetricField::TimeNs, 1.0),
+            (0, MetricField::PositionNed(0), 2.0),
+        ]
+    );
+}

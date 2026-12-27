@@ -1,5 +1,5 @@
 use sixdof_dynamics::{RigidBody6Dof, SimClock};
-use sixdof_sensors::{IdealImuSample, ImuSensor, SensorModel};
+use sixdof_sensors::{IdealImuSample, ImuCalibration, ImuSensor, SensorModel};
 use std::num::NonZeroU64;
 
 const DT: u64 = 1_000_000;
@@ -51,4 +51,24 @@ fn rotation_expresses_the_sample_in_sensor_axes() {
     let got = sample(&mut imu, 1, [1.0, 2.0, 3.0]);
     assert_eq!(got.angular_rate_b, [2.0, -1.0, 3.0]);
     assert_eq!(got.specific_force_b, [0.0, 0.0, -9.8]);
+}
+
+#[test]
+fn rotation_is_applied_before_calibration() {
+    let mut imu = sensor(0.0);
+    let mut calibration = ImuCalibration::IDENTITY;
+    calibration.gyro.offset = [0.25, 0.0, 0.0];
+    imu.set_calibration(calibration).unwrap();
+    imu.set_mounting_rotation(ROTATION).unwrap();
+    let got = sample(&mut imu, 1, [1.0, 2.0, 3.0]);
+    assert_eq!(got.angular_rate_b, [2.25, -1.0, 3.0]);
+}
+
+#[test]
+fn lever_arm_is_applied_before_rotation() {
+    let mut imu = sensor(0.0);
+    imu.set_mounting_offset([0.5, 0.0, 0.0], [0.0; 3]).unwrap();
+    imu.set_mounting_rotation(ROTATION).unwrap();
+    let got = sample(&mut imu, 1, [0.0, 0.0, 2.0]);
+    assert_eq!(got.specific_force_b, [0.0, 2.0, -9.8]);
 }

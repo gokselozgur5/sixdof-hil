@@ -1,6 +1,6 @@
 use sixdof_cli::{
-    summarize_trials, CaseManifest, CaseReport, CaseState, MetricField, MetricSummary, RunError,
-    RunFailure,
+    summarize_trials, CaseManifest, CaseReport, CaseState, MetricField, MetricSummary,
+    OutcomeReason, ReasonSeedCount, RunError, RunFailure,
 };
 use sixdof_dynamics::SimError;
 
@@ -83,4 +83,21 @@ fn every_reason_is_counted_for_its_own_seed() {
     assert_eq!(summary.failed_count, 5);
     assert_eq!(summary.missing_count, 2);
     assert_eq!(summary.by_reason_and_seed.len(), 8);
+    for (reason, seed, count) in [
+        (OutcomeReason::Success, 7, 2),
+        (OutcomeReason::Success, 8, 1),
+        (OutcomeReason::UnalignedDuration, 7, 1),
+        (OutcomeReason::ClockOverflow, 7, 1),
+        (OutcomeReason::MissingAck, 7, 1),
+        (OutcomeReason::UnexpectedAck, 7, 1),
+        (OutcomeReason::Dynamics, 7, 1),
+        (OutcomeReason::Missing, 7, 2),
+    ] {
+        let row = ReasonSeedCount {
+            reason,
+            seed,
+            count,
+        };
+        assert!(summary.by_reason_and_seed.contains(&row), "{row:?}");
+    }
 }

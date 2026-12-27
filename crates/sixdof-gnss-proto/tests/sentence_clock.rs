@@ -135,3 +135,22 @@ fn a_later_date_outweighs_an_earlier_time_of_day() {
     assert_eq!(zda.date, Some(date(2026, 1, 2)));
     assert_eq!(zda.tod_ns, tod_ns(9, 0, 0, 0));
 }
+
+#[test]
+fn a_late_pre_midnight_sentence_after_a_rollover_is_out_of_order() {
+    let mut clock = SentenceClock::new();
+    clock
+        .observe("$GPRMC,235959.000,A,4807.038,N,01131.000,E,022.4,084.4,311223,003.1,W,A*1A")
+        .unwrap();
+    clock
+        .observe("$GPGGA,000000.500,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*51")
+        .unwrap();
+    assert_eq!(
+        clock.observe("$GPGGA,235959.750,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*57"),
+        Err(SentenceClockError::OutOfOrder)
+    );
+    let after = clock
+        .observe("$GPGGA,000001.125,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*53")
+        .unwrap();
+    assert_eq!(after.date, Some(date(2024, 1, 1)));
+}

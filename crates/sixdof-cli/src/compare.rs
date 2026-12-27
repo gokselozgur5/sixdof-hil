@@ -64,6 +64,9 @@ pub enum MetricField {
 }
 
 /// Numerical change on one metric of a matched successful case.
+///
+/// For the integer fields (`Tick`, `TimeNs`), `baseline` and `candidate` are
+/// the nearest `f64` values and `delta` comes from the integers.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MetricDelta {
     pub index: u64,
@@ -114,6 +117,24 @@ fn push_delta(
     }
 }
 
+fn push_integer_delta(
+    deltas: &mut Vec<MetricDelta>,
+    index: u64,
+    field: MetricField,
+    baseline: u64,
+    candidate: u64,
+) {
+    if baseline != candidate {
+        deltas.push(MetricDelta {
+            index,
+            field,
+            baseline: baseline as f64,
+            candidate: candidate as f64,
+            delta: (i128::from(candidate) - i128::from(baseline)) as f64,
+        });
+    }
+}
+
 /// Compares two trial matrices by stable case index.
 pub fn compare_trials(
     baseline: &[CaseReport],
@@ -140,19 +161,19 @@ pub fn compare_trials(
             }
             Some(other) => match (report.outcome, other.outcome) {
                 (Ok(baseline_state), Ok(candidate_state)) => {
-                    push_delta(
+                    push_integer_delta(
                         &mut metric_deltas,
                         index,
                         MetricField::Tick,
-                        baseline_state.tick as f64,
-                        candidate_state.tick as f64,
+                        baseline_state.tick,
+                        candidate_state.tick,
                     );
-                    push_delta(
+                    push_integer_delta(
                         &mut metric_deltas,
                         index,
                         MetricField::TimeNs,
-                        baseline_state.time_ns as f64,
-                        candidate_state.time_ns as f64,
+                        baseline_state.time_ns,
+                        candidate_state.time_ns,
                     );
                     for axis in 0..3 {
                         push_delta(

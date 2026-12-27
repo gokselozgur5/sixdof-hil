@@ -99,3 +99,18 @@ fn rejected_rotation_leaves_the_sensor_unchanged() {
     let expected = sample(&mut sensor(0.1), 1, [1.0, 2.0, 3.0]);
     assert_eq!(sample(&mut imu, 1, [1.0, 2.0, 3.0]), expected);
 }
+
+#[test]
+fn rejected_rotation_keeps_the_rotation_in_effect() {
+    let reflection = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, -1.0]];
+    let mut not_finite = ROTATION;
+    not_finite[1][2] = f64::NAN;
+    let mut imu = sensor(0.0);
+    imu.set_mounting_rotation(ROTATION).unwrap();
+    let rejected = imu.set_mounting_rotation(reflection);
+    assert_eq!(rejected, Err(MountError::NotRigid));
+    let rejected = imu.set_mounting_rotation(not_finite);
+    assert_eq!(rejected, Err(MountError::NonFinite));
+    let got = sample(&mut imu, 1, [1.0, 2.0, 3.0]);
+    assert_eq!(got.angular_rate_b, [2.0, -1.0, 3.0]);
+}

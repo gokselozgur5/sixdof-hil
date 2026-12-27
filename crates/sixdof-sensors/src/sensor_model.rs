@@ -1,8 +1,8 @@
 use crate::baro::PressureLag;
 use crate::{
-    ideal_imu, ideal_pvt, imu_at_offset, magnetic_reading, quantize, simulated_pressure,
-    IdealImuSample, ImuBiasWalk, ImuCalibration, ImuCalibrationError, ImuWhiteNoise,
-    MagnetometerError, PeriodicSchedule, PvtSample, QuantizeError,
+    ideal_imu, ideal_pvt, imu_at_offset, imu_in_mount_frame, magnetic_reading, quantize,
+    simulated_pressure, IdealImuSample, ImuBiasWalk, ImuCalibration, ImuCalibrationError,
+    ImuWhiteNoise, MagnetometerError, MountError, PeriodicSchedule, PvtSample, QuantizeError,
 };
 use sixdof_dynamics::{RigidBody6Dof, SimClock, SimError};
 use std::num::NonZeroU64;
@@ -264,6 +264,7 @@ pub struct ImuSensor {
     gravity_ned: [f64; 3],
     angular_acceleration_b: [f64; 3],
     offset_b: [f64; 3],
+    sensor_from_body: [[f64; 3]; 3],
     white: ImuWhiteNoise,
     walk: ImuBiasWalk,
     calibration: ImuCalibration,
@@ -301,6 +302,7 @@ impl ImuSensor {
             gravity_ned,
             angular_acceleration_b: [0.0; 3],
             offset_b: [0.0; 3],
+            sensor_from_body: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
             white,
             walk,
             calibration: ImuCalibration::IDENTITY,
@@ -362,6 +364,29 @@ impl ImuSensor {
         Ok(())
     }
 
+    /// Set the rotation from body axes to sensor axes; each row is one sensor axis.
+    ///
+    /// Later samples are in sensor axes, and so are the calibration, the noise,
+    /// the quantizers and [`saturated`](Self::saturated). The rotation is applied
+    /// after the lever arm of [`set_mounting_offset`](Self::set_mounting_offset),
+    /// whose vectors stay in body axes.
+    ///
+    /// # Errors
+    /// Rejects a matrix that [`imu_in_mount_frame`] rejects, leaving the sensor
+    /// unchanged.
+    pub fn set_mounting_rotation(
+        &mut self,
+        sensor_from_body: [[f64; 3]; 3],
+    ) -> Result<(), MountError> {
+        let zero = IdealImuSample {
+            angular_rate_b: [0.0; 3],
+            specific_force_b: [0.0; 3],
+        };
+        imu_in_mount_frame(zero, sensor_from_body)?;
+        self.sensor_from_body = sensor_from_body;
+        Ok(())
+    }
+
     /// Set the gyro and accelerometer quantizers; `None` leaves a triad as is.
     ///
     /// # Errors
@@ -398,6 +423,8 @@ impl<Rng> SensorModel<Rng> for ImuSensor {
         }
         let central = ideal_imu(state, self.acceleration_ned, self.gravity_ned)?;
         let ideal = imu_at_offset(central, self.angular_acceleration_b, self.offset_b)?;
+        let ideal = imu_in_mount_frame(ideal, self.sensor_from_body)
+            .map_err(|_| SimError::NonFiniteState)?;
         let (next, due) = probe_schedule(&self.schedule, clock)?;
         if !due {
             self.schedule = next;

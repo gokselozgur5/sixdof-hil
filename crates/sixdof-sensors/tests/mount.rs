@@ -85,3 +85,13 @@ fn rotation_mixing_all_axes_sums_every_term_of_a_row() {
         assert!((a - e).abs() <= 1e-12, "{actual:?}");
     }
 }
+
+#[test]
+fn rotation_check_tolerates_rounding_but_not_a_larger_error() {
+    let mut matrix = IDENTITY;
+    matrix[0][0] = 1.0 + 1e-12;
+    assert!(imu_in_mount_frame(SAMPLE, matrix).is_ok());
+    matrix[0][0] = 1.0 + 1e-8;
+    let result = imu_in_mount_frame(SAMPLE, matrix);
+    assert_eq!(result, Err(MountError::NotRigid));
+}

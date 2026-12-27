@@ -2,7 +2,11 @@
 
 use std::{fs, path::Path};
 
-use sixdof_cli::{ConfigError, Scenario};
+use sixdof_cli::{
+    replay_local, ConfigError, ControllerAdapter, LocalDecision, LocalTranscript, ReplayError,
+    ReplayFailure, Scenario, Simulation,
+};
+use sixdof_hil_proto::ack::Ack;
 
 #[test]
 fn every_library_forbids_unsafe_code() {
@@ -49,4 +53,40 @@ fn malformed_scenarios_return_typed_errors() {
     let input = scenario_json("42", u64::MAX, 100);
     let result = Scenario::from_json(&input);
     assert!(matches!(result, Err(ConfigError::TimeOverflow)), "{input}");
+}
+
+#[test]
+fn rejected_recording_keeps_the_state_of_the_last_accepted_record() {
+    let scenario = Scenario::from_json(&scenario_json("42", 2, 100)).unwrap();
+    let record = |tick: u64| LocalDecision {
+        tick,
+        time_ns: 2_000_000_000 + tick * 100_000_000,
+        input: 10_u64,
+        ack: Ack { tick },
+    };
+    let replay = |ticks: &[u64], steps: u64| {
+        let mut transcript = LocalTranscript::new();
+        ticks.iter().for_each(|&tick| transcript.push(record(tick)));
+        let mut simulation = Simulation::free_fall(&scenario).unwrap();
+        let mut adapter = ControllerAdapter::new(0);
+        let duration_ns = steps * 100_000_000;
+        let result = replay_local(&mut simulation, &mut adapter, duration_ns, &transcript);
+        (result, simulation.snapshot())
+    };
+
+    let (accepted, expected) = replay(&[0], 1);
+    assert_eq!(accepted, Ok(()));
+    let (rejected, snapshot) = replay(&[0, 2], 2);
+    let failure = ReplayFailure::UnmatchedTick {
+        expected_tick: 1,
+        found_tick: 2,
+        expected_time_ns: 2_100_000_000,
+        found_time_ns: 2_200_000_000,
+    };
+    let error = ReplayError {
+        last_completed_tick: 1,
+        failure,
+    };
+    assert_eq!(rejected, Err(error));
+    assert_eq!(snapshot, expected);
 }

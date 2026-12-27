@@ -206,3 +206,12 @@ fn rejects_nonfinite_and_degenerate_heading_inputs() {
         Err(MagHeadingError::NonFiniteInput)
     );
 }
+
+#[test]
+fn a_heading_straight_south_is_plus_pi() {
+    let gravity_b = [0.0, 0.0, 9.80665];
+    for east in [0.0, 1e-20] {
+        let field_b = [-20000.0, east, 40000.0];
+        assert_eq!(tilt_compensated_heading(field_b, gravity_b), Ok(PI));
+    }
+}

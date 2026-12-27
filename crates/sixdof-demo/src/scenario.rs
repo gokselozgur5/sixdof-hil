@@ -1,6 +1,8 @@
 //! The demo scenario file: flat TOML with intervals in simulation ticks.
 use crate::DemoError;
 use serde::Deserialize;
+use sixdof_env::WindLayer;
+use sixdof_faults::{ObservationRule, ReplayGap, TickInterval};
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -75,4 +77,33 @@ pub fn from_toml(input: &str) -> Result<DemoScenario, DemoError> {
     check(ordered, "interval must end after its start")?;
     check(!s.wind.is_empty(), "at least one wind layer is required")?;
     Ok(s)
+}
+
+impl DemoScenario {
+    /// The wind table in the library type.
+    pub fn wind_layers(&self) -> Vec<WindLayer> {
+        let layer = |w: &WindConfig| WindLayer {
+            height_agl_m: w.height_agl_m,
+            north_m_s: w.north_m_s,
+            east_m_s: w.east_m_s,
+        };
+        self.wind.iter().map(layer).collect()
+    }
+
+    /// The outages as replay rules, in file order.
+    pub fn outage_rules(&self) -> Result<Vec<ObservationRule<ReplayGap>>, DemoError> {
+        let rule = |o: &OutageConfig| {
+            let interval = TickInterval::new(o.start_tick, o.end_tick)
+                .map_err(|_| DemoError::Scenario("interval must end after its start"))?;
+            let replacement = match o.mode {
+                OutageMode::Unavailable => ReplayGap::Unavailable,
+                OutageMode::HoldLast => ReplayGap::HoldLast,
+            };
+            Ok(ObservationRule {
+                interval,
+                replacement,
+            })
+        };
+        self.outage.iter().map(rule).collect()
+    }
 }

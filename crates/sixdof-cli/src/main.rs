@@ -59,7 +59,11 @@ fn execute() -> Result<(), Box<dyn Error>> {
             return Err(REPLAY_USAGE.into());
         }
         let scenario = load_scenario(Path::new(&scenario_path))?;
-        let manifest = serde_json::from_slice(&fs::read(manifest_path)?)?;
+        let bytes = fs::read(manifest_path)?;
+        if !bytes.trim_ascii_start().starts_with(b"{") {
+            return Err("replay manifest must be a JSON object with named fields".into());
+        }
+        let manifest = serde_json::from_slice(&bytes)?;
         return write_json(&run_batch(&scenario, [manifest]));
     }
     let duration = args.next().ok_or(USAGE)?;

@@ -1,6 +1,6 @@
 //! Rotate ECEF velocities and covariances into a fixed local NED frame.
 
-use crate::{LocalNed, NedError};
+use crate::LocalNed;
 
 /// Errors from transforming velocities or covariances into local NED.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,38 +22,10 @@ impl std::fmt::Display for LocalVectorError {
 
 impl std::error::Error for LocalVectorError {}
 
-fn map_ned_error(error: NedError) -> LocalVectorError {
-    match error {
-        NedError::NonFiniteInput => LocalVectorError::NonFiniteInput,
-        NedError::InvalidLatitude | NedError::UnrepresentableOutput => {
-            LocalVectorError::UnrepresentableOutput
-        }
-    }
-}
-
-fn ned_axes_in_ecef(frame: &LocalNed) -> Result<[[f64; 3]; 3], LocalVectorError> {
-    let origin = frame.ned_to_ecef([0.0, 0.0, 0.0]).map_err(map_ned_error)?;
-    let zero = frame.ecef_to_ned(origin).map_err(map_ned_error)?;
+fn ned_axes_in_ecef(frame: &LocalNed) -> [[f64; 3]; 3] {
     let units = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
-    let mut rotation = [[0.0; 3]; 3];
-    for (column, unit) in units.into_iter().enumerate() {
-        let point = [
-            origin[0] + unit[0],
-            origin[1] + unit[1],
-            origin[2] + unit[2],
-        ];
-        let ned = frame.ecef_to_ned(point).map_err(map_ned_error)?;
-        for row in 0..3 {
-            rotation[row][column] = ned[row] - zero[row];
-        }
-    }
-    if !rotation
-        .into_iter()
-        .all(|row| row.into_iter().all(f64::is_finite))
-    {
-        return Err(LocalVectorError::UnrepresentableOutput);
-    }
-    Ok(rotation)
+    let columns = units.map(|unit| frame.rotate_from_ecef(unit));
+    std::array::from_fn(|row| std::array::from_fn(|column| columns[column][row]))
 }
 
 fn rotate_vector(axes: [[f64; 3]; 3], vector: [f64; 3]) -> [f64; 3] {
@@ -73,7 +45,7 @@ pub fn ecef_velocity_to_ned(
     if !velocity_ecef_m_s.into_iter().all(f64::is_finite) {
         return Err(LocalVectorError::NonFiniteInput);
     }
-    let velocity_ned_m_s = rotate_vector(ned_axes_in_ecef(frame)?, velocity_ecef_m_s);
+    let velocity_ned_m_s = rotate_vector(ned_axes_in_ecef(frame), velocity_ecef_m_s);
     if !velocity_ned_m_s.into_iter().all(f64::is_finite) {
         return Err(LocalVectorError::UnrepresentableOutput);
     }
@@ -99,7 +71,7 @@ pub fn ecef_covariance_to_ned(
     if !covariance_is_finite(covariance_ecef) {
         return Err(LocalVectorError::NonFiniteInput);
     }
-    let axes = ned_axes_in_ecef(frame)?;
+    let axes = ned_axes_in_ecef(frame);
     let mut covariance_ned = [[0.0; 3]; 3];
     for (row, axis_i) in axes.into_iter().enumerate() {
         for (column, axis_j) in axes.into_iter().enumerate() {

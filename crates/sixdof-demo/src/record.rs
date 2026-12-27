@@ -1,6 +1,14 @@
 //! Runs a scenario and owns every rule of the recording format.
-use crate::scenario::{DemoScenario, OutageMode};
+use crate::scenario::{DemoScenario, OutageMode, RampConfig};
+use crate::DemoError::{self, Dynamics, Wind};
+use crate::{step_drag_body, DragBody};
 use serde::Serialize;
+use sixdof_dynamics::{RigidBody6Dof, SimClock};
+use sixdof_env::WindProfile;
+use sixdof_faults::{
+    FaultInjector, NavigationReplay, PositionRamp, ReplayObservation, TickInterval,
+};
+use sixdof_sensors::{ideal_pvt, PvtObservation, PvtSample, PvtSensor, SensorModel};
 
 pub const RECORDING_FORMAT: &str = "sixdof-demo-recording/1";
 
@@ -64,4 +72,34 @@ fn fault_spans(s: &DemoScenario) -> Vec<FaultSpan> {
     let ramps = s.position_ramp.iter();
     let ramps = ramps.map(|r| span("position_ramp", r.start_tick, r.end_tick));
     outages.chain(ramps).collect()
+}
+
+/// The position ramps in file order.
+fn ramps(s: &DemoScenario) -> Result<Vec<PositionRamp>, DemoError> {
+    let invalid = |_| DemoError::Scenario("interval must end after its start");
+    let ramp = |r: &RampConfig| {
+        let interval = TickInterval::new(r.start_tick, r.end_tick).map_err(invalid)?;
+        let rate_ned_m_s = r.rate_ned_m_s;
+        Ok(PositionRamp {
+            interval,
+            rate_ned_m_s,
+        })
+    };
+    s.position_ramp.iter().map(ramp).collect()
+}
+
+fn truth_row(
+    t_ns: u64,
+    state: &RigidBody6Dof,
+    wind: &WindProfile<'_>,
+) -> Result<TruthRow, DemoError> {
+    let pvt = ideal_pvt(state).map_err(Dynamics)?;
+    let (pos_ned, vel_ned) = (pvt.position_ned, pvt.velocity_ned);
+    let wind_ned = wind.sample_ned(-pos_ned[2]).map_err(Wind)?;
+    Ok(TruthRow {
+        t_ns,
+        pos_ned,
+        vel_ned,
+        wind_ned,
+    })
 }

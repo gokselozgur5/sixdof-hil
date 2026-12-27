@@ -147,3 +147,47 @@ fn integer_extrema_above_f64_precision_link_the_exact_case() {
         );
     }
 }
+
+#[test]
+fn each_metric_is_built_from_its_own_field_and_axis() {
+    const LIMIT: u64 = 1 << 53;
+    let mut reports = [report(0, 11, 1.0), report(1, 22, 1.0)];
+    let states = [
+        (LIMIT + 1, LIMIT, [1.0, 20.0, 3.0], [40.0, 5.0, 60.0]),
+        (LIMIT, LIMIT + 1, [10.0, 2.0, 30.0], [4.0, 50.0, 6.0]),
+    ];
+    for (report, (tick, time_ns, position_ned, velocity_body)) in reports.iter_mut().zip(states) {
+        *report.outcome.as_mut().unwrap() = CaseState {
+            tick,
+            time_ns,
+            position_ned,
+            velocity_body,
+        };
+    }
+    let summary = summarize_trials(&reports, &[]).unwrap();
+
+    let limit = LIMIT as f64;
+    for (field, min, max) in [
+        (MetricField::Tick, (limit, 1), (limit, 0)),
+        (MetricField::TimeNs, (limit, 0), (limit, 1)),
+        (MetricField::PositionNed(0), (1.0, 0), (10.0, 1)),
+        (MetricField::PositionNed(1), (2.0, 1), (20.0, 0)),
+        (MetricField::PositionNed(2), (3.0, 0), (30.0, 1)),
+        (MetricField::VelocityBody(0), (4.0, 1), (40.0, 0)),
+        (MetricField::VelocityBody(1), (5.0, 0), (50.0, 1)),
+        (MetricField::VelocityBody(2), (6.0, 1), (60.0, 0)),
+    ] {
+        let metric = summary
+            .metrics
+            .iter()
+            .find(|metric| metric.field == field)
+            .unwrap();
+        let linked = |(value, index): (f64, u64)| LinkedExtremum {
+            value,
+            index,
+            seed: [11, 22][index as usize],
+        };
+        assert_eq!(metric.min, Some(linked(min)), "{field:?}");
+        assert_eq!(metric.max, Some(linked(max)), "{field:?}");
+    }
+}

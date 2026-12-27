@@ -4,9 +4,11 @@
 <title>sixdof demo recording</title>
 <style>
 body { font: 14px system-ui, sans-serif; margin: 12px; background: #111; color: #ddd; }
+canvas { width: 100%; height: 65vh; background: #181818; display: block; touch-action: none; }
 </style>
 <p id="msg"></p>
 <div id="app" hidden>
+<canvas id="scene"></canvas>
 </div>
 <script id="recording" type="application/json">__SIXDOF_RECORDING__</script>
 <script id="viewer">
@@ -19,6 +21,47 @@ function load(text) {
   }
   if (rec?.format !== "sixdof-demo-recording/1") return { error: "Unsupported recording format." };
   return { rec };
+}
+
+function project(p, cam) {
+  const [n, e, d] = p;
+  const xr = e * Math.cos(cam.yaw) - n * Math.sin(cam.yaw);
+  const yr = e * Math.sin(cam.yaw) + n * Math.cos(cam.yaw);
+  return [cam.cx + cam.scale * xr, cam.cy - cam.scale * (yr * Math.sin(cam.pitch) - d * Math.cos(cam.pitch))];
+}
+
+function latestAt(rows, t_ns) {
+  let i = rows.length - 1;
+  while (i >= 0 && rows[i].t_ns > t_ns) i--;
+  return i;
+}
+
+function draw(ctx, rec, t, cam, grid) {
+  const line = (color, points) => {
+    ctx.strokeStyle = color;
+    ctx.beginPath();
+    for (const p of points) ctx.lineTo(...project(p, cam));
+    ctx.stroke();
+  };
+  const dot = (color, p, hollow) => {
+    ctx.fillStyle = ctx.strokeStyle = color;
+    ctx.beginPath();
+    ctx.arc(...project(p, cam), 3, 0, 2 * Math.PI);
+    hollow ? ctx.stroke() : ctx.fill();
+  };
+  for (const n of grid.north) line("#333", [[n, grid.east[0], 0], [n, grid.east.at(-1), 0]]);
+  for (const e of grid.east) line("#333", [[grid.north[0], e, 0], [grid.north.at(-1), e, 0]]);
+  const i = Math.max(0, latestAt(rec.truth, t)), a = rec.truth[i], b = rec.truth[i + 1] || a;
+  const f = b === a ? 0 : (t - a.t_ns) / (b.t_ns - a.t_ns);
+  const now = a.pos_ned.map((v, k) => v + f * (b.pos_ned[k] - v));
+  line("#eee", rec.truth.slice(0, i + 1).map(r => r.pos_ned));
+  const fix = latestAt(rec.gnss, t);
+  for (const r of rec.gnss.slice(0, fix + 1)) {
+    if (r.status !== "none") dot(r.offset_ned.some(v => v !== 0) ? "#f64" : "#4cf", r.pos_ned, r.status === "held");
+  }
+  line("#777", [now, [now[0], now[1], 0]]);
+  if (rec.gnss[fix]?.pos_ned) line("#fc4", [now, rec.gnss[fix].pos_ned]);
+  dot("#eee", now);
 }
 
 function start({ rec, error }) {

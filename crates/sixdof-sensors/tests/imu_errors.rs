@@ -156,3 +156,39 @@ fn calls_without_a_sample_keep_the_saturation_flags() {
     assert_eq!(result, Err(SimError::NonFiniteState));
     assert_eq!(imu.saturated(), clipped);
 }
+
+#[test]
+fn late_exits_without_a_sample_keep_the_saturation_flags() {
+    let clipped = [[false, false, true], [false; 3]];
+    let state = RigidBody6Dof {
+        pos_ned: [0.0; 3],
+        vel_b: [0.0; 3],
+        quat_nb: [1.0, 0.0, 0.0, 0.0],
+        omega_b: [1.7e308; 3],
+    };
+    let mut second = START;
+    second.advance().unwrap();
+    second.advance().unwrap();
+
+    // Period of two ticks: the second tick is accepted but not due.
+    let (period, n) = (NonZeroU64::new(200).unwrap(), [0.0; 3]);
+    let gravity = [0.0, 0.0, 9.8];
+    let mut slow = ImuSensor::new(period, 100, START, n, gravity, 31, 33, n, n, n, n).unwrap();
+    slow.set_quantizers(Some(GYRO), None).unwrap();
+    first_sample(&mut slow);
+    assert_eq!(slow.sample(second, &state, &mut ()), Ok(None));
+    assert_eq!(slow.saturated(), clipped);
+
+    // Due at the second tick, but the quantized rate overflows.
+    let mut imu = sensor(0.0);
+    imu.set_quantizers(Some(GYRO), None).unwrap();
+    first_sample(&mut imu);
+    let overflow = AxisQuantizer {
+        scale: [1e308; 3],
+        limit: [9; 3],
+    };
+    imu.set_quantizers(Some(overflow), None).unwrap();
+    let result = imu.sample(second, &state, &mut ());
+    assert_eq!(result, Err(SimError::NonFiniteState));
+    assert_eq!(imu.saturated(), clipped);
+}

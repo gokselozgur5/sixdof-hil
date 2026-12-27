@@ -59,6 +59,7 @@ impl std::fmt::Display for SummarizeError {
 impl std::error::Error for SummarizeError {}
 
 /// An extremum tied to the case that produced it.
+/// For `Tick` and `TimeNs` the case is chosen by the integer, not by the rounded `value`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LinkedExtremum {
     pub value: f64,
@@ -164,10 +165,26 @@ fn metric_value(state: &CaseState, field: MetricField) -> f64 {
     }
 }
 
+fn metric_integer(state: &CaseState, field: MetricField) -> u64 {
+    match field {
+        MetricField::Tick => state.tick,
+        MetricField::TimeNs => state.time_ns,
+        MetricField::PositionNed(_) | MetricField::VelocityBody(_) => 0,
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Sample {
+    value: f64,
+    exact: u64,
+    index: u64,
+    seed: u64,
+}
+
 fn collect_samples(
     reports: &BTreeMap<u64, &CaseReport>,
     field: MetricField,
-) -> Result<Vec<(f64, u64, u64)>, SummarizeError> {
+) -> Result<Vec<Sample>, SummarizeError> {
     let mut samples = Vec::new();
     for report in reports.values() {
         let Ok(state) = report.outcome else {
@@ -179,26 +196,36 @@ fn collect_samples(
                 index: report.manifest.index,
             });
         }
-        samples.push((value, report.manifest.index, report.manifest.seed));
+        samples.push(Sample {
+            value,
+            exact: metric_integer(&state, field),
+            index: report.manifest.index,
+            seed: report.manifest.seed,
+        });
     }
-    samples.sort_by(|left, right| left.0.total_cmp(&right.0).then(left.1.cmp(&right.1)));
+    samples.sort_by(|left, right| {
+        left.value
+            .total_cmp(&right.value)
+            .then(left.exact.cmp(&right.exact))
+            .then(left.index.cmp(&right.index))
+    });
     Ok(samples)
 }
 
-fn linked(sample: (f64, u64, u64)) -> LinkedExtremum {
+fn linked(sample: Sample) -> LinkedExtremum {
     LinkedExtremum {
-        value: sample.0,
-        index: sample.1,
-        seed: sample.2,
+        value: sample.value,
+        index: sample.index,
+        seed: sample.seed,
     }
 }
 
-fn nearest_rank(sorted: &[(f64, u64, u64)], percentile: usize) -> Option<f64> {
+fn nearest_rank(sorted: &[Sample], percentile: usize) -> Option<f64> {
     if sorted.is_empty() {
         return None;
     }
     let rank = (percentile * sorted.len()).div_ceil(100).max(1);
-    Some(sorted[rank - 1].0)
+    Some(sorted[rank - 1].value)
 }
 
 fn summarize_metric(

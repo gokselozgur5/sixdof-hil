@@ -5,10 +5,14 @@
 <style>
 body { font: 14px system-ui, sans-serif; margin: 12px; background: #111; color: #ddd; }
 canvas { width: 100%; height: 65vh; background: #181818; display: block; touch-action: none; }
+#time { width: 100%; }
 </style>
 <p id="msg"></p>
 <div id="app" hidden>
 <canvas id="scene"></canvas>
+<button id="play">Play</button> <select id="speed"><option value="1">1x</option><option value="4">4x</option><option value="16">16x</option></select>
+<button id="Top">Top</button> <button id="Side">Side</button> <button id="3D">3D</button>
+<input id="time" type="range" min="0" step="any" value="0">
 </div>
 <script id="recording" type="application/json">__SIXDOF_RECORDING__</script>
 <script id="viewer">
@@ -69,7 +73,48 @@ function start({ rec, error }) {
     document.getElementById("msg").textContent = error;
     return;
   }
-  document.getElementById("app").hidden = false;
+  const $ = id => document.getElementById(id);
+  $("app").hidden = false;
+  const canvas = $("scene"), ctx = canvas.getContext("2d"), end = rec.truth.at(-1).t_ns;
+  const points = [...rec.truth, ...rec.gnss].flatMap(r => r.pos_ned ? [r.pos_ned] : []);
+  const lo = [0, 1, 2].map(k => points.reduce((m, p) => Math.min(m, p[k]), 0));
+  const hi = [0, 1, 2].map(k => points.reduce((m, p) => Math.max(m, p[k]), 0));
+  const size = Math.hypot(...hi.map((v, k) => v - lo[k])) || 1, step = 10 ** Math.floor(Math.log10(size / 2));
+  const marks = k => Array.from({ length: Math.ceil(hi[k] / step) - Math.floor(lo[k] / step) + 1 }, (_, i) => (Math.floor(lo[k] / step) + i) * step);
+  const grid = { north: marks(0), east: marks(1) }, cam = { yaw: 0.6, pitch: 0.5 };
+  let t = 0, last = null;
+  const render = () => {
+    const w = canvas.width = canvas.clientWidth, h = canvas.height = canvas.clientHeight;
+    Object.assign(cam, { scale: 0.9 * Math.min(w, h) / size, cx: 0, cy: 0 });
+    const [x, y] = project(lo.map((v, k) => (v + hi[k]) / 2), cam);
+    Object.assign(cam, { cx: w / 2 - x, cy: h / 2 - y });
+    draw(ctx, rec, t, cam, grid);
+    $("time").value = t;
+    $("play").textContent = last === null ? "Play" : "Pause";
+  };
+  const tick = ms => {
+    if (last === null) return;
+    t = Math.min(end, t + Math.max(0, ms - last) * 1e6 * $("speed").value);
+    last = t < end ? ms : null;
+    render();
+    if (last !== null) requestAnimationFrame(tick);
+  };
+  $("play").onclick = () => {
+    if (last !== null) last = null;
+    else { if (t >= end) t = 0; last = performance.now(); requestAnimationFrame(tick); }
+    render();
+  };
+  $("time").max = end;
+  $("time").oninput = () => { t = Number($("time").value); render(); };
+  for (const [id, yaw, pitch] of [["Top", 0, Math.PI / 2], ["Side", 0, 0], ["3D", 0.6, 0.5]]) $(id).onclick = () => { Object.assign(cam, { yaw, pitch }); render(); };
+  canvas.onpointermove = ev => {
+    if (!ev.buttons) return;
+    cam.yaw += ev.movementX * 0.01;
+    cam.pitch = Math.min(Math.PI / 2, Math.max(0, cam.pitch + ev.movementY * 0.01));
+    render();
+  };
+  window.onresize = render;
+  render();
 }
 
 if (typeof document !== "undefined") start(load(document.getElementById("recording").textContent));

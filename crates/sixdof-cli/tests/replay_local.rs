@@ -360,3 +360,28 @@ fn replay_leaves_an_adapter_at_another_tick_to_report_a_clock_mismatch() {
     assert_eq!(adapter.tick(), 5);
     assert_eq!(adapter.responses(), 0);
 }
+
+#[test]
+fn recording_reports_a_stale_acknowledgment_as_unmatched() {
+    let mut simulation = fixture();
+    let mut adapter = ControllerAdapter::new(simulation.clock.tick);
+    let stale = |tick: u64| acknowledge(tick.saturating_sub(1));
+    let result = record_local(&mut simulation, &mut adapter, DURATION_NS, decide, stale);
+
+    let time_ns = START_NS + STEP_NS;
+    let failure = ReplayFailure::UnmatchedTick {
+        expected_tick: 1,
+        found_tick: 0,
+        expected_time_ns: time_ns,
+        found_time_ns: time_ns,
+    };
+    let expected = ReplayError {
+        last_completed_tick: 1,
+        failure,
+    };
+    assert_eq!(result, Err(expected));
+    assert_eq!(simulation.clock.tick, 1);
+    assert_eq!(simulation.clock.time_ns, time_ns);
+    assert_eq!(adapter.responses(), 1);
+    assert_eq!(adapter.pending(), Some(&20));
+}

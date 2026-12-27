@@ -1,6 +1,8 @@
 //! Host demo: a drag-only body flown through a wind profile.
 #![forbid(unsafe_code)]
 
+mod flight;
+pub use flight::{step_drag_body, DragBody};
 
 /// The single error type of the demo.
 #[derive(Debug)]

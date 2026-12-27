@@ -72,10 +72,8 @@ pub fn observe_baseline(
         secondary.position_ned_m[1] - primary.position_ned_m[1],
         secondary.position_ned_m[2] - primary.position_ned_m[2],
     ];
-    let length_m = (vector_ned_m[0] * vector_ned_m[0]
-        + vector_ned_m[1] * vector_ned_m[1]
-        + vector_ned_m[2] * vector_ned_m[2])
-        .sqrt();
+    let [north_m, east_m, down_m] = vector_ned_m;
+    let length_m = north_m.hypot(east_m).hypot(down_m);
     if !finite_position(vector_ned_m) || !length_m.is_finite() {
         return Err(BaselineError::NonFinitePosition);
     }

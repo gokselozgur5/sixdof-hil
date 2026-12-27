@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 mod flight;
+pub mod record;
 pub mod scenario;
 pub use flight::{step_drag_body, DragBody};
 

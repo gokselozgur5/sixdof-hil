@@ -57,12 +57,12 @@ fn start() -> (RigidBody6Dof, SimClock) {
     (body, clock)
 }
 
-/// Appends the body state after each of 50 steps to `trace`.
+/// Appends the clock and body state after each of 50 steps to `trace`.
 fn run(
     model: &mut Rig,
     body: &mut RigidBody6Dof,
     clock: &mut SimClock,
-    trace: &mut Vec<RigidBody6Dof>,
+    trace: &mut Vec<(SimClock, RigidBody6Dof)>,
 ) {
     let inertia = [[0.1, 0.0, 0.0], [0.0, 0.1, 0.0], [0.0, 0.0, 0.1]];
     let mass = MassProperties::new(2.0, inertia).expect("valid mass");
@@ -73,11 +73,11 @@ fn run(
         let gravity = [0.0, 0.0, 9.80665];
         body.step(clock, &mass, wrench, gravity)
             .expect("finite step");
-        trace.push(*body);
+        trace.push((*clock, *body));
     }
 }
 
-fn fresh(mut model: Rig) -> Vec<RigidBody6Dof> {
+fn fresh(mut model: Rig) -> Vec<(SimClock, RigidBody6Dof)> {
     let (mut body, mut clock) = start();
     let mut trace = Vec::new();
     run(&mut model, &mut body, &mut clock, &mut trace);

@@ -1,5 +1,5 @@
 use sixdof_dynamics::{RigidBody6Dof, SimClock};
-use sixdof_sensors::{IdealImuSample, ImuCalibration, ImuSensor, SensorModel};
+use sixdof_sensors::{IdealImuSample, ImuCalibration, ImuSensor, MountError, SensorModel};
 use std::num::NonZeroU64;
 
 const DT: u64 = 1_000_000;
@@ -71,4 +71,31 @@ fn lever_arm_is_applied_before_rotation() {
     imu.set_mounting_rotation(ROTATION).unwrap();
     let got = sample(&mut imu, 1, [0.0, 0.0, 2.0]);
     assert_eq!(got.specific_force_b, [0.0, 2.0, -9.8]);
+}
+
+fn bits(sample: IdealImuSample) -> [[u64; 3]; 2] {
+    [sample.angular_rate_b, sample.specific_force_b].map(|v| v.map(f64::to_bits))
+}
+
+#[test]
+fn identity_rotation_leaves_the_default_output_bit_identical() {
+    let identity = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    let mut untouched = sensor(0.1);
+    let mut imu = sensor(0.1);
+    imu.set_mounting_rotation(identity).unwrap();
+    for tick in [1, 2] {
+        let expected = sample(&mut untouched, tick, [1.0, 2.0, 3.0]);
+        let got = sample(&mut imu, tick, [1.0, 2.0, 3.0]);
+        assert_eq!(bits(got), bits(expected));
+    }
+}
+
+#[test]
+fn rejected_rotation_leaves_the_sensor_unchanged() {
+    let stretched = [[2.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    let mut imu = sensor(0.1);
+    let rejected = imu.set_mounting_rotation(stretched);
+    assert_eq!(rejected, Err(MountError::NotRigid));
+    let expected = sample(&mut sensor(0.1), 1, [1.0, 2.0, 3.0]);
+    assert_eq!(sample(&mut imu, 1, [1.0, 2.0, 3.0]), expected);
 }

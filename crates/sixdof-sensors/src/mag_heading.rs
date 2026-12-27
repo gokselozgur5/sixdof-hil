@@ -101,9 +101,12 @@ pub fn tilt_compensated_heading(
         return Err(MagHeadingError::UnobservableHeading);
     }
     let heading = derotated_heading(field_b, gravity_b);
-    if heading.is_finite() {
-        Ok(heading)
-    } else {
-        Err(MagHeadingError::NonFiniteHeading)
+    if !heading.is_finite() {
+        return Err(MagHeadingError::NonFiniteHeading);
     }
+    // atan2 can return or round to -pi, which the documented range excludes.
+    if heading <= -std::f64::consts::PI {
+        return Ok(std::f64::consts::PI);
+    }
+    Ok(heading)
 }

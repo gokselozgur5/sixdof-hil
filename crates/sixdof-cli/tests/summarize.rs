@@ -1,6 +1,6 @@
 use sixdof_cli::{
     summarize_trials, CaseManifest, CaseReport, CaseState, LinkedExtremum, MetricField,
-    OutcomeReason, RunError, RunFailure,
+    OutcomeReason, RunError, RunFailure, SummarizeError,
 };
 
 fn report(index: u64, seed: u64, north: f64) -> CaseReport {
@@ -215,4 +215,26 @@ fn integer_metric_values_come_from_their_own_field() {
         assert_eq!(metric.min, Some(linked(min)), "{field:?}");
         assert_eq!(metric.max, Some(linked(max)), "{field:?}");
     }
+}
+
+#[test]
+fn repeated_and_overlapping_case_indices_are_refused() {
+    let missing = |index, seed| CaseManifest {
+        index,
+        seed,
+        duration_ns: 200_000_000,
+    };
+
+    assert_eq!(
+        summarize_trials(&[report(3, 11, 1.0), report(3, 22, 2.0)], &[]),
+        Err(SummarizeError::DuplicateIndex { index: 3 })
+    );
+    assert_eq!(
+        summarize_trials(&[report(0, 11, 1.0)], &[missing(4, 44), missing(4, 55)]),
+        Err(SummarizeError::DuplicateIndex { index: 4 })
+    );
+    assert_eq!(
+        summarize_trials(&[report(0, 11, 1.0), report(1, 22, 2.0)], &[missing(1, 22)]),
+        Err(SummarizeError::Overlap { index: 1 })
+    );
 }

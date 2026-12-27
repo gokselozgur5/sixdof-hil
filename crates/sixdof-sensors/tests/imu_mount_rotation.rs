@@ -1,9 +1,10 @@
-use sixdof_dynamics::{RigidBody6Dof, SimClock};
+use sixdof_dynamics::{RigidBody6Dof, SimClock, SimError};
 use sixdof_sensors::{IdealImuSample, ImuCalibration, ImuSensor, MountError, SensorModel};
 use std::num::NonZeroU64;
 
 const DT: u64 = 1_000_000;
 const ROTATION: [[f64; 3]; 3] = [[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]];
+const OBLIQUE: [[f64; 3]; 3] = [[0.6, 0.8, 0.0], [-0.8, 0.6, 0.0], [0.0, 0.0, 1.0]];
 
 fn clock_at(tick: u64) -> SimClock {
     SimClock {
@@ -113,4 +114,22 @@ fn rejected_rotation_keeps_the_rotation_in_effect() {
     assert_eq!(rejected, Err(MountError::NonFinite));
     let got = sample(&mut imu, 1, [1.0, 2.0, 3.0]);
     assert_eq!(got.angular_rate_b, [2.0, -1.0, 3.0]);
+}
+
+#[test]
+fn overflowing_rotation_fails_and_leaves_the_sensor_unchanged() {
+    let mut imu = sensor(0.1);
+    let mut control = sensor(0.1);
+    imu.set_mounting_rotation(OBLIQUE).unwrap();
+    control.set_mounting_rotation(OBLIQUE).unwrap();
+    let state = RigidBody6Dof {
+        pos_ned: [0.0; 3],
+        vel_b: [0.0; 3],
+        quat_nb: [1.0, 0.0, 0.0, 0.0],
+        omega_b: [1.5e308, 1.5e308, 0.0],
+    };
+    let failed = imu.sample(clock_at(1), &state, &mut ());
+    assert_eq!(failed, Err(SimError::NonFiniteState));
+    let expected = sample(&mut control, 1, [1.0, 2.0, 3.0]);
+    assert_eq!(sample(&mut imu, 1, [1.0, 2.0, 3.0]), expected);
 }

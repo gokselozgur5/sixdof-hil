@@ -88,3 +88,26 @@ fn non_finite_mounting_is_rejected_without_side_effects() {
         }
     }
 }
+
+#[test]
+fn failed_offset_sample_leaves_the_sensor_unchanged() {
+    let untouched = sample(&mut sensor(0.1), 2.0);
+    let state = RigidBody6Dof {
+        pos_ned: [0.0; 3],
+        vel_b: [0.0; 3],
+        quat_nb: [1.0, 0.0, 0.0, 0.0],
+        omega_b: [0.0, 0.0, 2.0],
+    };
+    let mut imu = sensor(0.1);
+    imu.set_mounting_offset([1e308, 0.0, 0.0], [0.0; 3])
+        .unwrap();
+    assert_eq!(
+        imu.sample(clock_at(1), &state, &mut ()),
+        Err(SimError::NonFiniteState)
+    );
+    imu.set_mounting_offset([0.0; 3], [0.0; 3]).unwrap();
+    assert_eq!(
+        imu.sample(clock_at(1), &state, &mut ()),
+        Ok(Some(untouched))
+    );
+}

@@ -29,3 +29,28 @@ fn replay_refuses_a_positional_manifest() -> Result<(), Box<dyn Error>> {
     assert!(named.status.success());
     Ok(())
 }
+
+#[test]
+fn replay_refuses_an_unknown_manifest_field() -> Result<(), Box<dyn Error>> {
+    let directory = env::temp_dir().join(format!("sixdof-replay-unknown-{}", process::id()));
+    fs::create_dir_all(&directory)?;
+    let scenario = directory.join("s.json");
+    let manifest = directory.join("m.json");
+    fs::write(&scenario, SCENARIO)?;
+    fs::write(
+        &manifest,
+        r#"{"index":0,"seed":42,"duration_ns":100000000,"time_step_ns":1}"#,
+    )?;
+    let output = process::Command::new(env!("CARGO_BIN_EXE_sixdof-cli"))
+        .arg("replay")
+        .args([&scenario, &manifest])
+        .output()?;
+    fs::remove_dir_all(&directory)?;
+
+    assert!(!output.status.success());
+    assert!(output.stdout.is_empty());
+    let error = String::from_utf8(output.stderr)?;
+    assert!(error.contains("unknown field"));
+    assert!(error.contains("time_step_ns"));
+    Ok(())
+}

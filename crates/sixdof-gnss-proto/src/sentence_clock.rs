@@ -158,6 +158,10 @@ fn parse_zda_date(day: &str, month: &str, year: &str) -> Result<CivilDate, Sente
     if day.len() != 2 || month.len() != 2 || year.len() != 4 {
         return Err(SentenceClockError::InvalidDate);
     }
+    let digits = |field: &str| field.bytes().all(|byte| byte.is_ascii_digit());
+    if !(digits(day) && digits(month) && digits(year)) {
+        return Err(SentenceClockError::InvalidDate);
+    }
     civil_date(
         year.parse().map_err(|_| SentenceClockError::InvalidDate)?,
         month.parse().map_err(|_| SentenceClockError::InvalidDate)?,

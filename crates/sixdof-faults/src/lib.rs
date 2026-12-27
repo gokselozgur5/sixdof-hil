@@ -21,6 +21,9 @@ pub use missing::{NavigationReplay, ReplayGap, ReplayObservation};
 mod freeze;
 pub use freeze::{SensorFault, SensorReplay, TimedReading};
 
+mod position_ramp;
+pub use position_ramp::PositionRamp;
+
 mod quality;
 pub use quality::{QualityChange, QualityReplay};
 

@@ -12,15 +12,17 @@ pub struct Snapshot {
 impl Snapshot {
     /// Captures a body and clock after checking that they are consistent.
     ///
-    /// A zero step returns [SimError::InvalidStepSize]. A time that differs
-    /// from tick times step, or a product that overflows, returns
-    /// [SimError::OutOfOrderTick]. A non-finite body value returns
+    /// A zero step returns [SimError::InvalidStepSize]. A time earlier than
+    /// tick times step, or a product that overflows, returns
+    /// [SimError::OutOfOrderTick]. A later time is accepted as a run that
+    /// started at a nonzero time. A non-finite body value returns
     /// [SimError::NonFiniteState].
     pub fn new(body: RigidBody6Dof, clock: SimClock) -> Result<Self, SimError> {
         if clock.dt_ns == 0 {
             return Err(SimError::InvalidStepSize);
         }
-        if clock.tick.checked_mul(clock.dt_ns) != Some(clock.time_ns) {
+        let elapsed = clock.tick.checked_mul(clock.dt_ns);
+        if elapsed.is_none_or(|elapsed| elapsed > clock.time_ns) {
             return Err(SimError::OutOfOrderTick);
         }
         let finite = body

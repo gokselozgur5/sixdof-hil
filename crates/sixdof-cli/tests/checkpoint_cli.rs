@@ -2,9 +2,9 @@
 
 use sixdof_cli::{
     at_sensor_boundary, restore_checkpoint, save_checkpoint, CheckpointError, ControllerAdapter,
-    Scenario, ScenarioCheckpoint, Simulation, CHECKPOINT_MODEL_REVISION,
+    Scenario, ScenarioCheckpoint, Simulation, SimulationSnapshot, CHECKPOINT_MODEL_REVISION,
 };
-use sixdof_dynamics::SimClock;
+use sixdof_dynamics::{SimClock, SimError};
 use sixdof_env::DrydenGust;
 use sixdof_hil_proto::crc::crc32c;
 use sixdof_sensors::{ideal_pvt, IdealImuSample, ImuWhiteNoise, PvtQueue, PvtSample};
@@ -256,4 +256,42 @@ fn incompatible_model_revision_is_refused_without_restore() {
     );
     assert_eq!(harness.adapter.pending(), Some(&10));
     assert_eq!(harness.simulation.clock.time_ns, START_NS);
+}
+
+type Fault = fn(&mut SimulationSnapshot);
+
+#[test]
+fn restore_refuses_a_body_or_clock_that_cannot_be_resumed() {
+    let mut harness = Harness::start();
+    harness.sample_boundary();
+    harness.adapter.issue(10).expect("queue command");
+    let checkpoint = save_checkpoint(
+        &harness.scenario,
+        &harness.simulation,
+        harness.filter.clone(),
+        harness.latency.clone(),
+        harness.generator.clone(),
+        &harness.adapter,
+    )
+    .expect("save at sensor boundary");
+    let rows: [(Fault, SimError); 4] = [
+        (|s| s.body.pos_ned[0] = f64::NAN, SimError::NonFiniteState),
+        (|s| s.clock.dt_ns = 0, SimError::InvalidStepSize),
+        (
+            |s| (s.clock.tick, s.clock.time_ns) = (1, 0),
+            SimError::OutOfOrderTick,
+        ),
+        (
+            |s| s.body.quat_nb = [0.0; 4],
+            SimError::QuaternionDegenerate,
+        ),
+    ];
+    for (fault, expected) in rows {
+        let mut changed = checkpoint.clone();
+        fault(&mut changed.simulation);
+        assert_eq!(
+            restore_checkpoint(changed).err(),
+            Some(CheckpointError::Dynamics(expected))
+        );
+    }
 }

@@ -88,6 +88,28 @@ fn ramps(s: &DemoScenario) -> Result<Vec<PositionRamp>, DemoError> {
     s.position_ramp.iter().map(ramp).collect()
 }
 
+/// The state and clock at the moment of release.
+fn release(s: &DemoScenario) -> (RigidBody6Dof, SimClock) {
+    let state = RigidBody6Dof {
+        pos_ned: [0.0, 0.0, -s.release_height_m],
+        vel_b: s.release_velocity_ned_m_s,
+        quat_nb: [1.0, 0.0, 0.0, 0.0],
+        omega_b: [0.0; 3],
+    };
+    let clock = SimClock {
+        tick: 0,
+        time_ns: 0,
+        dt_ns: s.time_step_ns,
+    };
+    (state, clock)
+}
+
+fn gnss_sensor(s: &DemoScenario, start: SimClock) -> Result<PvtSensor, DemoError> {
+    let period = std::num::NonZeroU64::new(s.gnss_period_ticks.saturating_mul(s.time_step_ns));
+    let period = period.ok_or(DemoError::Scenario("GNSS period must be positive"))?;
+    Ok(PvtSensor::new(period, 0, start))
+}
+
 fn truth_row(
     t_ns: u64,
     state: &RigidBody6Dof,

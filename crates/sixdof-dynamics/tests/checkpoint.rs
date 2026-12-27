@@ -106,3 +106,20 @@ fn resumed_trace_matches_from_an_offset_start() {
     assert_eq!(resumed_time, time);
     assert_eq!(time, clock(4, 2_040_000_000, 10_000_000));
 }
+
+#[test]
+fn rejects_a_zero_quaternion() {
+    let mut zero = BODY;
+    zero.quat_nb = [0.0; 4];
+    let saved = Snapshot::new(zero, clock(0, 0, 1));
+    assert_eq!(saved, Err(SimError::QuaternionDegenerate));
+
+    let mut scaled = BODY;
+    scaled.quat_nb = [2.0, 0.0, 0.0, 0.0];
+    let restored = Snapshot::new(scaled, clock(0, 0, 1)).map(Snapshot::restore);
+    assert_eq!(restored, Ok((scaled, clock(0, 0, 1))));
+
+    zero.pos_ned[0] = f64::NAN;
+    let saved = Snapshot::new(zero, clock(0, 0, 1));
+    assert_eq!(saved, Err(SimError::NonFiniteState));
+}

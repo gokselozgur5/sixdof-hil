@@ -50,6 +50,7 @@ impl From<NmeaError> for SentenceClockError {
 pub struct SentenceClock {
     date: Option<CivilDate>,
     last_tod_ns: Option<u64>,
+    date_unconfirmed: bool,
 }
 
 impl SentenceClock {
@@ -69,7 +70,8 @@ impl SentenceClock {
     /// hours is a late sentence from before midnight and is out of order, so
     /// after a real gap that long within one day, time-only records are
     /// refused until a dated sentence arrives. A refused sentence leaves the
-    /// clock unchanged.
+    /// retained date and time unchanged, but a forward jump that cannot be a
+    /// sentence reordered within one minute marks the date unconfirmed.
     pub fn observe(&mut self, sentence: &str) -> Result<SentenceTime, SentenceClockError> {
         let record = parse_record(sentence)?;
         let mut date = self.date;
@@ -77,7 +79,13 @@ impl SentenceClock {
             matches!((self.date, record.date), (Some(current), Some(next)) if next > current);
         if let Some(previous) = self.last_tod_ns {
             let time_only = self.date.is_some() && record.date.is_none();
+            if time_only && self.date_unconfirmed {
+                return Err(SentenceClockError::OutOfOrder);
+            }
             if time_only && record.tod_ns > previous && record.tod_ns - previous > HALF_DAY_NS {
+                if previous + DAY_NS - record.tod_ns > REORDER_WINDOW_NS {
+                    self.date_unconfirmed = true;
+                }
                 return Err(SentenceClockError::OutOfOrder);
             }
             if !newer_date && record.tod_ns < previous {
@@ -96,6 +104,7 @@ impl SentenceClock {
         }
         self.date = date;
         self.last_tod_ns = Some(record.tod_ns);
+        self.date_unconfirmed = false;
         Ok(SentenceTime {
             date,
             tod_ns: record.tod_ns,
@@ -105,6 +114,8 @@ impl SentenceClock {
 
 const DAY_NS: u64 = 86_400_000_000_000;
 const HALF_DAY_NS: u64 = DAY_NS / 2;
+/// Chosen margin for buffering in a stored log, not a value from a standard.
+const REORDER_WINDOW_NS: u64 = 60_000_000_000;
 
 fn parse_tod(field: &str) -> Result<u64, SentenceClockError> {
     let (whole, fraction) = match field.split_once('.') {

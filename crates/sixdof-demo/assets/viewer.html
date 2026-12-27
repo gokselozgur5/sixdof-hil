@@ -6,6 +6,7 @@
 body { font: 14px system-ui, sans-serif; margin: 12px; background: #111; color: #ddd; }
 canvas { width: 100%; height: 65vh; background: #181818; display: block; touch-action: none; }
 #time { width: 100%; }
+#spans div { font-size: 11px; white-space: nowrap; background: #643; margin-bottom: 1px; }
 </style>
 <p id="msg"></p>
 <div id="app" hidden>
@@ -13,6 +14,10 @@ canvas { width: 100%; height: 65vh; background: #181818; display: block; touch-a
 <button id="play">Play</button> <select id="speed"><option value="1">1x</option><option value="4">4x</option><option value="16">16x</option></select>
 <button id="Top">Top</button> <button id="Side">Side</button> <button id="3D">3D</button>
 <input id="time" type="range" min="0" step="any" value="0">
+<div id="spans"></div>
+<p id="readout"></p>
+<p>True path: white. GNSS: blue, orange with an applied offset, hollow when held.</p>
+<ul id="notes"></ul>
 </div>
 <script id="recording" type="application/json">__SIXDOF_RECORDING__</script>
 <script id="viewer">
@@ -89,6 +94,9 @@ function start({ rec, error }) {
     const [x, y] = project(lo.map((v, k) => (v + hi[k]) / 2), cam);
     Object.assign(cam, { cx: w / 2 - x, cy: h / 2 - y });
     draw(ctx, rec, t, cam, grid);
+    const a = rec.truth[Math.max(0, latestAt(rec.truth, t))], fix = rec.gnss[latestAt(rec.gnss, t)];
+    const error = fix?.pos_ned ? Math.hypot(...fix.pos_ned.map((v, k) => v - fix.truth_pos_ned[k])).toFixed(1) + " m" : "-";
+    $("readout").textContent = `t ${(t / 1e9).toFixed(1)} s | height ${(-a.pos_ned[2]).toFixed(1)} m | wind NED ${a.wind_ned.map(v => v.toFixed(1)).join(", ")} m/s | GNSS ${!fix || fix.status === "none" ? "no fix" : fix.status} | report error at latest GNSS epoch ${error} | run ends: ${rec.end_reason}`;
     $("time").value = t;
     $("play").textContent = last === null ? "Play" : "Pause";
   };
@@ -113,6 +121,13 @@ function start({ rec, error }) {
     cam.pitch = Math.min(Math.PI / 2, Math.max(0, cam.pitch + ev.movementY * 0.01));
     render();
   };
+  for (const fault of rec.faults) {
+    const span = $("spans").appendChild(document.createElement("div"));
+    span.textContent = `${fault.kind} ${fault.start_ns / 1e9}-${fault.end_ns / 1e9} s`;
+    span.style.marginLeft = `${100 * Math.min(end, fault.start_ns) / end}%`;
+    span.style.width = `${100 * (Math.min(end, fault.end_ns) - Math.min(end, fault.start_ns)) / end}%`;
+  }
+  for (const note of rec.notes) $("notes").appendChild(document.createElement("li")).textContent = note;
   window.onresize = render;
   render();
 }

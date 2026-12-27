@@ -68,13 +68,7 @@ impl LocalNed {
         if ![dx, dy, dz].into_iter().all(f64::is_finite) {
             return Err(NedError::UnrepresentableOutput);
         }
-        let north = -self.sin_lat * self.cos_lon * dx - self.sin_lat * self.sin_lon * dy
-            + self.cos_lat * dz;
-        let east = -self.sin_lon * dx + self.cos_lon * dy;
-        let down = -self.cos_lat * self.cos_lon * dx
-            - self.cos_lat * self.sin_lon * dy
-            - self.sin_lat * dz;
-        let ned_m = [north, east, down];
+        let ned_m = self.rotate_from_ecef([dx, dy, dz]);
         if !ned_m.into_iter().all(f64::is_finite) {
             return Err(NedError::UnrepresentableOutput);
         }
@@ -105,6 +99,18 @@ impl LocalNed {
             return Err(NedError::UnrepresentableOutput);
         }
         Ok(ecef_m)
+    }
+
+    /// Rotate an ECEF vector into [north, east, down] without translating it.
+    pub(crate) fn rotate_from_ecef(&self, vector: [f64; 3]) -> [f64; 3] {
+        let [dx, dy, dz] = vector;
+        let north = -self.sin_lat * self.cos_lon * dx - self.sin_lat * self.sin_lon * dy
+            + self.cos_lat * dz;
+        let east = -self.sin_lon * dx + self.cos_lon * dy;
+        let down = -self.cos_lat * self.cos_lon * dx
+            - self.cos_lat * self.sin_lon * dy
+            - self.sin_lat * dz;
+        [north, east, down]
     }
 }
 

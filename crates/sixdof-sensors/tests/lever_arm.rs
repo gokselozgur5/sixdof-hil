@@ -64,3 +64,14 @@ fn non_finite_values_are_rejected() {
     let fast = central([1e200, 0.0, 0.0]);
     assert_eq!(imu_at_offset(fast, [0.0; 3], [0.0, 1.0, 0.0]), rejected);
 }
+
+#[test]
+fn oblique_vectors_use_both_full_cross_products() {
+    let input = IdealImuSample {
+        angular_rate_b: [1.0, 2.0, 3.0],
+        specific_force_b: [1.0, 2.0, -9.5],
+    };
+    let sample = imu_at_offset(input, [0.5, -1.0, 2.0], [0.5, -0.25, 2.0]).unwrap();
+    assert_eq!(sample.angular_rate_b, [1.0, 2.0, 3.0]);
+    assert_eq!(sample.specific_force_b, [-1.5, 17.5, -19.125]);
+}

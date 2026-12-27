@@ -81,3 +81,18 @@ fn missing_fix_or_epoch_mismatch_is_flagged() {
         Err(BaselineError::EpochMismatch)
     );
 }
+
+#[test]
+fn length_does_not_underflow_or_overflow() {
+    let cases = [([3e-200, 4e-200, 0.0], 5e-200), ([1e200, 0.0, 0.0], 1e200)];
+    let lengths = cases.map(|(secondary, _)| {
+        observe_baseline(antenna([0.0; 3], 0, true), antenna(secondary, 0, true))
+            .map(|observed| observed.length_m)
+    });
+    for (actual, (_, expected)) in lengths.into_iter().zip(cases) {
+        assert!(
+            matches!(actual, Ok(length) if ((length - expected) / expected).abs() < 1e-12),
+            "{lengths:?}"
+        );
+    }
+}

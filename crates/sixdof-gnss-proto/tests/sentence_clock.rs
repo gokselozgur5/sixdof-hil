@@ -156,6 +156,41 @@ fn a_late_pre_midnight_sentence_after_a_rollover_is_out_of_order() {
 }
 
 #[test]
+fn a_gga_exactly_sixty_seconds_late_keeps_the_date_confirmed() {
+    let mut clock = SentenceClock::new();
+    clock
+        .observe("$GPRMC,000030.000,A,4807.038,N,01131.000,E,022.4,084.4,020124,003.1,W,A*1D")
+        .unwrap();
+    assert_eq!(
+        clock.observe("$GPGGA,235930.000,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*5A"),
+        Err(SentenceClockError::OutOfOrder)
+    );
+    let next = clock
+        .observe("$GPGGA,000031.000,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*56")
+        .unwrap();
+    assert_eq!(next.date, Some(date(2024, 1, 2)));
+    assert_eq!(next.tod_ns, tod_ns(0, 0, 31, 0));
+}
+
+#[test]
+fn a_gga_one_nanosecond_beyond_sixty_seconds_leaves_the_date_unconfirmed() {
+    let mut clock = SentenceClock::new();
+    clock
+        .observe("$GPRMC,000030.000,A,4807.038,N,01131.000,E,022.4,084.4,020124,003.1,W,A*1D")
+        .unwrap();
+    for sentence in [
+        "$GPGGA,235929.999999999,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*5B",
+        "$GPGGA,000031.000,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*56",
+    ] {
+        assert_eq!(
+            clock.observe(sentence),
+            Err(SentenceClockError::OutOfOrder),
+            "{sentence}"
+        );
+    }
+}
+
+#[test]
 fn time_only_sentences_stay_refused_after_a_real_gap_until_a_dated_one() {
     let mut clock = SentenceClock::new();
     clock
